@@ -1,0 +1,10 @@
+@if (telegram.isMiniApp()) {
+  <router-outlet />
+} @else {
+  <main class="outside-telegram">
+    <section class="outside-telegram-card">
+      <h1>MP Analytics</h1>
+      <p>Откройте приложение через Telegram</p>
+    </section>
+  </main>
+}

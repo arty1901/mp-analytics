@@ -1,0 +1,29 @@
+:host {
+  display: block;
+  min-height: 100dvh;
+}
+
+.outside-telegram {
+  box-sizing: border-box;
+  display: grid;
+  min-height: 100dvh;
+  padding: 24px;
+  place-items: center;
+  background: var(--tg-theme-bg-color, var(--mat-sys-surface));
+  color: var(--tg-theme-text-color, var(--mat-sys-on-surface));
+}
+
+.outside-telegram-card {
+  max-width: 360px;
+  text-align: center;
+}
+
+.outside-telegram-card h1 {
+  margin: 0 0 8px;
+  font: var(--mat-sys-headline-small);
+}
+
+.outside-telegram-card p {
+  margin: 0;
+  color: var(--tg-theme-hint-color, var(--mat-sys-on-surface-variant));
+}
