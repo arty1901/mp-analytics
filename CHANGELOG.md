@@ -13,7 +13,7 @@
 - План спринта 0 — `docs/tasks/sprint-0.md`.
 - Backend: solution из проектов `Api`, `Core`, `Infrastructure`, `Ai`, `Jobs`,
   `Contracts` и тестовых проектов; health-check `/health` и OpenAPI
-  `/openapi/v1.json`.
+  `/openapi/v1.json`; структурированные JSON-логи консоли.
 - PostgreSQL/EF Core: контекст данных и миграция `InitialCreate` с таблицей
   `allowed_users`, уникальными индексами и concurrency token для
   `telegram_user_id`.

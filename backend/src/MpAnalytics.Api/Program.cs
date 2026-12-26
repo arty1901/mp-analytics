@@ -6,6 +6,9 @@ using MpAnalytics.Infrastructure.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
 
+builder.Logging.ClearProviders();
+builder.Logging.AddJsonConsole();
+
 builder.Services.AddOpenApi();
 builder.Services.AddAppAuth(builder.Configuration, builder.Environment.IsDevelopment());
 

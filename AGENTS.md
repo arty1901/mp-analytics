@@ -51,7 +51,8 @@ dotnet run --project backend/src/MpAnalytics.Api
 # миграции
 dotnet ef migrations add <Name> \
   --project backend/src/MpAnalytics.Infrastructure \
-  --startup-project backend/src/MpAnalytics.Api
+  --startup-project backend/src/MpAnalytics.Api \
+  --output-dir Persistence/Migrations
 
 # frontend
 cd web
