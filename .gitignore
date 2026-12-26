@@ -11,6 +11,9 @@
 .superpowers/
 .worktrees/
 
+# Graphify artifacts
+graphify-out/
+
 # Secrets and local environment
 .env
 .env.*
