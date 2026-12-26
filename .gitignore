@@ -1,0 +1,43 @@
+# OS and editors
+.DS_Store
+.idea/
+.vs/
+.vscode/
+*.user
+*.suo
+*.DotSettings.user
+
+# Agent / worktree scratch
+.superpowers/
+.worktrees/
+
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+appsettings.*.local.json
+
+# .NET
+**/bin/
+**/obj/
+**/TestResults/
+**/coverage/
+artifacts/
+*.nupkg
+*.snupkg
+project.lock.json
+
+# Node / Angular
+node_modules/
+web/dist/
+web/.angular/
+web/coverage/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.eslintcache
+*.tsbuildinfo
+
+# Local runtime data
+data/
