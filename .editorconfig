@@ -32,3 +32,9 @@ trim_trailing_whitespace = false
 
 [*.{sln,slnx}]
 indent_size = 4
+
+# EF Core migrations are generated files; keep their scaffolded shape.
+[backend/src/MpAnalytics.Infrastructure/Persistence/Migrations/*.cs]
+charset = utf-8-bom
+dotnet_diagnostic.IDE0005.severity = none
+dotnet_diagnostic.IDE0161.severity = none

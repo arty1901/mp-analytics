@@ -12,7 +12,15 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
     public string ConnectionString => postgres.GetConnectionString();
 
-    public Task InitializeAsync() => postgres.StartAsync();
+    public async Task InitializeAsync()
+    {
+        await postgres.StartAsync();
+
+        // Start the host once so migrations and the Development seed run before tests.
+        using var client = CreateClient();
+        using var response = await client.GetAsync("/health");
+        response.EnsureSuccessStatusCode();
+    }
 
     public new async Task DisposeAsync()
     {
@@ -28,6 +36,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             configuration.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["ConnectionStrings:Postgres"] = ConnectionString,
+                ["Telegram:BotToken"] = TestConfiguration.BotToken,
+                ["Jwt:SigningKey"] = TestConfiguration.SigningKey,
             });
         });
     }

@@ -1,0 +1,19 @@
+namespace MpAnalytics.Core.Auth;
+
+public interface IAllowlistRepository
+{
+    Task<AllowedUser?> FindByTelegramUserIdAsync(
+        long telegramUserId,
+        CancellationToken cancellationToken);
+
+    Task<AllowedUser?> TryBindTelegramUserAsync(
+        string normalizedUsername,
+        long telegramUserId,
+        DateTimeOffset now,
+        CancellationToken cancellationToken);
+
+    Task<AllowedUser> GetOrCreateAsync(
+        string normalizedUsername,
+        DateTimeOffset now,
+        CancellationToken cancellationToken);
+}

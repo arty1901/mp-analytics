@@ -1,10 +1,13 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using MpAnalytics.Api.Auth;
+using MpAnalytics.Api.Startup;
 using MpAnalytics.Infrastructure.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddOpenApi();
+builder.Services.AddAppAuth(builder.Configuration, builder.Environment.IsDevelopment());
 
 builder.Services.AddDbContext<AppDbContext>((services, options) =>
 {
@@ -20,10 +23,22 @@ builder.Services.AddHealthChecks()
 
 var app = builder.Build();
 
+if (app.Environment.IsDevelopment())
+{
+    await app.InitializeDevelopmentDataAsync();
+}
+
+app.UseAuthentication();
+app.UseAuthorization();
+
 app.MapOpenApi();
 app.MapGet("/health", GetHealthAsync)
     .WithName("GetHealth")
     .WithTags("System");
+
+var api = app.MapGroup("/api/v1");
+api.MapAuthEndpoints(app.Environment.IsDevelopment());
+api.MapMeEndpoints();
 
 app.Run();
 
