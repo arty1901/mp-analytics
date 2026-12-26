@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Версия | 1.0 |
+| Версия | 1.1 |
 | Дата | 2026-12-26 |
 | Статус | Зафиксировано, к реализации |
 | Репозиторий | `mp-analytics` (монорепо) |
@@ -52,7 +52,7 @@ Telegram-бот + Telegram Mini App для аналитики продавца �
 | Авторизация | Валидация `initData` (HMAC-SHA256 по бот-токену), `auth_date` ≤ 24 ч, JWT 1 ч в памяти, re-auth по 401; dev-auth только в Development |
 | Backend | .NET 10 LTS, модульный монолит, Minimal API, EF Core 10 |
 | БД | PostgreSQL |
-| Файлы | S3-совместимое хранилище (локально MinIO); отчёты XLSX |
+| Файлы | S3-совместимое хранилище (локально Silo, см. ADR 0002); отчёты XLSX |
 | Фоновые задачи | Quartz.NET |
 | ИИ | DeepSeek (OpenAI-совместимый API) через `Microsoft.Extensions.AI`; tool calling; только агрегаты без ПДн |
 | Отчёты | XLSX, только агрегаты; сырые выгрузки — отдельно |
@@ -319,7 +319,7 @@ Telegram Mini App (Angular) ──HTTPS/REST──┐
   ├ Интеграции WB / Ozon (rate limit, retry)
   └ Quartz: синхронизация, отчёты, алерты, дайджесты
           │
-  PostgreSQL   S3 (MinIO локально / Object Storage в проде)   Caddy (TLS, позже)
+  PostgreSQL   S3 (Silo локально / Object Storage в проде)    Caddy (TLS, позже)
 ```
 
 ### 8.2. Стек
@@ -327,7 +327,7 @@ Telegram Mini App (Angular) ──HTTPS/REST──┐
 |---|---|
 | Backend | .NET 10, ASP.NET Core Minimal API, EF Core 10, Npgsql, Quartz.NET, Telegram.Bot, ClosedXML, Microsoft.Extensions.AI |
 | БД | PostgreSQL 17 |
-| Хранилище | S3-совместимое (MinIO локально) |
+| Хранилище | S3-совместимое (Silo локально; ADR 0002) |
 | Frontend | Angular 22, Angular Material, Chart.js, hash-роутинг |
 | Наблюдаемость | Serilog, OpenTelemetry, health-checks |
 | Тесты | xUnit, Testcontainers, WireMock.Net, Playwright |
@@ -348,7 +348,7 @@ Telegram Mini App (Angular) ──HTTPS/REST──┐
 Зависимости: `Api → Core, Infrastructure, Ai, Jobs, Contracts`; `Infrastructure → Core, Contracts`; `Ai → Core`; `Jobs → Core, Infrastructure`; `Contracts` без зависимостей. Циклов нет.
 
 ### 8.4. Локальная разработка и прод
-- Локально: `docker compose up -d` (PostgreSQL + MinIO), `dotnet watch run`, `ng serve` с proxy `/api`.
+- Локально: `docker compose up -d` (PostgreSQL + Silo), `dotnet watch run`, `ng serve` с proxy `/api`.
 - Dev-auth: `/api/v1/auth/dev` только в Development.
 - Демо-данные и mock-коннекторы для разработки без токенов.
 - Проверка в реальном Telegram — после появления токена бота: HTTPS-туннель (cloudflared), webhook и menu button на туннельный URL.
@@ -446,7 +446,7 @@ Telegram Mini App (Angular) ──HTTPS/REST──┐
 
 | Спринт | Срок | Содержание | Результат |
 |---|---|---|---|
-| 0 | 1 нед | Репозиторий, CI, Docker Compose (PostgreSQL + MinIO), скелет API и Angular, health, EF-миграция, `allowed_users`, валидатор `initData` + тесты, dev-auth, заглушка «Сводка» | Локальный стенд работает; авторизация покрыта тестами |
+| 0 | 1 нед | Репозиторий, CI, Docker Compose (PostgreSQL + Silo), скелет API и Angular, health, EF-миграция, `allowed_users`, валидатор `initData` + тесты, dev-auth, заглушка «Сводка» | Локальный стенд работает; авторизация покрыта тестами |
 | 1 | 2 нед | WB-коннектор: токен, каталог, цены, остатки, заказы/продажи, `sync_runs`; mock-режим | Данные WB за 30 дней в БД |
 | 2 | 2 нед | Ozon-коннектор; сопоставление SKU (авто + ручное); COGS-модель (без импорта) | Единый каталог WB+Ozon |
 | 3 | 2 нед | Семантический слой метрик; P&L/сводка; XLSX-отчёты; S3; бот: `/start`, `/summary`, `/report` | Отчёт в чате по команде |
@@ -502,7 +502,7 @@ Telegram Mini App (Angular) ──HTTPS/REST──┐
 
 ```
 mp-analytics/
-├── docs/ (PROJECT_PLAN.md, adr/, metrics.md, tasks/, deploy.md)
+├── docs/ (PLAN.md, adr/, metrics.md, tasks/, deploy.md)
 ├── scripts/ (dev-up.sh, seed-demo.sh, gen-api-client.sh)
 ├── deploy/ (Dockerfile, compose.prod.yaml, Caddyfile, env/, runbook.md)
 ├── compose.yaml
@@ -531,3 +531,4 @@ mp-analytics/
 | Версия | Дата | Изменения |
 |---|---|---|
 | 1.0 | 2026-12-26 | Первая зафиксированная версия: ФТ, НФТ, архитектура, ИИ, подходы, план |
+| 1.1 | 2026-12-26 | Локальное S3-хранилище — Silo вместо MinIO (ADR 0002); исправлена ссылка на PLAN.md в структуре |

@@ -4,6 +4,8 @@
 > implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for
 > tracking.
 
+**Статус:** реализовано 2026-12-26 в ветке `chore/sprint-0-foundation`; итог — в `CHANGELOG.md`, решения — в ADR 0002/0003.
+
 **Goal:** получить рабочий локальный стенд mp-analytics и покрытую тестами
 авторизацию Telegram Mini App (валидация `initData`, allowlist, JWT,
 dev-auth), а также скелет Angular с заглушкой «Сводка».
@@ -75,7 +77,7 @@ Material + Vitest, ESLint + Prettier, Docker Compose.
 - Produces: рабочее дерево репозитория; команды `docker compose up -d`,
   `dotnet` и `npm`; зафиксированные конвенции для последующих задач.
 
-- [ ] **Step 1: Write repository configuration files**
+- [x] **Step 1: Write repository configuration files**
 
 `.gitignore` исключает `bin/`, `obj/`, `node_modules/`, `dist/`, `.angular/`,
 `.env`, секреты, `.superpowers/`, `.worktrees/`, IDE-файлы. `.editorconfig`
@@ -83,7 +85,7 @@ Material + Vitest, ESLint + Prettier, Docker Compose.
 `snake_case` для БД не навязывает. `global.json` фиксирует SDK `10.0.401`
 с `rollForward: latestPatch`. `.nvmrc` — `24.15.0`.
 
-- [ ] **Step 2: Add local PostgreSQL 17 and S3-compatible storage**
+- [x] **Step 2: Add local PostgreSQL 17 and S3-compatible storage**
 
 `compose.yaml` содержит сервисы `postgres` (`postgres:17-alpine`) и `s3`
 (`pgsty/silo:RELEASE.2026-12-26T00-00-00Z` — поддерживаемый drop-in форк
@@ -92,7 +94,7 @@ MinIO; причина — ADR 0002), named volumes, healthcheck, порты то
 описаны в `.env.example`. `scripts/dev-up.sh` поднимает compose и ждёт
 готовности, `scripts/dev-down.sh` останавливает (с опциональным `--volumes`).
 
-- [ ] **Step 3: Add tool manifest and repository docs**
+- [x] **Step 3: Add tool manifest and repository docs**
 
 `.config/dotnet-tools.json` содержит локальный `dotnet-ef` версии 10.0.16.
 `README.md` описывает стек, быстрый старт, структуру и команды. `AGENTS.md`
@@ -100,12 +102,12 @@ MinIO; причина — ADR 0002), named volumes, healthcheck, порты то
 формате Keep a Changelog. ADR 0001 фиксирует выбор стека и структуру
 монорепозитория.
 
-- [ ] **Step 4: Verify scaffolding**
+- [x] **Step 4: Verify scaffolding**
 
 Run: `docker compose config --quiet && bash -n scripts/dev-up.sh scripts/dev-down.sh`
 Expected: exit code 0, без вывода/ошибок.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add .
@@ -139,7 +141,7 @@ git commit -m "chore: bootstrap repository and local infrastructure"
   - `MpAnalytics.IntegrationTests` содержит `ApiFactory` (Testcontainers
     `postgres:17-alpine`) и collection fixture.
 
-- [ ] **Step 1: Scaffold solution and projects**
+- [x] **Step 1: Scaffold solution and projects**
 
 Создать solution и 8 проектов, настроить ссылки строго по `docs/PLAN.md`
 8.3. `Directory.Build.props`: `net10.0`, nullable, implicit usings, analyzers,
@@ -148,7 +150,7 @@ EF Core 10.0.16, Npgsql.EntityFrameworkCore.PostgreSQL 10.0.4, ASP.NET Core
 OpenAPI/HealthChecks 10.0.16, xUnit 2.9.3, Testcontainers.PostgreSql 4.17.0,
 Mvc.Testing 10.0.16.
 
-- [ ] **Step 2: Write failing integration tests**
+- [x] **Step 2: Write failing integration tests**
 
 `HealthTests`:
 - `GetHealth_ReturnsHealthy` — `GET /health` → 200, `status == "Healthy"`,
@@ -158,7 +160,7 @@ Mvc.Testing 10.0.16.
 
 Запустить тесты и убедиться, что они падают (404/нет хоста).
 
-- [ ] **Step 3: Implement minimal API host**
+- [x] **Step 3: Implement minimal API host**
 
 Program: JSON console logging, `AddDbContext<AppDbContext>` с Npgsql
 (строка подключения — из `IConfiguration` при резолве), `AddHealthChecks()`
@@ -166,12 +168,12 @@ Program: JSON console logging, `AddDbContext<AppDbContext>` с Npgsql
 `MapHealthChecks("/health")` с JSON-ответом. `DbSet` пока пустой — сущности
 добавит Task 4. Dev-миграции и сидирование — тоже Task 4.
 
-- [ ] **Step 4: Run tests**
+- [x] **Step 4: Run tests**
 
 Run: `dotnet test backend/tests/MpAnalytics.IntegrationTests/MpAnalytics.IntegrationTests.csproj`
 Expected: PASS (2 теста), контейнер PostgreSQL запускается и останавливается.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add backend
@@ -225,29 +227,29 @@ validator must never compute expected values for itself):**
 11. `TelegramUsername.Normalize`: `@Alice` → `alice`,
     `  @Bob ` → `bob`, `JOHN` → `john`, `@`/`""`/`null` → `null`.
 
-- [ ] **Step 1: Write failing unit tests and fixtures**
+- [x] **Step 1: Write failing unit tests and fixtures**
 
 Фикстуры — захардкоженные строки `initData` с заранее вычисленными хешами
 (сгенерировать отдельным скриптом/Python, а не кодом валидатора).
 
-- [ ] **Step 2: Run tests, verify failure**
+- [x] **Step 2: Run tests, verify failure**
 
 Run: `dotnet test backend/tests/MpAnalytics.UnitTests/MpAnalytics.UnitTests.csproj`
 Expected: ошибки компиляции/отсутствующие типы.
 
-- [ ] **Step 3: Implement validator and username normalization**
+- [x] **Step 3: Implement validator and username normalization**
 
 Парсинг query-string вручную: `&` split, первый `=`, URL-decoding с
 `+` → пробел, дубли ключей → `Malformed`. Проверка HMAC через
 `HMACSHA256`, `CryptographicOperations.FixedTimeEquals`. `user` — через
 `System.Text.Json` с case-insensitive. Никаких исключений наружу.
 
-- [ ] **Step 4: Run tests**
+- [x] **Step 4: Run tests**
 
 Run: `dotnet test backend/tests/MpAnalytics.UnitTests/MpAnalytics.UnitTests.csproj`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add backend/src/MpAnalytics.Core backend/tests/MpAnalytics.UnitTests
@@ -324,12 +326,12 @@ git commit -m "feat(auth): validate Telegram initData"
    второй отказ, в БД один ID.
 10. JWT: `exp - iat` ≈ 1 час, `sub` = id записи allowlist.
 
-- [ ] **Step 1: Write failing unit tests for AllowlistService**
-- [ ] **Step 2: Implement entity, repository interface, service; green unit tests**
-- [ ] **Step 3: Write failing integration tests for HTTP/JWT/DB**
-- [ ] **Step 4: Implement EF configuration, repository, migration, auth host**
-- [ ] **Step 5: Run unit + integration tests, apply migration locally check**
-- [ ] **Step 6: Commit**
+- [x] **Step 1: Write failing unit tests for AllowlistService**
+- [x] **Step 2: Implement entity, repository interface, service; green unit tests**
+- [x] **Step 3: Write failing integration tests for HTTP/JWT/DB**
+- [x] **Step 4: Implement EF configuration, repository, migration, auth host**
+- [x] **Step 5: Run unit + integration tests, apply migration locally check**
+- [x] **Step 6: Commit**
 
 ```bash
 git add backend docs/adr/0003-telegram-auth-and-allowlist.md
@@ -371,11 +373,11 @@ git commit -m "feat(auth): add allowlist binding and JWT authentication"
 - `npm run lint`, `npm run format:check`, `npm test -- --watch=false`,
   `npm run build` — успешно.
 
-- [ ] **Step 1: Scaffold Angular workspace and tooling**
-- [ ] **Step 2: Write failing tests for outside-Telegram stub and summary**
-- [ ] **Step 3: Implement TelegramService, App shell, routing, SummaryPage**
-- [ ] **Step 4: Run lint/format/tests/build**
-- [ ] **Step 5: Commit**
+- [x] **Step 1: Scaffold Angular workspace and tooling**
+- [x] **Step 2: Write failing tests for outside-Telegram stub and summary**
+- [x] **Step 3: Implement TelegramService, App shell, routing, SummaryPage**
+- [x] **Step 4: Run lint/format/tests/build**
+- [x] **Step 5: Commit**
 
 ```bash
 git add web README.md
@@ -403,16 +405,16 @@ git commit -m "feat(web): add Angular Mini App shell and summary stub"
 - `AGENTS.md`: актуализирован по факту (команды, ограничения, ссылки на
   план и ADR).
 
-- [ ] **Step 1: Add CI workflow**
-- [ ] **Step 2: Update README/AGENTS/CHANGELOG with exact commands**
-- [ ] **Step 3: Run all verification commands locally**
+- [x] **Step 1: Add CI workflow**
+- [x] **Step 2: Update README/AGENTS/CHANGELOG with exact commands**
+- [x] **Step 3: Run all verification commands locally**
   - `docker compose config --quiet`
   - `dotnet restore backend/MpAnalytics.sln`
   - `dotnet build backend/MpAnalytics.sln -c Release`
   - `dotnet test backend/MpAnalytics.sln -c Release --no-build`
   - `dotnet format backend/MpAnalytics.sln --verify-no-changes`
   - `cd web && npm ci && npm run lint && npm run format:check && npm test -- --watch=false && npm run build`
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add .github README.md AGENTS.md CHANGELOG.md docs

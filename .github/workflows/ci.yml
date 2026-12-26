@@ -1,0 +1,80 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+  NG_CLI_ANALYTICS: "false"
+
+jobs:
+  backend:
+    name: Backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - name: Restore local tools
+        run: dotnet tool restore
+      - name: Restore packages
+        run: dotnet restore backend/MpAnalytics.sln
+      - name: Build
+        run: dotnet build backend/MpAnalytics.sln -c Release --no-restore
+      - name: Check EF model is in sync with migrations
+        run: >-
+          dotnet ef migrations has-pending-model-changes
+          --project backend/src/MpAnalytics.Infrastructure
+          --startup-project backend/src/MpAnalytics.Api
+          --no-build --configuration Release
+      - name: Test
+        run: dotnet test backend/MpAnalytics.sln -c Release --no-build --logger "console;verbosity=normal"
+      - name: Check formatting
+        run: dotnet format backend/MpAnalytics.sln --verify-no-changes --no-restore
+
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Check formatting
+        run: npm run format:check
+      - name: Test
+        run: npm test -- --watch=false
+      - name: Build
+        run: npm run build
+
+  compose:
+    name: Compose config
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Validate compose.yaml
+        run: docker compose config --quiet

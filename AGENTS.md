@@ -26,6 +26,7 @@ web/                  Angular 22 Mini App
 docs/                 PLAN.md, tasks/, adr/
 scripts/              dev-up.sh, dev-down.sh
 compose.yaml          PostgreSQL 17 + Silo (S3)
+.github/              CI, Dependabot
 ```
 
 Зависимости проектов: `Api → Core, Infrastructure, Ai, Jobs, Contracts`;
@@ -45,6 +46,7 @@ dotnet restore backend/MpAnalytics.sln
 dotnet build backend/MpAnalytics.sln -c Release
 dotnet test backend/MpAnalytics.sln -c Release --no-build
 dotnet format backend/MpAnalytics.sln --verify-no-changes
+dotnet run --project backend/src/MpAnalytics.Api
 
 # миграции
 dotnet ef migrations add <Name> \
@@ -58,7 +60,12 @@ npm run lint
 npm run format:check
 npm test -- --watch=false
 npm run build
+npm start
 ```
+
+Интеграционные тесты используют Testcontainers и требуют запущенный Docker.
+Сгенерированные EF-миграции не форматируются вручную: для папки `Migrations`
+стилевые правила отключены в `.editorconfig`.
 
 ## Конвенции
 
@@ -72,6 +79,12 @@ npm run build
 - Ошибки API — `ProblemDetails` (RFC 7807); даты — ISO UTC, отображение — МСК.
 - Frontend: standalone-компоненты, signals, `OnPush`, lazy routes,
   functional guards/interceptors, без NgRx.
+- Идентичность Mini App в спринте 0 — запись `allowed_users`; JWT `sub` — её
+  `Guid` (ADR 0003). Отдельная таблица `users` появится вместе с
+  профилем/настройками.
+- В Development допускается явно фиктивный `Telegram:BotToken`;
+  `Jwt:SigningKey` там генерируется эфемерно при отсутствии, а в Production
+  оба секрета обязательны и задаются только через окружение.
 - TDD: сначала падающий тест, затем минимальная реализация; красный тест
   нельзя «забыть».
 - Коммиты — conventional commits, короткие ветки, PR + self-review,
