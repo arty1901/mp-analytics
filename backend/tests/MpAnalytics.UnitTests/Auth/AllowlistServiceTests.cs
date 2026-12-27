@@ -137,6 +137,10 @@ public sealed class AllowlistServiceTests
             CancellationToken cancellationToken)
             => Task.FromResult(ByTelegramUserId);
 
+        public Task<IReadOnlyList<AllowedUser>> ListActiveWithTelegramUserIdAsync(
+            CancellationToken cancellationToken)
+            => Task.FromResult<IReadOnlyList<AllowedUser>>([]);
+
         public Task<AllowedUser?> TryBindTelegramUserAsync(
             string normalizedUsername,
             long telegramUserId,

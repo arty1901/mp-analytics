@@ -2,6 +2,9 @@ namespace MpAnalytics.Core.Auth;
 
 public interface IAllowlistRepository
 {
+    Task<IReadOnlyList<AllowedUser>> ListActiveWithTelegramUserIdAsync(
+        CancellationToken cancellationToken);
+
     Task<AllowedUser?> FindByTelegramUserIdAsync(
         long telegramUserId,
         CancellationToken cancellationToken);

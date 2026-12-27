@@ -2,7 +2,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using MpAnalytics.Core.Reports;
 using MpAnalytics.Core.Sync;
+using MpAnalytics.Jobs.Reports;
 using Quartz;
 
 namespace MpAnalytics.Jobs.Sync;
@@ -10,6 +12,7 @@ namespace MpAnalytics.Jobs.Sync;
 public sealed partial class SyncSchedulerHostedService(
     IServiceProvider services,
     IOptions<SyncOptions> syncOptions,
+    IOptions<ReportOptions> reportOptions,
     ILogger<SyncSchedulerHostedService> logger) : IHostedService
 {
     private const string WbFullSyncJobKey = "wb-full-sync";
@@ -17,6 +20,9 @@ public sealed partial class SyncSchedulerHostedService(
     private const string OzonFullSyncJobKey = "ozon-full-sync";
     private const string OzonOrdersStocksSyncJobKey = "ozon-orders-stocks-sync";
     private const string RawPayloadCleanupJobKey = "raw-payload-cleanup";
+    private const string DailyDigestJobKey = "daily-digest";
+    private const string WeeklyReportJobKey = "weekly-report";
+    private const string ReportCleanupJobKey = "report-cleanup";
 
     private IScheduler? scheduler;
 
@@ -29,6 +35,8 @@ public sealed partial class SyncSchedulerHostedService(
         }
 
         SyncScheduling.Validate(scheduling);
+        var reportScheduling = reportOptions.Value.Scheduling;
+        ReportsScheduling.Validate(reportScheduling, scheduling.TimeZone);
         var timeZone = TimeZoneInfo.FindSystemTimeZoneById(scheduling.TimeZone);
         var schedulerFactory = services.GetRequiredService<ISchedulerFactory>();
         scheduler = await schedulerFactory.GetScheduler(cancellationToken);
@@ -56,6 +64,21 @@ public sealed partial class SyncSchedulerHostedService(
         await ScheduleJobAsync<RawPayloadCleanupJob>(
             RawPayloadCleanupJobKey,
             scheduling.RawCleanupCron,
+            timeZone,
+            cancellationToken);
+        await ScheduleJobAsync<DailyDigestJob>(
+            DailyDigestJobKey,
+            reportScheduling.DailyDigestCron,
+            timeZone,
+            cancellationToken);
+        await ScheduleJobAsync<WeeklyReportJob>(
+            WeeklyReportJobKey,
+            reportScheduling.WeeklyReportCron,
+            timeZone,
+            cancellationToken);
+        await ScheduleJobAsync<ReportCleanupJob>(
+            ReportCleanupJobKey,
+            reportScheduling.ReportCleanupCron,
             timeZone,
             cancellationToken);
 

@@ -2,9 +2,16 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using MpAnalytics.Core.Accounts;
+using MpAnalytics.Core.Auth;
+using MpAnalytics.Core.Bot;
+using MpAnalytics.Core.Metrics;
 using MpAnalytics.Core.Raw;
+using MpAnalytics.Core.Reports;
+using MpAnalytics.Core.Storage;
 using MpAnalytics.Core.Sync;
 using MpAnalytics.Jobs.Sync;
+using MpAnalytics.UnitTests.Bot;
+using MpAnalytics.UnitTests.Reports;
 using Quartz;
 using Quartz.Impl.Matchers;
 
@@ -18,12 +25,41 @@ public sealed class SyncSchedulerTests
         var runner = new RecordingSyncRunner();
         var ozonRunner = new RecordingOzonSyncRunner();
         var rawPayloads = new RecordingRawPayloadRepository();
+        var allowlist = new FakeAllowlistRepository();
+        var metrics = new FakeMetricsRepository();
+        var reportJobs = new FakeReportJobRepository();
+        var fileStorage = new FakeFileStorage();
+        var reportQueue = new FakeReportJobEnqueuer();
+        var messenger = new FakeTelegramMessenger();
+        var now = DateTimeOffset.UtcNow;
+        var expiredReport = ReportJob.Create(
+            ReportJob.SummaryType,
+            null,
+            new DateOnly(2026, 1, 1),
+            new DateOnly(2026, 1, 2),
+            null,
+            null,
+            now.AddDays(-31));
+        expiredReport.Start(now.AddDays(-31));
+        expiredReport.Complete("reports/test/expired.xlsx", "expired.xlsx", 1, now.AddDays(-1), now.AddDays(-31));
+        reportJobs.Jobs.Add(expiredReport);
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<IWbSyncRunner>(runner);
         services.AddSingleton<IOzonSyncRunner>(ozonRunner);
         services.AddSingleton<IRawPayloadRepository>(rawPayloads);
+        services.AddSingleton<IAllowlistRepository>(allowlist);
+        services.AddSingleton<IMetricsRepository>(metrics);
+        services.AddSingleton<IReportJobRepository>(reportJobs);
+        services.AddSingleton<IFileStorage>(fileStorage);
+        services.AddSingleton<IReportJobEnqueuer>(reportQueue);
+        services.AddSingleton<ITelegramMessenger>(messenger);
+        services.AddScoped<SummaryMetricsService>();
+        services.AddScoped<ReportService>();
+        services.AddScoped<TelegramDigestService>();
+        services.AddScoped<ReportCleanupService>();
+        services.AddSingleton(new ReportOptions());
         services.AddSyncJobs(new ConfigurationBuilder().Build());
         await using var provider = services.BuildServiceProvider();
         var hostedService = provider
@@ -42,16 +78,22 @@ public sealed class SyncSchedulerTests
             var jobKeys = await scheduler.GetJobKeys(
                 GroupMatcher<JobKey>.AnyGroup(),
                 CancellationToken.None);
-            Assert.Equal(5, jobKeys.Count);
+            Assert.Equal(8, jobKeys.Count);
             Assert.Contains(jobKeys, key => key.Name == "wb-full-sync");
             Assert.Contains(jobKeys, key => key.Name == "wb-orders-stocks-sync");
             Assert.Contains(jobKeys, key => key.Name == "ozon-full-sync");
             Assert.Contains(jobKeys, key => key.Name == "ozon-orders-stocks-sync");
             Assert.Contains(jobKeys, key => key.Name == "raw-payload-cleanup");
+            Assert.Contains(jobKeys, key => key.Name == "daily-digest");
+            Assert.Contains(jobKeys, key => key.Name == "weekly-report");
+            Assert.Contains(jobKeys, key => key.Name == "report-cleanup");
 
             await scheduler.TriggerJob(new JobKey("wb-orders-stocks-sync"), CancellationToken.None);
             await scheduler.TriggerJob(new JobKey("ozon-orders-stocks-sync"), CancellationToken.None);
             await scheduler.TriggerJob(new JobKey("raw-payload-cleanup"), CancellationToken.None);
+            await scheduler.TriggerJob(new JobKey("daily-digest"), CancellationToken.None);
+            await scheduler.TriggerJob(new JobKey("weekly-report"), CancellationToken.None);
+            await scheduler.TriggerJob(new JobKey("report-cleanup"), CancellationToken.None);
 
             var call = await runner.OrdersStocksCalled.Task.WaitAsync(TimeSpan.FromSeconds(5));
             Assert.Equal(SyncRunType.OrdersStocks, call.Type);
@@ -61,11 +103,36 @@ public sealed class SyncSchedulerTests
             Assert.Equal(SyncTrigger.Scheduled, ozonCall.Trigger);
             await rawPayloads.CleanupCalled.Task.WaitAsync(TimeSpan.FromSeconds(5));
             Assert.Equal(1, rawPayloads.DeleteCalls);
+            await WaitUntilAsync(
+                () => allowlist.ListCalls >= 2,
+                "Daily digest and weekly report jobs did not run.");
+            await WaitUntilAsync(
+                () => expiredReport.Status == ReportStatus.Expired,
+                "Report cleanup job did not expire the report.");
+            Assert.Empty(messenger.Messages);
+            Assert.Empty(reportQueue.Enqueued);
+            Assert.Single(reportJobs.Jobs);
         }
         finally
         {
             await hostedService.StopAsync(CancellationToken.None);
         }
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition, string failureMessage)
+    {
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(5);
+        while (DateTimeOffset.UtcNow < deadline)
+        {
+            if (condition())
+            {
+                return;
+            }
+
+            await Task.Delay(50);
+        }
+
+        throw new TimeoutException(failureMessage);
     }
 
     private sealed class RecordingSyncRunner : IWbSyncRunner

@@ -1,6 +1,8 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using MpAnalytics.Core.Auth;
+using MpAnalytics.Core.Bot;
 using MpAnalytics.Core.Metrics;
 using MpAnalytics.Core.Reports;
 using MpAnalytics.Core.Storage;
@@ -54,6 +56,12 @@ public static class ReportingServiceCollectionExtensions
         services.AddScoped(sp => new ReportCleanupService(
             sp.GetRequiredService<IReportJobRepository>(),
             sp.GetRequiredService<IFileStorage>(),
+            sp.GetRequiredService<TimeProvider>()));
+        services.AddScoped(sp => new TelegramDigestService(
+            sp.GetRequiredService<IAllowlistRepository>(),
+            sp.GetRequiredService<SummaryMetricsService>(),
+            sp.GetRequiredService<ReportService>(),
+            sp.GetRequiredService<ITelegramMessenger>(),
             sp.GetRequiredService<TimeProvider>()));
 
         return services;

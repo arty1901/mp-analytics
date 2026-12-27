@@ -6,6 +6,14 @@ namespace MpAnalytics.Infrastructure.Persistence;
 
 public sealed class AllowedUserRepository(AppDbContext dbContext) : IAllowlistRepository
 {
+    public async Task<IReadOnlyList<AllowedUser>> ListActiveWithTelegramUserIdAsync(
+        CancellationToken cancellationToken)
+        => await dbContext.AllowedUsers
+            .AsNoTracking()
+            .Where(user => user.IsActive && user.TelegramUserId != null)
+            .OrderBy(user => user.Username)
+            .ToListAsync(cancellationToken);
+
     public Task<AllowedUser?> FindByTelegramUserIdAsync(
         long telegramUserId,
         CancellationToken cancellationToken)

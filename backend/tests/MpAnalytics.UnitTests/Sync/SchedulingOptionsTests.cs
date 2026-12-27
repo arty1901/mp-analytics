@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using MpAnalytics.Core.Reports;
 using MpAnalytics.Core.Sync;
 using MpAnalytics.Jobs.Sync;
 
@@ -96,6 +97,7 @@ public sealed class SchedulingOptionsTests
         var service = new SyncSchedulerHostedService(
             new ThrowingServiceProvider(),
             Options.Create(options),
+            Options.Create(new ReportOptions()),
             NullLogger<SyncSchedulerHostedService>.Instance);
 
         await service.StartAsync(CancellationToken.None);
@@ -116,6 +118,7 @@ public sealed class SchedulingOptionsTests
         var service = new SyncSchedulerHostedService(
             new ThrowingServiceProvider(),
             Options.Create(options),
+            Options.Create(new ReportOptions()),
             NullLogger<SyncSchedulerHostedService>.Instance);
 
         await Assert.ThrowsAsync<InvalidOperationException>(

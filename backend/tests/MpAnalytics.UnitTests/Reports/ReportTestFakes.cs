@@ -13,8 +13,15 @@ internal sealed class FakeReportJobRepository : IReportJobRepository
 
     public int? LastListLimit { get; private set; }
 
+    public Func<ReportJob, Exception?>? AddFailure { get; set; }
+
     public Task AddAsync(ReportJob job, CancellationToken cancellationToken)
     {
+        if (AddFailure?.Invoke(job) is { } exception)
+        {
+            throw exception;
+        }
+
         Jobs.Add(job);
         SaveChangesCalls++;
         return Task.CompletedTask;
