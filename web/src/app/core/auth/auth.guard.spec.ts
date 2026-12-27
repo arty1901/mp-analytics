@@ -11,6 +11,7 @@ import {
 } from '@angular/router';
 import { firstValueFrom, isObservable } from 'rxjs';
 import { vi } from 'vitest';
+import { TelegramService } from '../telegram/telegram.service';
 import { TokenStore } from './token-store';
 import { authGuard } from './auth.guard';
 
@@ -78,6 +79,23 @@ describe('authGuard', () => {
     });
 
     await expect(resultPromise).resolves.toBe(true);
+  });
+
+  it('does not activate routes outside Telegram', async () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        { provide: TelegramService, useValue: { isMiniApp: () => false, initData: '' } },
+      ],
+    });
+    const isolatedHttp = TestBed.inject(HttpTestingController);
+
+    await expect(runGuard()).resolves.toBe(false);
+    isolatedHttp.expectNone('/api/v1/auth/telegram');
+    isolatedHttp.verify();
   });
 
   it('redirects to /error when sign-in is rejected', async () => {
