@@ -37,6 +37,10 @@ public sealed class SaleConfiguration : IEntityTypeConfiguration<Sale>
         builder.Property(sale => sale.Barcode)
             .HasColumnName("barcode")
             .HasMaxLength(64);
+        builder.Property(sale => sale.Quantity)
+            .HasColumnName("quantity")
+            .HasDefaultValue(1)
+            .IsRequired();
         builder.Property(sale => sale.SoldAt)
             .HasColumnName("sold_at")
             .HasColumnType("timestamptz")

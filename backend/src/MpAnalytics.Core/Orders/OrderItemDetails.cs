@@ -4,6 +4,7 @@ public readonly record struct OrderItemDetails(
     Guid ProductId,
     string? VendorCode,
     string? Barcode,
+    int Quantity,
     DateTimeOffset OrderedAt,
     DateTimeOffset LastChangeAt,
     bool IsCanceled,

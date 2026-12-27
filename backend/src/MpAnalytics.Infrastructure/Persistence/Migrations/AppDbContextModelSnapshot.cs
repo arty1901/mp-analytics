@@ -527,6 +527,12 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("product_id");
 
+                    b.Property<int>("Quantity")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1)
+                        .HasColumnName("quantity");
+
                     b.Property<decimal>("Spp")
                         .HasColumnType("numeric(8,2)")
                         .HasColumnName("spp");
@@ -687,6 +693,12 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("ProductId")
                         .HasColumnType("uuid")
                         .HasColumnName("product_id");
+
+                    b.Property<int>("Quantity")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1)
+                        .HasColumnName("quantity");
 
                     b.Property<DateTimeOffset>("SoldAt")
                         .HasColumnType("timestamptz")

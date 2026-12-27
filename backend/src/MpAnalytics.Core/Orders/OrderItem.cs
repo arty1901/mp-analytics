@@ -22,6 +22,7 @@ public sealed class OrderItem
         ProductId = details.ProductId;
         VendorCode = details.VendorCode;
         Barcode = details.Barcode;
+        Quantity = details.Quantity;
         OrderedAt = details.OrderedAt;
         LastChangeAt = details.LastChangeAt;
         IsCanceled = details.IsCanceled;
@@ -51,6 +52,8 @@ public sealed class OrderItem
     public string? VendorCode { get; private set; }
 
     public string? Barcode { get; private set; }
+
+    public int Quantity { get; private set; }
 
     public DateTimeOffset OrderedAt { get; private set; }
 
@@ -107,6 +110,7 @@ public sealed class OrderItem
         ProductId = normalized.ProductId;
         VendorCode = normalized.VendorCode;
         Barcode = normalized.Barcode;
+        Quantity = normalized.Quantity;
         OrderedAt = normalized.OrderedAt;
         LastChangeAt = normalized.LastChangeAt;
         IsCanceled = normalized.IsCanceled;
@@ -123,7 +127,16 @@ public sealed class OrderItem
     }
 
     private static OrderItemDetails Normalize(OrderItemDetails details)
-        => details with
+    {
+        if (details.Quantity <= 0)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(details),
+                details.Quantity,
+                "Order item quantity must be positive.");
+        }
+
+        return details with
         {
             VendorCode = NormalizeOptional(details.VendorCode),
             Barcode = NormalizeOptional(details.Barcode),
@@ -131,6 +144,7 @@ public sealed class OrderItem
             Sticker = NormalizeOptional(details.Sticker),
             WarehouseName = NormalizeOptional(details.WarehouseName),
         };
+    }
 
     private static string? NormalizeOptional(string? value)
         => string.IsNullOrWhiteSpace(value) ? null : value.Trim();

@@ -108,6 +108,8 @@ public sealed class OzonSyncEndpointsTests(ApiFactory factory)
         Assert.Contains(orderItems, item => item.IsCanceled && item.CanceledAt != null);
         Assert.Contains(orderItems, item => item.OrderType == "FBO");
         Assert.Contains(orderItems, item => item.OrderType == "FBS");
+        Assert.All(orderItems, item => Assert.True(item.Quantity is 1 or 2));
+        Assert.Contains(orderItems, item => item.Quantity == 2);
         var sampleOrder = orders[0];
         var sampleItems = orderItems.Where(item => item.OrderId == sampleOrder.Id).ToList();
         Assert.NotEmpty(sampleItems);
@@ -125,7 +127,9 @@ public sealed class OzonSyncEndpointsTests(ApiFactory factory)
             Assert.True(sale.ForPay > 0);
             Assert.Contains(":", sale.ExternalId, StringComparison.Ordinal);
             Assert.StartsWith("F", sale.OrderNumber, StringComparison.Ordinal);
+            Assert.True(sale.Quantity is 1 or 2);
         });
+        Assert.Contains(sales, sale => sale.Quantity == 2);
 
         var rawPayloads = await db.RawPayloads
             .Where(payload => payload.SyncRunId == runId)
@@ -206,7 +210,9 @@ public sealed class OzonSyncEndpointsTests(ApiFactory factory)
         Assert.Equal(firstTotals.Products, secondTotals.Products);
         Assert.Equal(firstTotals.Orders, secondTotals.Orders);
         Assert.Equal(firstTotals.OrderItems, secondTotals.OrderItems);
+        Assert.Equal(firstTotals.OrderUnits, secondTotals.OrderUnits);
         Assert.Equal(firstTotals.Sales, secondTotals.Sales);
+        Assert.Equal(firstTotals.SaleUnits, secondTotals.SaleUnits);
         Assert.Equal(firstTotals.PriceSnapshots + 12, secondTotals.PriceSnapshots);
         Assert.Equal(firstTotals.StockSnapshots + 24, secondTotals.StockSnapshots);
         Assert.Equal(12, secondTotals.LatestPrices);
@@ -455,7 +461,13 @@ public sealed class OzonSyncEndpointsTests(ApiFactory factory)
             await db.StockSnapshots.CountAsync(snapshot => snapshot.AccountId == account.Id),
             await db.Orders.CountAsync(order => order.AccountId == account.Id),
             await db.OrderItems.CountAsync(item => item.AccountId == account.Id),
+            await db.OrderItems
+                .Where(item => item.AccountId == account.Id)
+                .SumAsync(item => item.Quantity),
             await db.Sales.CountAsync(sale => sale.AccountId == account.Id),
+            await db.Sales
+                .Where(sale => sale.AccountId == account.Id)
+                .SumAsync(sale => sale.Quantity),
             await db.PriceSnapshots.CountAsync(snapshot =>
                 snapshot.AccountId == account.Id && snapshot.CapturedAt == latestPriceAt),
             await db.StockSnapshots.CountAsync(snapshot =>
@@ -468,7 +480,9 @@ public sealed class OzonSyncEndpointsTests(ApiFactory factory)
         int StockSnapshots,
         int Orders,
         int OrderItems,
+        int OrderUnits,
         int Sales,
+        int SaleUnits,
         int LatestPrices,
         int LatestStocks);
 

@@ -6,6 +6,7 @@ public readonly record struct SaleDetails(
     Guid ProductId,
     string? VendorCode,
     string? Barcode,
+    int Quantity,
     DateTimeOffset SoldAt,
     DateTimeOffset LastChangeAt,
     decimal TotalPrice,

@@ -34,6 +34,10 @@ public sealed class OrderItemConfiguration : IEntityTypeConfiguration<OrderItem>
         builder.Property(item => item.Barcode)
             .HasColumnName("barcode")
             .HasMaxLength(64);
+        builder.Property(item => item.Quantity)
+            .HasColumnName("quantity")
+            .HasDefaultValue(1)
+            .IsRequired();
         builder.Property(item => item.OrderedAt)
             .HasColumnName("ordered_at")
             .HasColumnType("timestamptz")

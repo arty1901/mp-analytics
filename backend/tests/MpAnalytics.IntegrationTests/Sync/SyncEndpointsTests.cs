@@ -98,6 +98,8 @@ public sealed class SyncEndpointsTests(ApiFactory factory)
         Assert.True(orders.Min(order => order.OrderedAt) >= DateTimeOffset.UtcNow.AddDays(-31));
         Assert.True(await db.OrderItems.AnyAsync(item =>
             item.AccountId == account.Id && item.IsCanceled && item.CanceledAt != null));
+        Assert.False(await db.OrderItems.AnyAsync(item =>
+            item.AccountId == account.Id && item.Quantity != 1));
 
         var sampleOrder = orders[0];
         var sampleItems = await db.OrderItems
@@ -113,10 +115,12 @@ public sealed class SyncEndpointsTests(ApiFactory factory)
             sale.AccountId == account.Id && sale.IsStorno);
         Assert.StartsWith("R-", storno.ExternalId, StringComparison.Ordinal);
         Assert.True(storno.ForPay < 0);
+        Assert.Equal(-1, storno.Quantity);
         var sale = await db.Sales.FirstAsync(row =>
             row.AccountId == account.Id && !row.IsStorno);
         Assert.StartsWith("S-", sale.ExternalId, StringComparison.Ordinal);
         Assert.True(sale.ForPay > 0);
+        Assert.Equal(1, sale.Quantity);
 
         var rawPayloads = await db.RawPayloads
             .Where(payload => payload.SyncRunId == runId)
