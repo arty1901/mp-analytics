@@ -170,3 +170,72 @@ internal sealed class FakeMetricsRepository : IMetricsRepository
         return Task.FromResult(Facts);
     }
 }
+
+internal sealed class FakeAssortmentRepository : IAssortmentRepository
+{
+    public AssortmentFacts Facts { get; set; } = new([], [], [], []);
+
+    public DateOnly? LastFrom { get; private set; }
+
+    public DateOnly? LastTo { get; private set; }
+
+    public Marketplace? LastMarketplace { get; private set; }
+
+    public Task<AssortmentFacts> GetFactsAsync(
+        DateOnly fromDate,
+        DateOnly toDate,
+        Marketplace? marketplace,
+        CancellationToken cancellationToken)
+    {
+        LastFrom = fromDate;
+        LastTo = toDate;
+        LastMarketplace = marketplace;
+        return Task.FromResult(Facts);
+    }
+}
+
+internal sealed class FakeStocksRepository : IStocksRepository
+{
+    public StocksFacts Facts { get; set; } = new([], [], [], [], []);
+
+    public DateOnly? LastFrom { get; private set; }
+
+    public DateOnly? LastTo { get; private set; }
+
+    public Marketplace? LastMarketplace { get; private set; }
+
+    public Task<StocksFacts> GetFactsAsync(
+        DateOnly fromDate,
+        DateOnly toDate,
+        Marketplace? marketplace,
+        CancellationToken cancellationToken)
+    {
+        LastFrom = fromDate;
+        LastTo = toDate;
+        LastMarketplace = marketplace;
+        return Task.FromResult(Facts);
+    }
+}
+
+internal sealed class FakeAdsRepository : IAdsRepository
+{
+    public AdsFacts Facts { get; set; } = new([]);
+
+    public DateOnly? LastFrom { get; private set; }
+
+    public DateOnly? LastTo { get; private set; }
+
+    public Marketplace? LastMarketplace { get; private set; }
+
+    public Task<AdsFacts> GetFactsAsync(
+        DateOnly fromDate,
+        DateOnly toDate,
+        Marketplace? marketplace,
+        CancellationToken cancellationToken)
+    {
+        LastFrom = fromDate;
+        LastTo = toDate;
+        LastMarketplace = marketplace;
+        return Task.FromResult(Facts);
+    }
+}

@@ -108,6 +108,101 @@ public sealed class ReportEndpointsTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task PostReport_DashboardTypes_GenerateSheetsAndPreserveFilters()
+    {
+        using var client = await OzonTestApi.CreateAuthorizedClientAsync(factory);
+        await WbTestApi.RunFullSyncAsync(client);
+        await OzonTestApi.RunFullSyncAsync(client);
+
+        var today = ToMoscowDate(DateTimeOffset.UtcNow);
+        var from = today.AddDays(-6);
+        var cases = new[]
+        {
+            new DashboardReportCase(
+                "assortment",
+                "Футболки",
+                "TSH-BASIC-01",
+                null,
+                null,
+                ["Ассортимент", "По SKU", "По дням"],
+                ["Категория: Футболки", "SKU: TSH-BASIC-01"]),
+            new DashboardReportCase(
+                "stocks",
+                "Футболки",
+                null,
+                "Коледино",
+                null,
+                ["Стоки", "По складам", "По SKU", "По дням"],
+                ["Категория: Футболки", "Склад: Коледино"]),
+            new DashboardReportCase(
+                "ads",
+                "Футболки",
+                null,
+                null,
+                "701001",
+                ["Реклама", "По кампаниям", "По SKU", "По дням"],
+                ["Категория: Футболки", "Кампания: 701001"]),
+        };
+
+        foreach (var reportCase in cases)
+        {
+            using var postResponse = await client.PostAsJsonAsync(
+                "/api/v1/reports",
+                new
+                {
+                    type = reportCase.Type,
+                    marketplace = "wb",
+                    dateFrom = FormatDate(from),
+                    dateTo = FormatDate(today),
+                    category = reportCase.Category,
+                    sku = reportCase.Sku,
+                    warehouse = reportCase.Warehouse,
+                    campaign = reportCase.Campaign,
+                });
+            Assert.Equal(HttpStatusCode.Accepted, postResponse.StatusCode);
+            using var postDocument = JsonDocument.Parse(await postResponse.Content.ReadAsStringAsync());
+            var created = postDocument.RootElement;
+            var reportId = created.GetProperty("id").GetGuid();
+            Assert.Equal(reportCase.Type, created.GetProperty("type").GetString());
+            Assert.Equal(reportCase.Category, created.GetProperty("category").GetString());
+            Assert.Equal(reportCase.Sku, created.GetProperty("sku").GetString());
+            Assert.Equal(reportCase.Warehouse, created.GetProperty("warehouse").GetString());
+            Assert.Equal(reportCase.Campaign, created.GetProperty("campaign").GetString());
+
+            var report = await WaitForReportAsync(client, reportId);
+            Assert.Equal("succeeded", report.GetProperty("status").GetString());
+            Assert.Equal(
+                $"report-{reportCase.Type}-{FormatDate(from)}_{FormatDate(today)}-wb.xlsx",
+                report.GetProperty("fileName").GetString());
+            var downloadUrl = report.GetProperty("downloadUrl").GetString();
+            Assert.False(string.IsNullOrWhiteSpace(downloadUrl));
+
+            using var httpClient = new HttpClient();
+            var bytes = await httpClient.GetByteArrayAsync(downloadUrl);
+            using var stream = new MemoryStream(bytes);
+            using var workbook = new XLWorkbook(stream);
+            Assert.Equal(reportCase.ExpectedSheets, workbook.Worksheets.Select(sheet => sheet.Name));
+            var mainSheet = workbook.Worksheet(1);
+            var filtersText = mainSheet.Cell("B5").GetString();
+            Assert.All(
+                reportCase.ExpectedFilterLabels,
+                expected => Assert.Contains(expected, filtersText, StringComparison.Ordinal));
+            Assert.Equal("WB", mainSheet.Cell("B3").GetString());
+        }
+
+        using var listResponse = await client.GetAsync("/api/v1/reports");
+        Assert.Equal(HttpStatusCode.OK, listResponse.StatusCode);
+        using var listDocument = JsonDocument.Parse(await listResponse.Content.ReadAsStringAsync());
+        var entries = listDocument.RootElement.EnumerateArray().ToList();
+        Assert.Contains(entries, entry =>
+            entry.GetProperty("type").GetString() == "ads"
+            && entry.GetProperty("campaign").GetString() == "701001");
+        Assert.Contains(entries, entry =>
+            entry.GetProperty("type").GetString() == "stocks"
+            && entry.GetProperty("warehouse").GetString() == "Коледино");
+    }
+
+    [Fact]
     public async Task PostReport_WhenQueueUnavailable_Returns503AndMarksJobFailed()
     {
         using var rejectingFactory = factory.WithWebHostBuilder(builder =>
@@ -155,6 +250,22 @@ public sealed class ReportEndpointsTests(ApiFactory factory)
             client,
             new { dateFrom = "2025-01-01", dateTo = "2026-01-02" },
             "Слишком большой период");
+        await AssertBadRequestAsync(
+            client,
+            new { category = new string('к', ReportJob.MaxCategoryLength + 1) },
+            "Слишком длинное значение фильтра");
+        await AssertBadRequestAsync(
+            client,
+            new { sku = new string('s', ReportJob.MaxSkuLength + 1) },
+            "Слишком длинное значение фильтра");
+        await AssertBadRequestAsync(
+            client,
+            new { warehouse = new string('w', ReportJob.MaxWarehouseLength + 1) },
+            "Слишком длинное значение фильтра");
+        await AssertBadRequestAsync(
+            client,
+            new { campaign = new string('c', ReportJob.MaxCampaignLength + 1) },
+            "Слишком длинное значение фильтра");
     }
 
     [Fact]
@@ -278,6 +389,15 @@ public sealed class ReportEndpointsTests(ApiFactory factory)
     {
         public bool TryEnqueue(Guid reportId) => false;
     }
+
+    private sealed record DashboardReportCase(
+        string Type,
+        string Category,
+        string? Sku,
+        string? Warehouse,
+        string? Campaign,
+        string[] ExpectedSheets,
+        string[] ExpectedFilterLabels);
 
     private static async Task<JsonElement> WaitForReportAsync(
         HttpClient client,

@@ -7,6 +7,9 @@ namespace MpAnalytics.Core.Reports;
 public sealed class ReportProcessor(
     IReportJobRepository repository,
     SummaryMetricsService metricsService,
+    AssortmentMetricsService assortmentMetricsService,
+    StocksMetricsService stocksMetricsService,
+    AdsMetricsService adsMetricsService,
     IReportExporter exporter,
     IFileStorage storage,
     ReportOptions options,
@@ -35,15 +38,7 @@ public sealed class ReportProcessor(
 
         try
         {
-            var summary = await metricsService.GetSummaryAsync(
-                new MetricsQuery(job.PeriodFrom, job.PeriodTo, job.Marketplace),
-                cancellationToken);
-            var document = new ReportDocument(
-                job.PeriodFrom,
-                job.PeriodTo,
-                job.Marketplace,
-                startedAt,
-                summary);
+            var document = await BuildDocumentAsync(job, startedAt, cancellationToken);
             var content = exporter.Export(document);
             var completedAt = timeProvider.GetUtcNow();
             var objectKey = BuildObjectKey(job, completedAt);
@@ -63,6 +58,87 @@ public sealed class ReportProcessor(
             await repository.SaveChangesAsync(CancellationToken.None);
             return new ReportExecutionResult(ReportExecutionStatus.Failed, job, null, exception);
         }
+    }
+
+    private async Task<ReportDocument> BuildDocumentAsync(
+        ReportJob job,
+        DateTimeOffset generatedAt,
+        CancellationToken cancellationToken)
+    {
+        var filters = new ReportFilters(job.Category, job.Sku, job.Warehouse, job.Campaign);
+        return job.Type switch
+        {
+            ReportJob.SummaryType => new ReportDocument(
+                job.Type,
+                job.PeriodFrom,
+                job.PeriodTo,
+                job.Marketplace,
+                filters,
+                generatedAt,
+                await metricsService.GetSummaryAsync(
+                    new MetricsQuery(job.PeriodFrom, job.PeriodTo, job.Marketplace),
+                    cancellationToken),
+                null,
+                null,
+                null),
+            ReportJob.AssortmentType => new ReportDocument(
+                job.Type,
+                job.PeriodFrom,
+                job.PeriodTo,
+                job.Marketplace,
+                filters,
+                generatedAt,
+                null,
+                await assortmentMetricsService.GetAsync(
+                    new AssortmentQuery(
+                        job.PeriodFrom,
+                        job.PeriodTo,
+                        job.Marketplace,
+                        job.Category,
+                        job.Sku),
+                    cancellationToken),
+                null,
+                null),
+            ReportJob.StocksType => new ReportDocument(
+                job.Type,
+                job.PeriodFrom,
+                job.PeriodTo,
+                job.Marketplace,
+                filters,
+                generatedAt,
+                null,
+                null,
+                await stocksMetricsService.GetAsync(
+                    new StocksQuery(
+                        job.PeriodFrom,
+                        job.PeriodTo,
+                        job.Marketplace,
+                        job.Category,
+                        job.Sku,
+                        job.Warehouse),
+                    cancellationToken),
+                null),
+            ReportJob.AdsType => new ReportDocument(
+                job.Type,
+                job.PeriodFrom,
+                job.PeriodTo,
+                job.Marketplace,
+                filters,
+                generatedAt,
+                null,
+                null,
+                null,
+                await adsMetricsService.GetAsync(
+                    new AdsQuery(
+                        job.PeriodFrom,
+                        job.PeriodTo,
+                        job.Marketplace,
+                        job.Category,
+                        job.Sku,
+                        job.Campaign),
+                    cancellationToken)),
+            _ => throw new InvalidOperationException($"Unsupported report type '{job.Type}'."),
+        };
     }
 
     public static string BuildFileName(ReportJob job)

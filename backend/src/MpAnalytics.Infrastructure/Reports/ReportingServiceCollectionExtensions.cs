@@ -49,6 +49,9 @@ public static class ReportingServiceCollectionExtensions
         services.AddScoped(sp => new ReportProcessor(
             sp.GetRequiredService<IReportJobRepository>(),
             sp.GetRequiredService<SummaryMetricsService>(),
+            sp.GetRequiredService<AssortmentMetricsService>(),
+            sp.GetRequiredService<StocksMetricsService>(),
+            sp.GetRequiredService<AdsMetricsService>(),
             sp.GetRequiredService<IReportExporter>(),
             sp.GetRequiredService<IFileStorage>(),
             sp.GetRequiredService<IOptions<ReportOptions>>().Value,
