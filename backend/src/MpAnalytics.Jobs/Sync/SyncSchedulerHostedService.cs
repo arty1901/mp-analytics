@@ -12,8 +12,10 @@ public sealed partial class SyncSchedulerHostedService(
     IOptions<SyncOptions> syncOptions,
     ILogger<SyncSchedulerHostedService> logger) : IHostedService
 {
-    private const string FullSyncJobKey = "wb-full-sync";
-    private const string OrdersStocksSyncJobKey = "wb-orders-stocks-sync";
+    private const string WbFullSyncJobKey = "wb-full-sync";
+    private const string WbOrdersStocksSyncJobKey = "wb-orders-stocks-sync";
+    private const string OzonFullSyncJobKey = "ozon-full-sync";
+    private const string OzonOrdersStocksSyncJobKey = "ozon-orders-stocks-sync";
     private const string RawPayloadCleanupJobKey = "raw-payload-cleanup";
 
     private IScheduler? scheduler;
@@ -32,12 +34,22 @@ public sealed partial class SyncSchedulerHostedService(
         scheduler = await schedulerFactory.GetScheduler(cancellationToken);
 
         await ScheduleJobAsync<WbFullSyncJob>(
-            FullSyncJobKey,
+            WbFullSyncJobKey,
             scheduling.FullSyncCron,
             timeZone,
             cancellationToken);
         await ScheduleJobAsync<WbOrdersStocksSyncJob>(
-            OrdersStocksSyncJobKey,
+            WbOrdersStocksSyncJobKey,
+            scheduling.OrdersStocksCron,
+            timeZone,
+            cancellationToken);
+        await ScheduleJobAsync<OzonFullSyncJob>(
+            OzonFullSyncJobKey,
+            scheduling.FullSyncCron,
+            timeZone,
+            cancellationToken);
+        await ScheduleJobAsync<OzonOrdersStocksSyncJob>(
+            OzonOrdersStocksSyncJobKey,
             scheduling.OrdersStocksCron,
             timeZone,
             cancellationToken);
@@ -80,6 +92,6 @@ public sealed partial class SyncSchedulerHostedService(
     }
 
     [LoggerMessage(EventId = 2045, Level = LogLevel.Information,
-        Message = "WB sync scheduler started with time zone {TimeZone}")]
+        Message = "Sync scheduler started with time zone {TimeZone}")]
     private static partial void LogSchedulerStarted(ILogger logger, string timeZone);
 }

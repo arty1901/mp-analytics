@@ -18,6 +18,8 @@ public static class JobsServiceCollectionExtensions
         services.AddQuartz();
         services.AddTransient<WbFullSyncJob>();
         services.AddTransient<WbOrdersStocksSyncJob>();
+        services.AddTransient<OzonFullSyncJob>();
+        services.AddTransient<OzonOrdersStocksSyncJob>();
         services.AddTransient<RawPayloadCleanupJob>();
         services.AddSingleton<IHostedService, SyncSchedulerHostedService>();
 
