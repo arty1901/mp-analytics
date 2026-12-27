@@ -2,9 +2,9 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
+using MpAnalytics.Api.Startup;
 using MpAnalytics.Core.Auth;
 using MpAnalytics.Core.Bot;
-using MpAnalytics.Api.Startup;
 
 namespace MpAnalytics.Api.Bot;
 
