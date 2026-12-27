@@ -1,0 +1,15 @@
+namespace MpAnalytics.Core.Wb;
+
+public enum WbRateLimitedMethod
+{
+    Cards,
+    Prices,
+    Stocks,
+    Orders,
+    Sales,
+}
+
+public interface IWbRateLimiter
+{
+    Task WaitAsync(WbRateLimitedMethod method, CancellationToken cancellationToken);
+}

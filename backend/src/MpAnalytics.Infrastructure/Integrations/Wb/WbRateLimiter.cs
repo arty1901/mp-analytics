@@ -1,0 +1,54 @@
+using Microsoft.Extensions.Options;
+using MpAnalytics.Core.Wb;
+
+namespace MpAnalytics.Infrastructure.Integrations.Wb;
+
+public sealed class WbRateLimiter(IOptions<WbOptions> options, TimeProvider timeProvider) : IWbRateLimiter
+{
+    private readonly Dictionary<WbRateLimitedMethod, SemaphoreSlim> gates = new()
+    {
+        [WbRateLimitedMethod.Cards] = new SemaphoreSlim(1, 1),
+        [WbRateLimitedMethod.Prices] = new SemaphoreSlim(1, 1),
+        [WbRateLimitedMethod.Stocks] = new SemaphoreSlim(1, 1),
+        [WbRateLimitedMethod.Orders] = new SemaphoreSlim(1, 1),
+        [WbRateLimitedMethod.Sales] = new SemaphoreSlim(1, 1),
+    };
+    private readonly Dictionary<WbRateLimitedMethod, DateTimeOffset> nextAllowedAt = [];
+
+    public async Task WaitAsync(WbRateLimitedMethod method, CancellationToken cancellationToken)
+    {
+        var gate = gates[method];
+        await gate.WaitAsync(cancellationToken);
+        try
+        {
+            var now = timeProvider.GetUtcNow();
+            if (nextAllowedAt.TryGetValue(method, out var nextAllowed) && nextAllowed > now)
+            {
+                await Task.Delay(nextAllowed - now, timeProvider, cancellationToken);
+                now = timeProvider.GetUtcNow();
+            }
+
+            nextAllowedAt[method] = now + IntervalFor(method);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    private TimeSpan IntervalFor(WbRateLimitedMethod method)
+    {
+        var optionsValue = options.Value;
+        var requestsPerMinute = method switch
+        {
+            WbRateLimitedMethod.Cards => optionsValue.CardsPerMinute,
+            WbRateLimitedMethod.Prices => optionsValue.PricesPerMinute,
+            WbRateLimitedMethod.Stocks => optionsValue.StocksPerMinute,
+            WbRateLimitedMethod.Orders => optionsValue.OrdersPerMinute,
+            WbRateLimitedMethod.Sales => optionsValue.SalesPerMinute,
+            _ => throw new InvalidOperationException($"Unknown WB rate-limited method '{method}'."),
+        };
+
+        return TimeSpan.FromMinutes(1d / requestsPerMinute);
+    }
+}
