@@ -4,7 +4,7 @@
 > implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for
 > tracking.
 
-**Статус:** в работе; ветка `feat/sprint-5-dashboards`.
+**Статус:** выполнен; ветка `feat/sprint-5-dashboards`.
 
 **Goal:** три новых дашборда Mini App с фильтрами и детерминированными
 метриками: «Ассортимент» (ABC по выручке и прибыли, XYZ по вариации спроса,
@@ -239,20 +239,20 @@ FR-11.2–11.4; ADR 0007, ADR 0008; `docs/metrics.md`.
 
 ## Tasks
 
-- [ ] 1. Домен/метрики: `AssortmentOptions`, `AssortmentFacts/Calculator`,
+- [x] 1. Домен/метрики: `AssortmentOptions`, `AssortmentFacts/Calculator`,
   `StocksFacts/Calculator`, `AdsFacts/Calculator`, обновление
   `MetricRegistry`; unit-тесты с «золотыми» расчётами и edge-кейсами.
-- [ ] 2. Репозитории EF Core (`AssortmentRepository`, `StocksRepository`,
+- [x] 2. Репозитории EF Core (`AssortmentRepository`, `StocksRepository`,
   `AdsRepository`), миграция `AddSprint5Dashboards`, индексы; интеграционные
   тесты API с контролируемыми данными и EXPLAIN-проверки новых запросов.
-- [ ] 3. Синхронизация рекламы WB/Ozon (live + mock + парсеры + rate limit +
+- [x] 3. Синхронизация рекламы WB/Ozon (live + mock + парсеры + rate limit +
   raw + skip 401/403/без ключа) и mock-история остатков; счётчик `ads` и
   freshness; unit/WireMock/интеграционные тесты.
-- [ ] 4. Экспорт XLSX: типы и фильтры отчётов, ветки processor/exporter,
+- [x] 4. Экспорт XLSX: типы и фильтры отчётов, ветки processor/exporter,
   тесты; обновление `Reports` UI.
-- [ ] 5. Mini App: хаб, три дашборда, `DashboardsApi`, `CountPipe`/
+- [x] 5. Mini App: хаб, три дашборда, `DashboardsApi`, `CountPipe`/
   `DecimalPipe`, расширение графика; Vitest-спеки, lint/format/build.
-- [ ] 6. `docs/metrics.md`, ADR 0009, README, CHANGELOG, `seed-demo.sh`;
+- [x] 6. `docs/metrics.md`, ADR 0009, README, CHANGELOG, `seed-demo.sh`;
   полная проверка backend/frontend и браузерная проверка светлой/тёмной темы
   и мобильного вида.
 
