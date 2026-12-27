@@ -1,0 +1,87 @@
+using System.ClientModel;
+using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
+using MpAnalytics.Ai.Tools;
+using MpAnalytics.Core.Ai;
+using OpenAI;
+
+namespace MpAnalytics.Ai;
+
+public static class AiServiceCollectionExtensions
+{
+    public static IServiceCollection AddAi(
+        this IServiceCollection services,
+        IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        services.AddOptions<AiOptions>()
+            .Bind(configuration.GetSection(AiOptions.SectionName))
+            .Validate(
+                options => options.IsMock || options.IsLive,
+                "Ai:Mode must be 'Mock' or 'Live'.")
+            .Validate(
+                options => Uri.TryCreate(options.BaseUrl, UriKind.Absolute, out var uri)
+                    && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps),
+                "Ai:BaseUrl must be an absolute HTTP(S) URL.")
+            .Validate(
+                options => options.TimeoutSeconds > 0,
+                "Ai:TimeoutSeconds must be positive.")
+            .Validate(
+                options => options.DailyQuestionLimit is >= 1 and <= 1000,
+                "Ai:DailyQuestionLimit must be between 1 and 1000.")
+            .Validate(
+                options => options.CacheTtlMinutes > 0,
+                "Ai:CacheTtlMinutes must be positive.")
+            .Validate(
+                options => options.MaxQuestionLength is >= 1 and <= 4000,
+                "Ai:MaxQuestionLength must be between 1 and 4000.")
+            .Validate(
+                options => options.MaxToolIterations is >= 1 and <= 8,
+                "Ai:MaxToolIterations must be between 1 and 8.")
+            .Validate(
+                options => !options.Enabled
+                    || !options.IsLive
+                    || !string.IsNullOrWhiteSpace(options.ApiKey),
+                "Ai:ApiKey must be configured when Ai:Enabled=true and Ai:Mode=Live.")
+            .ValidateOnStart();
+
+        services.TryAddSingleton<TimeProvider>(TimeProvider.System);
+        services.AddSingleton<IChatClient>(sp => CreateChatClient(
+            sp.GetRequiredService<IOptions<AiOptions>>().Value));
+        services.AddSingleton<AiAnswerCache>();
+        services.AddScoped<IReviewInsightsRepository>(sp =>
+        {
+            var options = sp.GetRequiredService<IOptions<AiOptions>>().Value;
+            return options.IsMock
+                ? new MockReviewInsightsRepository(sp.GetRequiredService<TimeProvider>())
+                : new EmptyReviewInsightsRepository();
+        });
+        services.AddScoped<ReviewInsightsService>();
+        services.AddScoped<AiToolCatalog>();
+        services.AddScoped<AiAssistant>();
+        services.AddScoped<IAiAssistant>(sp => sp.GetRequiredService<AiAssistant>());
+        services.AddScoped<IWeeklyInsightsGenerator>(sp => sp.GetRequiredService<AiAssistant>());
+        return services;
+    }
+
+    private static IChatClient CreateChatClient(AiOptions options)
+    {
+        if (!options.Enabled || options.IsMock)
+        {
+            return new MockChatClient();
+        }
+
+        var clientOptions = new OpenAIClientOptions
+        {
+            Endpoint = new Uri(options.BaseUrl, UriKind.Absolute),
+            NetworkTimeout = TimeSpan.FromSeconds(options.TimeoutSeconds),
+        };
+        var client = new OpenAIClient(new ApiKeyCredential(options.ApiKey), clientOptions);
+        return client.GetChatClient(options.Model).AsIChatClient();
+    }
+}
