@@ -81,8 +81,12 @@ public static partial class TelegramWebhookEndpoints
             || message.ValueKind != JsonValueKind.Object
             || !message.TryGetProperty("chat", out var chat)
             || chat.ValueKind != JsonValueKind.Object
+            || !chat.TryGetProperty("type", out var chatTypeElement)
+            || chatTypeElement.ValueKind != JsonValueKind.String
+            || !string.Equals(chatTypeElement.GetString(), "private", StringComparison.Ordinal)
             || !chat.TryGetProperty("id", out var chatIdElement)
             || !TryGetInt64(chatIdElement, out var chatId)
+            || chatId <= 0
             || !message.TryGetProperty("from", out var from)
             || from.ValueKind != JsonValueKind.Object
             || !from.TryGetProperty("id", out var userIdElement)

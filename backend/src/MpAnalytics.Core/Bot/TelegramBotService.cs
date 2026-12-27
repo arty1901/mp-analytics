@@ -28,6 +28,11 @@ public sealed class TelegramBotService(
     {
         ArgumentNullException.ThrowIfNull(update);
 
+        if (update.ChatId <= 0)
+        {
+            return new BotCommandResult(TelegramBotOutcome.Ignored, null);
+        }
+
         var user = await allowlistRepository.FindByTelegramUserIdAsync(
             update.UserId,
             cancellationToken);

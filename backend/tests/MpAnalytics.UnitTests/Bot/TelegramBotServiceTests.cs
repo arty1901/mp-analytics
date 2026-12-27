@@ -194,6 +194,24 @@ public sealed class TelegramBotServiceTests
     }
 
     [Fact]
+    public async Task HandleAsync_NonPositiveChatId_IsIgnoredWithoutReply()
+    {
+        var context = new BotContext();
+
+        var result = await context.Service.HandleAsync(
+            new TelegramIncomingUpdate(1, -1_001_234_567_890L, TelegramUserId, "/summary"),
+            CancellationToken.None);
+
+        Assert.Equal(TelegramBotOutcome.Ignored, result.Outcome);
+        Assert.Null(result.Command);
+        Assert.Null(result.AllowedUserId);
+        Assert.Null(context.Allowlist.LastTelegramUserId);
+        Assert.Empty(context.Messenger.Messages);
+        Assert.Null(context.Metrics.LastFrom);
+        Assert.Empty(context.Reports.Jobs);
+    }
+
+    [Fact]
     public async Task HandleAsync_UnknownCommand_SendsHint()
     {
         var context = new BotContext();

@@ -198,6 +198,48 @@ public sealed class TelegramWebhookTests(ApiFactory factory)
         Assert.Empty(factory.TelegramApi.LogEntries);
     }
 
+    [Fact]
+    public async Task Webhook_GroupChatMessage_IsIgnoredWithoutBotApiCalls()
+    {
+        BotTestApi.ResetTelegramApi(factory.TelegramApi);
+        var userId = BotTestApi.NextUserId();
+        var privateChatId = BotTestApi.NextChatId();
+        await BotTestApi.AddAllowedUserAsync(factory, userId);
+        BotTestApi.MapSuccess(factory.TelegramApi, privateChatId);
+        using var client = factory.CreateClient();
+        var groupUpdate = new
+        {
+            update_id = BotTestApi.NextUpdateId(),
+            message = new
+            {
+                message_id = 1,
+                date = 1_700_000_000,
+                chat = new { id = -1_001_234_567_890L, type = "group" },
+                from = new { id = userId, is_bot = false, first_name = "Test" },
+                text = "/summary",
+            },
+        };
+
+        using var groupResponse = await BotTestApi.PostUpdateAsync(client, groupUpdate);
+        using var startResponse = await BotTestApi.PostUpdateAsync(
+            client,
+            BotTestApi.MessageUpdate(privateChatId, userId, "/start"));
+
+        Assert.Equal(HttpStatusCode.OK, groupResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, startResponse.StatusCode);
+        await BotTestApi.WaitUntilAsync(
+            () => factory.TelegramApi.LogEntries.Any(entry =>
+                entry.RequestMessage?.Path == BotTestApi.MethodPath("sendMessage")),
+            "Bot API did not receive sendMessage for /start.");
+        var sendMessageEntries = factory.TelegramApi.LogEntries
+            .Where(entry => entry.RequestMessage?.Path == BotTestApi.MethodPath("sendMessage"))
+            .ToList();
+        var entry = Assert.Single(sendMessageEntries);
+        Assert.Contains("sendMessage", entry.RequestMessage?.Path);
+        using var body = ParseJsonBody(GetSingleBotRequest("sendMessage"));
+        Assert.Equal(privateChatId, body.RootElement.GetProperty("chat_id").GetInt64());
+    }
+
     private static async Task<HttpResponseMessage> PostRawAsync(HttpClient client, string json)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, "/telegram/webhook")
