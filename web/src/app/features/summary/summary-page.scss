@@ -61,12 +61,14 @@ h1 {
 
 .kpi-value {
   font: var(--mat-sys-title-large);
+  font-variant-numeric: tabular-nums;
   font-weight: 700;
 }
 
 .kpi-change {
   color: var(--app-hint);
   font: var(--mat-sys-body-small);
+  font-variant-numeric: tabular-nums;
 }
 
 .summary-warning {
@@ -87,8 +89,21 @@ h1 {
   padding-top: 8px;
 }
 
+.table-scroll-hint {
+  display: none;
+  margin: 0 0 8px;
+  color: var(--app-hint);
+  font: var(--mat-sys-body-small);
+}
+
 .table-scroll {
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.table-scroll:focus-visible {
+  outline: 2px solid var(--app-accent);
+  outline-offset: 2px;
 }
 
 .summary-table {
@@ -102,17 +117,34 @@ h1 {
 .summary-table td {
   padding: 8px 10px;
   border-bottom: 1px solid var(--app-border);
+  font-variant-numeric: tabular-nums;
   text-align: right;
 }
 
 .summary-table th:first-child,
 .summary-table td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--app-card-bg);
+  box-shadow: 1px 0 0 var(--app-border);
   text-align: left;
 }
 
 .summary-table th {
   color: var(--app-hint);
   font: var(--mat-sys-label-small);
+}
+
+.summary-table .cell-ellipsis {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.summary-table .cell-wrap {
+  min-width: 120px;
+  white-space: normal;
 }
 
 .summary-unavailable ul {
@@ -138,4 +170,20 @@ h1 {
 
 .summary-error mat-card-content p {
   margin: 0;
+}
+
+@media (max-width: 600px) {
+  .table-scroll-hint {
+    display: block;
+  }
+}
+
+@media (max-width: 420px) {
+  .kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .summary-unavailable ul {
+    columns: 1;
+  }
 }

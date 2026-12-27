@@ -17,15 +17,27 @@
   <div class="period-dates">
     <label class="period-date">
       <span>С</span>
-      <input type="date" [value]="period().from" (change)="onFromChange($event)" />
+      <input
+        type="date"
+        [value]="period().from"
+        [attr.max]="maxDate"
+        [attr.aria-invalid]="!valid()"
+        (change)="onFromChange($event)"
+      />
     </label>
     <label class="period-date">
       <span>По</span>
-      <input type="date" [value]="period().to" (change)="onToChange($event)" />
+      <input
+        type="date"
+        [value]="period().to"
+        [attr.max]="maxDate"
+        [attr.aria-invalid]="!valid()"
+        (change)="onToChange($event)"
+      />
     </label>
   </div>
 
-  @if (!valid()) {
-    <p class="period-error" role="alert">Дата начала должна быть не позже даты окончания</p>
+  @if (validationError(); as error) {
+    <p class="period-error" role="alert">{{ error }}</p>
   }
 </div>

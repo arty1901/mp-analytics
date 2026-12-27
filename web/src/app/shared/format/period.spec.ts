@@ -1,4 +1,10 @@
-import { addDays, isPeriodRangeValid, moscowToday, periodForPreset } from './period';
+import {
+  addDays,
+  isPeriodRangeValid,
+  moscowToday,
+  periodForPreset,
+  periodValidationError,
+} from './period';
 
 describe('period utils', () => {
   it('computes the current date in Moscow time', () => {
@@ -36,5 +42,20 @@ describe('period utils', () => {
     expect(isPeriodRangeValid({ from: '2026-12-07', to: '2026-12-01' })).toBe(false);
     expect(isPeriodRangeValid({ from: '', to: '2026-12-01' })).toBe(false);
     expect(isPeriodRangeValid({ from: '01.12.2026', to: '2026-12-01' })).toBe(false);
+  });
+
+  it('rejects impossible calendar dates, future dates and periods over 366 days', () => {
+    expect(periodValidationError({ from: '2026-02-31', to: '2026-03-01' }, '2026-12-28')).toBe(
+      'Укажите корректные даты периода',
+    );
+    expect(periodValidationError({ from: '2026-12-01', to: '2026-12-29' }, '2026-12-28')).toBe(
+      'Дата окончания не может быть позже сегодняшнего дня',
+    );
+    expect(periodValidationError({ from: '2025-01-01', to: '2026-01-02' }, '2026-12-28')).toBe(
+      'Период не должен превышать 366 дней',
+    );
+    expect(
+      periodValidationError({ from: '2026-12-01', to: '2026-12-07' }, '2026-12-28'),
+    ).toBeNull();
   });
 });

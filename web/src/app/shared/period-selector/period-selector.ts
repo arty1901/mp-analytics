@@ -1,8 +1,9 @@
 import { ChangeDetectionStrategy, Component, computed, model } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import {
-  isPeriodRangeValid,
+  moscowToday,
   periodForPreset,
+  periodValidationError,
   type PeriodPreset,
   type PeriodRange,
 } from '../format/period';
@@ -27,7 +28,9 @@ export class PeriodSelector {
     { days: 30, label: '30 дней' },
     { days: 90, label: '90 дней' },
   ];
-  protected readonly valid = computed(() => isPeriodRangeValid(this.period()));
+  protected readonly validationError = computed(() => periodValidationError(this.period()));
+  protected readonly valid = computed(() => this.validationError() === null);
+  protected readonly maxDate = moscowToday();
 
   protected selectPreset(days: PeriodPreset): void {
     this.period.set(periodForPreset(days));

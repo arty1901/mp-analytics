@@ -207,12 +207,12 @@ describe('SummaryPage', () => {
 
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
     expect(text).toContain('29.11.2026 – 28.12.2026');
-    expect(text).toContain('1 234 567,50 ₽');
-    expect(text).toContain('1 000 000,00 ₽');
+    expect(text).toContain('1\u00A0234\u00A0567,50\u00A0₽');
+    expect(text).toContain('1\u00A0000\u00A0000,00\u00A0₽');
     expect(text).toContain('+25,0% к прошлому периоду');
     expect(text).toContain('маржа 60,00%');
     expect(text).toContain('выкупы 8 · отмены 1 · возвраты 1');
-    expect(text).toContain('125 000,00 ₽');
+    expect(text).toContain('125\u00A0000,00\u00A0₽');
     expect(text).toContain('COGS неполная — 2 ед. без себестоимости');
     expect(text).toContain('TSH-BASIC-01');
     expect(text).toContain('Футболка');
@@ -294,7 +294,7 @@ describe('SummaryPage', () => {
     expectSummaryRequest().flush(createSummary());
     fixture.detectChanges();
     await fixture.whenStable();
-    expect(element.textContent).toContain('1 234 567,50 ₽');
+    expect(element.textContent).toContain('1\u00A0234\u00A0567,50\u00A0₽');
   });
 
   it('creates a report for the current filters and navigates to reports', async () => {
@@ -356,8 +356,123 @@ describe('SummaryPage', () => {
     await fixture.whenStable();
 
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
-    expect(text).toContain('0,00 ₽');
+    expect(text).toContain('0,00\u00A0₽');
     expect(text).toContain('Нет данных за период');
     expect(text).not.toContain('COGS неполная');
   });
+
+  it('clears stale summary and cancels an in-flight request for invalid filters', async () => {
+    const fixture = await createPage();
+    expectSummaryRequest().flush(createSummary());
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.textContent).toContain('1\u00A0234\u00A0567,50\u00A0₽');
+
+    const toggles = element.querySelectorAll<HTMLButtonElement>('.marketplace-filter button');
+    toggles[1]!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const wbRequest = expectSummaryRequest();
+    expect(element.textContent).not.toContain('1\u00A0234\u00A0567,50\u00A0₽');
+    expect(element.querySelector('.summary-actions')).toBeNull();
+
+    const fromInput = element.querySelectorAll<HTMLInputElement>('input[type="date"]')[0]!;
+    fromInput.value = '2026-02-31';
+    fromInput.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(wbRequest.cancelled).toBe(true);
+    http.expectNone((request) => request.url === '/api/v1/dashboard/summary');
+    expect(element.textContent).toContain('Укажите корректные даты периода');
+    expect(element.querySelector('.summary-actions')).toBeNull();
+  });
+
+  it('hides the previous summary when a new request fails', async () => {
+    const fixture = await createPage();
+    expectSummaryRequest().flush(createSummary());
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const element = fixture.nativeElement as HTMLElement;
+
+    togglesClick(element, 2);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expectSummaryRequest().flush(
+      { title: 'Сервис временно недоступен' },
+      { status: 503, statusText: 'Service Unavailable' },
+    );
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(element.textContent).toContain('Сервис временно недоступен');
+    expect(element.textContent).not.toContain('1\u00A0234\u00A0567,50\u00A0₽');
+    expect(element.querySelector('.summary-actions')).toBeNull();
+  });
+
+  it('exports the period and marketplace of the displayed summary', async () => {
+    const fixture = await createPage();
+    expectSummaryRequest().flush(createSummary());
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const element = fixture.nativeElement as HTMLElement;
+    togglesClick(element, 1);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expectSummaryRequest().flush(
+      createSummary({
+        marketplace: 'wb',
+        from: '2026-12-01',
+        to: '2026-12-07',
+        previousFrom: '2026-11-24',
+        previousTo: '2026-11-30',
+      }),
+    );
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const button = element.querySelector<HTMLButtonElement>('.summary-actions button')!;
+    expect(button.disabled).toBe(false);
+    button.click();
+    await fixture.whenStable();
+    const request = http.expectOne('/api/v1/reports');
+    expect(request.request.body).toEqual({
+      type: 'summary',
+      marketplace: 'wb',
+      dateFrom: '2026-12-01',
+      dateTo: '2026-12-07',
+    });
+    request.flush({ id: 'report-2', status: 'queued' });
+    await fixture.whenStable();
+    expect(navigateSpy).toHaveBeenCalledWith(['/reports']);
+  });
+
+  it('renders accessible scrollable tables with captions and column scopes', async () => {
+    const fixture = await createPage();
+    expectSummaryRequest().flush(createSummary());
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const element = fixture.nativeElement as HTMLElement;
+    const regions = Array.from(element.querySelectorAll<HTMLElement>('.table-scroll'));
+
+    expect(regions).toHaveLength(3);
+    for (const region of regions) {
+      expect(region.getAttribute('tabindex')).toBe('0');
+      expect(region.getAttribute('role')).toBe('region');
+      expect(region.getAttribute('aria-label')).toBeTruthy();
+    }
+
+    const headers = Array.from(element.querySelectorAll<HTMLTableCellElement>('.summary-table th'));
+    expect(headers.length).toBeGreaterThan(0);
+    expect(headers.every((header) => header.getAttribute('scope') !== null)).toBe(true);
+    expect(element.querySelectorAll('.summary-table caption')).toHaveLength(3);
+    expect(element.querySelectorAll('.cell-ellipsis')).toHaveLength(2);
+    expect(element.querySelectorAll('.cell-wrap').length).toBeGreaterThan(0);
+  });
 });
+
+function togglesClick(element: HTMLElement, index: number): void {
+  const toggles = element.querySelectorAll<HTMLButtonElement>('.marketplace-filter button');
+  toggles[index]!.click();
+}

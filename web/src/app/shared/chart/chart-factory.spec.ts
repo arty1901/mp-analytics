@@ -4,6 +4,7 @@ import {
   CHART_CONSTRUCTOR,
   ChartFactory,
   type ChartInstanceLike,
+  type ChartTheme,
   type LineChartDatasetInput,
 } from './chart-factory';
 
@@ -13,21 +14,58 @@ interface FakeChartConfig {
   options: Record<string, unknown>;
 }
 
+interface ChartOptionsShape {
+  plugins: {
+    legend: { labels: { color: string } };
+    tooltip: {
+      backgroundColor: string;
+      titleColor: string;
+      bodyColor: string;
+      borderColor: string;
+      callbacks: {
+        label(context: { dataset: { label?: string }; parsed: { y: number } }): string;
+      };
+    };
+  };
+  scales: {
+    x: {
+      ticks: { color: string; maxTicksLimit: number };
+      grid: { color: string };
+      border: { color: string };
+    };
+    y: {
+      ticks: { color: string; callback(value: number): string };
+      grid: { color: string };
+      border: { color: string };
+    };
+  };
+}
+
 class FakeChart implements ChartInstanceLike {
   readonly destroy = vi.fn();
   readonly update = vi.fn();
   readonly data: FakeChartConfig['data'];
+  readonly options: unknown;
 
   constructor(
     readonly canvas: HTMLCanvasElement,
     readonly config: FakeChartConfig,
   ) {
     this.data = config.data;
+    this.options = config.options;
     FakeChart.instances.push(this);
   }
 
   static readonly instances: FakeChart[] = [];
 }
+
+const LIGHT_THEME: ChartTheme = {
+  textColor: '#111111',
+  mutedColor: '#222222',
+  gridColor: '#333333',
+  tooltipBackground: '#444444',
+  tooltipText: '#555555',
+};
 
 describe('ChartFactory', () => {
   beforeEach(() => {
@@ -72,5 +110,52 @@ describe('ChartFactory', () => {
     expect(instance.update).toHaveBeenCalledTimes(2);
     chart.destroy();
     expect(instance.destroy).toHaveBeenCalledTimes(1);
+  });
+
+  it('applies theme colors, formatters and theme updates', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: CHART_CONSTRUCTOR, useValue: FakeChart }],
+    });
+    const factory = TestBed.inject(ChartFactory);
+    const canvas = document.createElement('canvas');
+    const chart = factory.create(canvas, {
+      labels: ['27.12', '28.12'],
+      datasets: [{ label: 'GMV', data: [100, 200], color: '#2563eb' }],
+      theme: LIGHT_THEME,
+    });
+    const instance = FakeChart.instances[0]!;
+    const options = instance.config.options as unknown as ChartOptionsShape;
+
+    expect(options.plugins.legend.labels.color).toBe('#111111');
+    expect(options.plugins.tooltip.backgroundColor).toBe('#444444');
+    expect(options.plugins.tooltip.titleColor).toBe('#555555');
+    expect(options.plugins.tooltip.bodyColor).toBe('#555555');
+    expect(options.plugins.tooltip.borderColor).toBe('#333333');
+    expect(options.scales.x.ticks.color).toBe('#222222');
+    expect(options.scales.x.ticks.maxTicksLimit).toBe(10);
+    expect(options.scales.x.grid.color).toBe('#333333');
+    expect(options.scales.y.ticks.color).toBe('#222222');
+    expect(options.scales.y.grid.color).toBe('#333333');
+    expect(
+      options.plugins.tooltip.callbacks.label({
+        dataset: { label: 'GMV' },
+        parsed: { y: 1234.5 },
+      }),
+    ).toBe('GMV: 1\u00A0234,50\u00A0₽');
+    expect(options.scales.y.ticks.callback(1_500_000)).toBe('1,5\u00A0млн\u00A0₽');
+
+    const darkTheme: ChartTheme = {
+      textColor: '#eeeeee',
+      mutedColor: '#cccccc',
+      gridColor: '#999999',
+      tooltipBackground: '#101010',
+      tooltipText: '#fafafa',
+    };
+    chart.setData(['28.12'], [{ label: 'GMV', data: [300], color: '#2563eb' }], darkTheme);
+    expect(options.plugins.legend.labels.color).toBe('#eeeeee');
+    expect(options.plugins.tooltip.backgroundColor).toBe('#101010');
+    expect(options.scales.x.ticks.color).toBe('#cccccc');
+    expect(options.scales.y.grid.color).toBe('#999999');
+    expect(instance.update).toHaveBeenLastCalledWith();
   });
 });

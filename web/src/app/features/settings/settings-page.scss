@@ -66,13 +66,14 @@ h2 {
 }
 
 .field input {
-  min-height: 40px;
+  min-height: 44px;
   padding: 6px 10px;
   border: 1px solid var(--app-border);
   border-radius: 10px;
   background: var(--app-bg);
   color: var(--app-text);
   font: var(--mat-sys-body-medium);
+  font-size: 16px;
 }
 
 .settings-notice {
@@ -90,6 +91,10 @@ h2 {
 .settings-card mat-card-actions {
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.settings-retry {
+  display: flex;
 }
 
 .settings-footnote {

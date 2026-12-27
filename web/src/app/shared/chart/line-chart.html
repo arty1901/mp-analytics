@@ -2,6 +2,32 @@
   <div class="line-chart">
     <canvas #canvas [attr.aria-label]="ariaLabel()" role="img"></canvas>
   </div>
+  <table class="chart-data-table">
+    <caption>
+      {{
+        ariaLabel()
+      }}
+      — таблица значений
+    </caption>
+    <thead>
+      <tr>
+        <th scope="col">Дата</th>
+        @for (dataset of datasets(); track dataset.label) {
+          <th scope="col">{{ dataset.label }}</th>
+        }
+      </tr>
+    </thead>
+    <tbody>
+      @for (row of alternativeRows(); track row.label) {
+        <tr>
+          <th scope="row">{{ row.label }}</th>
+          @for (cell of row.values; track cell.label) {
+            <td>{{ cell.value | appMoney }}</td>
+          }
+        </tr>
+      }
+    </tbody>
+  </table>
 } @else {
   <p class="line-chart-empty">Нет данных за период</p>
 }

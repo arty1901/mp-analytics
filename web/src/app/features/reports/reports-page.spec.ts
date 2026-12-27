@@ -16,7 +16,7 @@ function report(overrides: Partial<ReportJobResponse> = {}): ReportJobResponse {
     status: 'succeeded',
     fileName: 'report-summary-2026-12-01_2026-12-07.xlsx',
     sizeBytes: 2048,
-    downloadUrl: 'https://storage.test/reports/report-1.xlsx',
+    downloadUrl: null,
     error: null,
     requestedBy: 'user-1',
     createdAt: '2026-12-27T10:00:00Z',
@@ -42,6 +42,7 @@ describe('ReportsPage', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    vi.restoreAllMocks();
     http.verify();
   });
 
@@ -49,7 +50,8 @@ describe('ReportsPage', () => {
     return http.expectOne('/api/v1/reports');
   }
 
-  it('loads report history and shows download link only for available files', () => {
+  it('loads report history and requests a download link from the detail endpoint', () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
     const fixture = TestBed.createComponent(ReportsPage);
     fixture.detectChanges();
 
@@ -74,11 +76,40 @@ describe('ReportsPage', () => {
     expect(text).toContain('2,0 КБ');
     expect(text).toContain('Доставлен в чат');
     expect(text).toContain('Не удалось сформировать отчёт.');
-    const links = element.querySelectorAll<HTMLAnchorElement>('.report-card a');
-    expect(links).toHaveLength(1);
-    expect(links[0]?.getAttribute('href')).toBe('https://storage.test/reports/report-1.xlsx');
-    expect(links[0]?.getAttribute('target')).toBe('_blank');
-    expect(links[0]?.getAttribute('rel')).toBe('noopener');
+    const downloadButtons = Array.from(
+      element.querySelectorAll<HTMLButtonElement>('.report-card button'),
+    ).filter((button) => button.textContent?.includes('Скачать'));
+    expect(downloadButtons).toHaveLength(1);
+
+    downloadButtons[0]!.click();
+    const detailRequest = http.expectOne('/api/v1/reports/report-1');
+    expect(detailRequest.request.method).toBe('GET');
+    detailRequest.flush(
+      report({
+        deliveredAt: '2026-12-27T10:00:03Z',
+        downloadUrl: 'https://storage.test/reports/report-1.xlsx',
+      }),
+    );
+    expect(open).toHaveBeenCalledWith(
+      'https://storage.test/reports/report-1.xlsx',
+      '_blank',
+      'noopener',
+    );
+  });
+
+  it('shows download errors when a report link cannot be loaded', () => {
+    const fixture = TestBed.createComponent(ReportsPage);
+    fixture.detectChanges();
+    expectList().flush([report({ downloadUrl: null })]);
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    (element.querySelector('.report-card button') as HTMLButtonElement).click();
+    http
+      .expectOne('/api/v1/reports/report-1')
+      .flush({ title: 'Отчёт не найден' }, { status: 404, statusText: 'Not Found' });
+    fixture.detectChanges();
+
+    expect(element.textContent).toContain('Отчёт не найден');
   });
 
   it('creates a report with selected filters and reloads the list', () => {
@@ -162,6 +193,43 @@ describe('ReportsPage', () => {
     fixture.destroy();
     await vi.advanceTimersByTimeAsync(3000);
     http.expectNone('/api/v1/reports');
+  });
+
+  it('does not apply an in-flight response or restart polling after destroy', async () => {
+    vi.useFakeTimers();
+    const fixture = TestBed.createComponent(ReportsPage);
+    fixture.detectChanges();
+    const request = expectList();
+
+    fixture.destroy();
+    expect(request.cancelled).toBe(true);
+    await vi.advanceTimersByTimeAsync(3000);
+
+    http.expectNone('/api/v1/reports');
+  });
+
+  it('shows busy state while downloading and ignores a second click', () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    const fixture = TestBed.createComponent(ReportsPage);
+    fixture.detectChanges();
+    expectList().flush([report({ downloadUrl: null })]);
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    const button = element.querySelector<HTMLButtonElement>('.report-card button')!;
+
+    button.click();
+    fixture.detectChanges();
+    const detailRequests = http.match('/api/v1/reports/report-1');
+    expect(detailRequests).toHaveLength(1);
+    expect(button.disabled).toBe(true);
+    expect(button.textContent).toContain('Получаем ссылку');
+    button.click();
+    http.expectNone('/api/v1/reports/report-1');
+
+    detailRequests[0]!.flush(report({ downloadUrl: 'https://storage.test/file.xlsx' }));
+    fixture.detectChanges();
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(button.disabled).toBe(false);
   });
 
   it('shows list errors and retries', () => {

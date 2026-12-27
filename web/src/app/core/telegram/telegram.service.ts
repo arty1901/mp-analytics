@@ -28,6 +28,7 @@ export class TelegramService {
 
   readonly isMiniApp = signal(Boolean(this.webApp?.initData));
   readonly colorScheme = signal<TelegramColorScheme>(this.initialColorScheme());
+  readonly themeParams = signal<Record<string, string>>({});
   readonly startParam = signal<string | null>(this.webApp?.initDataUnsafe?.start_param ?? null);
 
   constructor() {
@@ -72,6 +73,7 @@ export class TelegramService {
     root.style.colorScheme = scheme;
 
     const params = webApp.themeParams ?? {};
+    this.themeParams.set({ ...params });
     for (const [key, variable] of Object.entries(THEME_PARAM_VARIABLES)) {
       const value = params[key];
       if (value) {
@@ -83,7 +85,7 @@ export class TelegramService {
 
     const background = params['bg_color'];
     if (background) {
-      webApp.setHeaderColor?.(background);
+      webApp.setHeaderColor?.(params['header_bg_color'] ?? background);
       webApp.setBackgroundColor?.(background);
     }
   }

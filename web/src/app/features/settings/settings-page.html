@@ -40,6 +40,9 @@
       }
       @if (wbError()) {
         <p class="settings-error" role="alert">{{ wbError() }}</p>
+        <div class="settings-retry">
+          <button mat-stroked-button type="button" (click)="loadWbStatus()">Повторить</button>
+        </div>
       }
     </mat-card-content>
     <mat-card-actions>
@@ -56,7 +59,9 @@
           <button mat-flat-button type="button" [disabled]="wbBusy()" (click)="deleteWbToken()">
             Подтвердить удаление
           </button>
-          <button mat-stroked-button type="button" (click)="cancelWbDelete()">Отмена</button>
+          <button mat-stroked-button type="button" [disabled]="wbBusy()" (click)="cancelWbDelete()">
+            Отмена
+          </button>
         } @else {
           <button mat-stroked-button type="button" (click)="confirmWbDelete()">
             Удалить токен
@@ -118,11 +123,15 @@
           placeholder="Ключ Performance"
         />
       </label>
+      <p class="settings-hint">Пустое поле Performance API-Key удалит ранее сохранённый ключ.</p>
       @if (ozonNotice()) {
         <p class="settings-notice" role="status">{{ ozonNotice() }}</p>
       }
       @if (ozonError()) {
         <p class="settings-error" role="alert">{{ ozonError() }}</p>
+        <div class="settings-retry">
+          <button mat-stroked-button type="button" (click)="loadOzonStatus()">Повторить</button>
+        </div>
       }
     </mat-card-content>
     <mat-card-actions>
@@ -144,7 +153,14 @@
           >
             Подтвердить удаление
           </button>
-          <button mat-stroked-button type="button" (click)="cancelOzonDelete()">Отмена</button>
+          <button
+            mat-stroked-button
+            type="button"
+            [disabled]="ozonBusy()"
+            (click)="cancelOzonDelete()"
+          >
+            Отмена
+          </button>
         } @else {
           <button mat-stroked-button type="button" (click)="confirmOzonDelete()">
             Удалить ключи
@@ -172,7 +188,10 @@
             <strong>
               {{
                 status.account
-                  ? connectStatus(true, status.account.isActive && status.account.hasCredentials)
+                  ? connectStatus(
+                      status.account.hasCredentials,
+                      status.account.isActive && status.account.hasCredentials
+                    )
                   : 'Не настроен'
               }}
             </strong>
@@ -211,13 +230,18 @@
         }
         @if (card.state.error) {
           <p class="settings-error" role="alert">{{ card.state.error }}</p>
+          <div class="settings-retry">
+            <button mat-stroked-button type="button" (click)="loadSync(card.marketplace)">
+              Повторить
+            </button>
+          </div>
         }
       </mat-card-content>
       <mat-card-actions>
         <button
           mat-stroked-button
           type="button"
-          [disabled]="card.state.starting !== null"
+          [disabled]="!canStartSync(card.state)"
           (click)="startSync(card.marketplace, 'full')"
         >
           {{ card.state.starting === 'full' ? 'Запускаем…' : 'Полная синхронизация' }}
@@ -225,7 +249,7 @@
         <button
           mat-stroked-button
           type="button"
-          [disabled]="card.state.starting !== null"
+          [disabled]="!canStartSync(card.state)"
           (click)="startSync(card.marketplace, 'orders_stocks')"
         >
           {{ card.state.starting === 'orders_stocks' ? 'Запускаем…' : 'Заказы и остатки' }}

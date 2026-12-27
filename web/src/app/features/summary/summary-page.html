@@ -2,7 +2,7 @@
   <h1>Сводка</h1>
 
   <div class="summary-filters">
-    <app-period-selector [(period)]="period" />
+    <app-period-selector [period]="period()" (periodChange)="onPeriodChange($event)" />
     <mat-button-toggle-group
       class="marketplace-filter"
       [value]="marketplace()"
@@ -125,35 +125,46 @@
         <mat-card-header>
           <mat-card-title>По маркетплейсам</mat-card-title>
         </mat-card-header>
-        <mat-card-content class="table-scroll">
-          <table class="summary-table">
-            <thead>
-              <tr>
-                <th>Маркетплейс</th>
-                <th>GMV заказанный</th>
-                <th>GMV выкупленный</th>
-                <th>Заказы</th>
-                <th>Выкупы</th>
-                <th>COGS</th>
-                <th>Валовая прибыль</th>
-                <th>Маржа</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (row of data.byMarketplace; track row.marketplace) {
+        <mat-card-content>
+          <p class="table-scroll-hint">Прокрутите таблицу вбок, чтобы увидеть все колонки.</p>
+          <div
+            class="table-scroll"
+            tabindex="0"
+            role="region"
+            aria-label="Таблица по маркетплейсам"
+          >
+            <table class="summary-table">
+              <caption class="visually-hidden">
+                Сводные показатели по маркетплейсам за выбранный период
+              </caption>
+              <thead>
                 <tr>
-                  <td>{{ marketplaceLabel(row.marketplace) }}</td>
-                  <td>{{ row.metrics.gmvOrdered | appMoney }}</td>
-                  <td>{{ row.metrics.gmvBought | appMoney }}</td>
-                  <td>{{ row.metrics.orders }}</td>
-                  <td>{{ row.metrics.buyouts }}</td>
-                  <td>{{ row.metrics.cogs | appMoney }}</td>
-                  <td>{{ row.metrics.grossProfit | appMoney }}</td>
-                  <td>{{ row.metrics.grossMarginPercent | appPercent }}</td>
+                  <th scope="col">Маркетплейс</th>
+                  <th scope="col">GMV заказанный</th>
+                  <th scope="col">GMV выкупленный</th>
+                  <th scope="col">Заказы</th>
+                  <th scope="col">Выкупы</th>
+                  <th scope="col">COGS</th>
+                  <th scope="col">Валовая прибыль</th>
+                  <th scope="col">Маржа</th>
                 </tr>
-              }
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                @for (row of data.byMarketplace; track row.marketplace) {
+                  <tr>
+                    <td>{{ marketplaceLabel(row.marketplace) }}</td>
+                    <td>{{ row.metrics.gmvOrdered | appMoney }}</td>
+                    <td>{{ row.metrics.gmvBought | appMoney }}</td>
+                    <td>{{ row.metrics.orders }}</td>
+                    <td>{{ row.metrics.buyouts }}</td>
+                    <td>{{ row.metrics.cogs | appMoney }}</td>
+                    <td>{{ row.metrics.grossProfit | appMoney }}</td>
+                    <td>{{ row.metrics.grossMarginPercent | appPercent }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
         </mat-card-content>
       </mat-card>
     }
@@ -163,37 +174,47 @@
         <mat-card-header>
           <mat-card-title>Топ SKU</mat-card-title>
         </mat-card-header>
-        <mat-card-content class="table-scroll">
-          <table class="summary-table">
-            <thead>
-              <tr>
-                <th>Маркетплейс</th>
-                <th>SKU</th>
-                <th>Название</th>
-                <th>Заказано</th>
-                <th>Выкуплено</th>
-                <th>GMV выкупленный</th>
-                <th>COGS</th>
-                <th>Прибыль</th>
-                <th>Маржа</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (row of topSkus(); track row.productId) {
+        <mat-card-content>
+          <p class="table-scroll-hint">Прокрутите таблицу вбок, чтобы увидеть все колонки.</p>
+          <div class="table-scroll" tabindex="0" role="region" aria-label="Таблица топ SKU">
+            <table class="summary-table">
+              <caption class="visually-hidden">
+                Топ SKU по GMV выкупленному, показано до 20 позиций
+              </caption>
+              <thead>
                 <tr>
-                  <td>{{ marketplaceLabel(row.marketplace) }}</td>
-                  <td>{{ row.vendorCode ?? '—' }}</td>
-                  <td>{{ row.title ?? '—' }}</td>
-                  <td>{{ row.metrics.unitsOrdered }}</td>
-                  <td>{{ row.metrics.unitsBought }}</td>
-                  <td>{{ row.metrics.gmvBought | appMoney }}</td>
-                  <td>{{ row.metrics.cogs | appMoney }}</td>
-                  <td>{{ row.metrics.grossProfit | appMoney }}</td>
-                  <td>{{ row.metrics.grossMarginPercent | appPercent }}</td>
+                  <th scope="col">Маркетплейс</th>
+                  <th scope="col">SKU</th>
+                  <th scope="col">Название</th>
+                  <th scope="col">Заказано, ед.</th>
+                  <th scope="col">Выкуплено, ед.</th>
+                  <th scope="col">GMV выкупленный</th>
+                  <th scope="col">COGS</th>
+                  <th scope="col">Валовая прибыль</th>
+                  <th scope="col">Маржа</th>
                 </tr>
-              }
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                @for (row of topSkus(); track row.productId) {
+                  <tr>
+                    <td>{{ marketplaceLabel(row.marketplace) }}</td>
+                    <td class="cell-ellipsis" [title]="row.vendorCode ?? ''">
+                      {{ row.vendorCode ?? '—' }}
+                    </td>
+                    <td class="cell-ellipsis" [title]="row.title ?? ''">
+                      {{ row.title ?? '—' }}
+                    </td>
+                    <td>{{ row.metrics.unitsOrdered }}</td>
+                    <td>{{ row.metrics.unitsBought }}</td>
+                    <td>{{ row.metrics.gmvBought | appMoney }}</td>
+                    <td>{{ row.metrics.cogs | appMoney }}</td>
+                    <td>{{ row.metrics.grossProfit | appMoney }}</td>
+                    <td>{{ row.metrics.grossMarginPercent | appPercent }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
         </mat-card-content>
       </mat-card>
     }
@@ -203,35 +224,41 @@
         <mat-card-header>
           <mat-card-title>По категориям</mat-card-title>
         </mat-card-header>
-        <mat-card-content class="table-scroll">
-          <table class="summary-table">
-            <thead>
-              <tr>
-                <th>Категория</th>
-                <th>GMV заказанный</th>
-                <th>GMV выкупленный</th>
-                <th>Заказы</th>
-                <th>Выкупы</th>
-                <th>COGS</th>
-                <th>Валовая прибыль</th>
-                <th>Маржа</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (row of data.byCategory; track row.category) {
+        <mat-card-content>
+          <p class="table-scroll-hint">Прокрутите таблицу вбок, чтобы увидеть все колонки.</p>
+          <div class="table-scroll" tabindex="0" role="region" aria-label="Таблица по категориям">
+            <table class="summary-table">
+              <caption class="visually-hidden">
+                Показатели по категориям за выбранный период
+              </caption>
+              <thead>
                 <tr>
-                  <td>{{ row.category }}</td>
-                  <td>{{ row.metrics.gmvOrdered | appMoney }}</td>
-                  <td>{{ row.metrics.gmvBought | appMoney }}</td>
-                  <td>{{ row.metrics.orders }}</td>
-                  <td>{{ row.metrics.buyouts }}</td>
-                  <td>{{ row.metrics.cogs | appMoney }}</td>
-                  <td>{{ row.metrics.grossProfit | appMoney }}</td>
-                  <td>{{ row.metrics.grossMarginPercent | appPercent }}</td>
+                  <th scope="col">Категория</th>
+                  <th scope="col">GMV заказанный</th>
+                  <th scope="col">GMV выкупленный</th>
+                  <th scope="col">Заказы</th>
+                  <th scope="col">Выкупы</th>
+                  <th scope="col">COGS</th>
+                  <th scope="col">Валовая прибыль</th>
+                  <th scope="col">Маржа</th>
                 </tr>
-              }
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                @for (row of data.byCategory; track row.category) {
+                  <tr>
+                    <td class="cell-wrap">{{ row.category }}</td>
+                    <td>{{ row.metrics.gmvOrdered | appMoney }}</td>
+                    <td>{{ row.metrics.gmvBought | appMoney }}</td>
+                    <td>{{ row.metrics.orders }}</td>
+                    <td>{{ row.metrics.buyouts }}</td>
+                    <td>{{ row.metrics.cogs | appMoney }}</td>
+                    <td>{{ row.metrics.grossProfit | appMoney }}</td>
+                    <td>{{ row.metrics.grossMarginPercent | appPercent }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
         </mat-card-content>
       </mat-card>
     }
@@ -256,7 +283,7 @@
       <button
         mat-flat-button
         type="button"
-        [disabled]="exporting() || !data"
+        [disabled]="exporting() || !periodValid()"
         (click)="exportReport()"
       >
         {{ exporting() ? 'Создаём отчёт…' : 'Скачать XLSX' }}

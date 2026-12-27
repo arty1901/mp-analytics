@@ -9,10 +9,21 @@ import {
   input,
   viewChild,
 } from '@angular/core';
-import { type ChartLike, ChartFactory, type LineChartDatasetInput } from './chart-factory';
+import { TelegramService } from '../../core/telegram/telegram.service';
+import type { TelegramColorScheme } from '../../core/telegram/telegram-web-app';
+import { MoneyPipe } from '../format/money.pipe';
+import {
+  DARK_CHART_THEME,
+  LIGHT_CHART_THEME,
+  type ChartLike,
+  ChartFactory,
+  type ChartTheme,
+  type LineChartDatasetInput,
+} from './chart-factory';
 
 @Component({
   selector: 'app-line-chart',
+  imports: [MoneyPipe],
   templateUrl: './line-chart.html',
   styleUrl: './line-chart.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -23,12 +34,22 @@ export class LineChart {
   readonly ariaLabel = input('График');
 
   private readonly factory = inject(ChartFactory);
+  private readonly telegram = inject(TelegramService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly canvasRef = viewChild<ElementRef<HTMLCanvasElement>>('canvas');
   private chart: ChartLike | null = null;
 
   protected readonly hasData = computed(
     () => this.labels().length > 0 && this.datasets().some((dataset) => dataset.data.length > 0),
+  );
+  protected readonly alternativeRows = computed(() =>
+    this.labels().map((label, index) => ({
+      label,
+      values: this.datasets().map((dataset) => ({
+        label: dataset.label,
+        value: dataset.data[index] ?? null,
+      })),
+    })),
   );
 
   constructor() {
@@ -39,6 +60,7 @@ export class LineChart {
         ...dataset,
         data: [...dataset.data],
       }));
+      const theme = resolveChartTheme(this.telegram.colorScheme(), this.telegram.themeParams());
       if (!canvas || labels.length === 0 || datasets.length === 0) {
         this.chart?.destroy();
         this.chart = null;
@@ -46,9 +68,9 @@ export class LineChart {
       }
 
       if (this.chart) {
-        this.chart.setData(labels, datasets);
+        this.chart.setData(labels, datasets, theme);
       } else {
-        this.chart = this.factory.create(canvas, { labels, datasets });
+        this.chart = this.factory.create(canvas, { labels, datasets, theme });
       }
     });
 
@@ -57,4 +79,31 @@ export class LineChart {
       this.chart = null;
     });
   }
+}
+
+function resolveChartTheme(
+  scheme: TelegramColorScheme,
+  params: Record<string, string>,
+): ChartTheme {
+  const fallback = scheme === 'dark' ? DARK_CHART_THEME : LIGHT_CHART_THEME;
+  return {
+    textColor: readCssVariable('--app-text') ?? params['text_color'] ?? fallback.textColor,
+    mutedColor: readCssVariable('--app-hint') ?? params['hint_color'] ?? fallback.mutedColor,
+    gridColor: readCssVariable('--app-chart-grid') ?? fallback.gridColor,
+    tooltipBackground:
+      readCssVariable('--app-chart-tooltip-bg') ??
+      params['secondary_bg_color'] ??
+      fallback.tooltipBackground,
+    tooltipText:
+      readCssVariable('--app-chart-tooltip-text') ?? params['text_color'] ?? fallback.tooltipText,
+  };
+}
+
+function readCssVariable(name: string): string | null {
+  if (typeof getComputedStyle !== 'function') {
+    return null;
+  }
+
+  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  return value.length > 0 ? value : null;
 }

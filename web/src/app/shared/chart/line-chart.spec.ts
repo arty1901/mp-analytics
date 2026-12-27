@@ -1,6 +1,7 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
+import { TelegramService } from '../../core/telegram/telegram.service';
 import {
   type ChartLike,
   ChartFactory,
@@ -48,6 +49,17 @@ describe('LineChart', () => {
     expect(canvas.tagName).toBe('CANVAS');
     expect(config.labels).toEqual(['27.12', '28.12']);
     expect(config.datasets).toEqual([{ label: 'GMV', data: [10, 20], color: '#123456' }]);
+    expect(config.theme).toMatchObject({
+      textColor: expect.any(String),
+      mutedColor: expect.any(String),
+      gridColor: expect.any(String),
+    });
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelector('table.chart-data-table caption')?.textContent).toContain(
+      'График продаж',
+    );
+    expect(element.querySelector('table.chart-data-table')?.textContent).toContain('27.12');
+    expect(element.querySelector('table.chart-data-table')?.textContent).toContain('GMV');
 
     fixture.componentInstance.labels.set(['27.12', '28.12', '29.12']);
     fixture.componentInstance.datasets.set([
@@ -60,10 +72,63 @@ describe('LineChart', () => {
     expect(setData).toHaveBeenCalledWith(
       ['27.12', '28.12', '29.12'],
       [{ label: 'GMV', data: [10, 20, 30], color: '#123456' }],
+      expect.objectContaining({ textColor: expect.any(String) }),
     );
 
     fixture.destroy();
     expect(destroy).toHaveBeenCalledTimes(1);
+  });
+
+  it('updates chart theme colors when the Telegram theme changes', async () => {
+    const scheme = signal<'light' | 'dark'>('dark');
+    const params = signal<Record<string, string>>({
+      text_color: '#f5f5f5',
+      hint_color: '#aaaaaa',
+      secondary_bg_color: '#202020',
+    });
+    const chart: ChartLike = { destroy: vi.fn(), update: vi.fn(), setData: vi.fn() };
+    const create = vi.fn((canvas: HTMLCanvasElement, config: LineChartConfig) => {
+      void canvas;
+      void config;
+      return chart;
+    });
+    await TestBed.configureTestingModule({
+      imports: [Host],
+      providers: [
+        { provide: ChartFactory, useValue: { create } },
+        { provide: TelegramService, useValue: { colorScheme: scheme, themeParams: params } },
+      ],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(Host);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(create.mock.calls[0]![1].theme).toMatchObject({
+      textColor: '#f5f5f5',
+      mutedColor: '#aaaaaa',
+      tooltipBackground: '#202020',
+      gridColor: 'rgba(255, 255, 255, 0.18)',
+    });
+
+    params.set({
+      text_color: '#111111',
+      hint_color: '#555555',
+      secondary_bg_color: '#ffffff',
+    });
+    scheme.set('light');
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(chart.setData).toHaveBeenLastCalledWith(
+      ['27.12', '28.12'],
+      [{ label: 'GMV', data: [10, 20], color: '#123456' }],
+      expect.objectContaining({
+        textColor: '#111111',
+        mutedColor: '#555555',
+        tooltipBackground: '#ffffff',
+        gridColor: 'rgba(0, 0, 0, 0.12)',
+      }),
+    );
   });
 
   it('shows an empty state and destroys the chart when data disappears', async () => {

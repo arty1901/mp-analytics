@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -6,6 +7,7 @@ import {
   inject,
   signal,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import type {
@@ -42,6 +44,10 @@ export class SettingsPage {
   private readonly destroyRef = inject(DestroyRef);
   private readonly pollTimers: Partial<Record<MarketplaceValue, ReturnType<typeof setTimeout>>> =
     {};
+  private readonly syncRequestIds: Record<MarketplaceValue, number> = { wb: 0, ozon: 0 };
+  private wbRequestId = 0;
+  private ozonRequestId = 0;
+  private destroyed = false;
 
   protected readonly username = computed(() => this.tokens.user()?.username ?? '');
 
@@ -76,37 +82,64 @@ export class SettingsPage {
     this.loadOzonStatus();
     this.loadSync('wb');
     this.loadSync('ozon');
-    this.destroyRef.onDestroy(() => this.clearAllPollTimers());
+    this.destroyRef.onDestroy(() => {
+      this.destroyed = true;
+      this.clearAllPollTimers();
+    });
   }
 
   protected loadWbStatus(): void {
+    const requestId = ++this.wbRequestId;
     this.wbLoading.set(true);
     this.wbError.set(null);
-    this.api.getWbTokenStatus().subscribe({
-      next: (status) => {
-        this.wbStatus.set(status);
-        this.wbLoading.set(false);
-      },
-      error: (failure: unknown) => {
-        this.wbLoading.set(false);
-        this.wbError.set(problemTitle(failure));
-      },
-    });
+    this.api
+      .getWbTokenStatus()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (status) => {
+          if (requestId !== this.wbRequestId) {
+            return;
+          }
+
+          this.wbStatus.set(status);
+          this.wbLoading.set(false);
+        },
+        error: (failure: unknown) => {
+          if (requestId !== this.wbRequestId) {
+            return;
+          }
+
+          this.wbLoading.set(false);
+          this.wbError.set(problemTitle(failure));
+        },
+      });
   }
 
   protected loadOzonStatus(): void {
+    const requestId = ++this.ozonRequestId;
     this.ozonLoading.set(true);
     this.ozonError.set(null);
-    this.api.getOzonStatus().subscribe({
-      next: (status) => {
-        this.ozonStatus.set(status);
-        this.ozonLoading.set(false);
-      },
-      error: (failure: unknown) => {
-        this.ozonLoading.set(false);
-        this.ozonError.set(problemTitle(failure));
-      },
-    });
+    this.api
+      .getOzonStatus()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (status) => {
+          if (requestId !== this.ozonRequestId) {
+            return;
+          }
+
+          this.ozonStatus.set(status);
+          this.ozonLoading.set(false);
+        },
+        error: (failure: unknown) => {
+          if (requestId !== this.ozonRequestId) {
+            return;
+          }
+
+          this.ozonLoading.set(false);
+          this.ozonError.set(problemTitle(failure));
+        },
+      });
   }
 
   protected saveWbToken(input: HTMLInputElement): void {
@@ -124,18 +157,22 @@ export class SettingsPage {
     }
 
     this.wbBusy.set(true);
-    this.api.saveWbToken(token).subscribe({
-      next: (status) => {
-        this.wbBusy.set(false);
-        this.wbStatus.set(status);
-        input.value = '';
-        this.wbNotice.set('Токен сохранён');
-      },
-      error: (failure: unknown) => {
-        this.wbBusy.set(false);
-        this.wbError.set(problemTitle(failure));
-      },
-    });
+    this.api
+      .saveWbToken(token)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (status) => {
+          this.wbBusy.set(false);
+          this.wbStatus.set(status);
+          input.value = '';
+          this.wbNotice.set('Токен сохранён');
+          this.loadSync('wb');
+        },
+        error: (failure: unknown) => {
+          this.wbBusy.set(false);
+          this.wbError.set(problemTitle(failure));
+        },
+      });
   }
 
   protected confirmWbDelete(): void {
@@ -154,18 +191,22 @@ export class SettingsPage {
     this.wbBusy.set(true);
     this.wbNotice.set(null);
     this.wbError.set(null);
-    this.api.deleteWbToken().subscribe({
-      next: () => {
-        this.wbBusy.set(false);
-        this.wbConfirmDelete.set(false);
-        this.wbStatus.set({ configured: false, isActive: false, updatedAt: null });
-        this.wbNotice.set('Токен удалён');
-      },
-      error: (failure: unknown) => {
-        this.wbBusy.set(false);
-        this.wbError.set(problemTitle(failure));
-      },
-    });
+    this.api
+      .deleteWbToken()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.wbBusy.set(false);
+          this.wbConfirmDelete.set(false);
+          this.wbStatus.set({ configured: false, isActive: false, updatedAt: null });
+          this.wbNotice.set('Токен удалён');
+          this.loadSync('wb');
+        },
+        error: (failure: unknown) => {
+          this.wbBusy.set(false);
+          this.wbError.set(problemTitle(failure));
+        },
+      });
   }
 
   protected saveOzonCredentials(
@@ -189,20 +230,24 @@ export class SettingsPage {
     }
 
     this.ozonBusy.set(true);
-    this.api.saveOzonCredentials({ clientId, apiKey, performanceApiKey }).subscribe({
-      next: (status) => {
-        this.ozonBusy.set(false);
-        this.ozonStatus.set(status);
-        clientIdInput.value = '';
-        apiKeyInput.value = '';
-        performanceInput.value = '';
-        this.ozonNotice.set('Ключи Ozon сохранены');
-      },
-      error: (failure: unknown) => {
-        this.ozonBusy.set(false);
-        this.ozonError.set(problemTitle(failure));
-      },
-    });
+    this.api
+      .saveOzonCredentials({ clientId, apiKey, performanceApiKey })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (status) => {
+          this.ozonBusy.set(false);
+          this.ozonStatus.set(status);
+          clientIdInput.value = '';
+          apiKeyInput.value = '';
+          performanceInput.value = '';
+          this.ozonNotice.set('Ключи Ozon сохранены');
+          this.loadSync('ozon');
+        },
+        error: (failure: unknown) => {
+          this.ozonBusy.set(false);
+          this.ozonError.set(problemTitle(failure));
+        },
+      });
   }
 
   protected confirmOzonDelete(): void {
@@ -221,54 +266,100 @@ export class SettingsPage {
     this.ozonBusy.set(true);
     this.ozonNotice.set(null);
     this.ozonError.set(null);
-    this.api.deleteOzonCredentials().subscribe({
-      next: () => {
-        this.ozonBusy.set(false);
-        this.ozonConfirmDelete.set(false);
-        this.ozonStatus.set({
-          configured: false,
-          isActive: false,
-          hasPerformanceKey: false,
-          updatedAt: null,
-        });
-        this.ozonNotice.set('Ключи Ozon удалены');
-      },
-      error: (failure: unknown) => {
-        this.ozonBusy.set(false);
-        this.ozonError.set(problemTitle(failure));
-      },
-    });
+    this.api
+      .deleteOzonCredentials()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.ozonBusy.set(false);
+          this.ozonConfirmDelete.set(false);
+          this.ozonStatus.set({
+            configured: false,
+            isActive: false,
+            hasPerformanceKey: false,
+            updatedAt: null,
+          });
+          this.ozonNotice.set('Ключи Ozon удалены');
+          this.loadSync('ozon');
+        },
+        error: (failure: unknown) => {
+          this.ozonBusy.set(false);
+          this.ozonError.set(problemTitle(failure));
+        },
+      });
   }
 
-  protected loadSync(marketplace: MarketplaceValue): void {
+  protected loadSync(marketplace: MarketplaceValue, preserveError = false): void {
+    const requestId = ++this.syncRequestIds[marketplace];
     this.clearPollTimer(marketplace);
-    this.patchSync(marketplace, { loading: true, error: null });
-    this.api.getSyncStatus(marketplace).subscribe({
-      next: (status) => {
-        this.patchSync(marketplace, { status, loading: false });
-        this.schedulePollIfNeeded(marketplace, status);
-      },
-      error: (failure: unknown) => {
-        this.patchSync(marketplace, { loading: false, error: problemTitle(failure) });
-      },
+    const currentError = this.sync()[marketplace].error;
+    this.patchSync(marketplace, {
+      loading: true,
+      error: preserveError ? currentError : null,
     });
+    this.api
+      .getSyncStatus(marketplace)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (status) => {
+          if (requestId !== this.syncRequestIds[marketplace]) {
+            return;
+          }
+
+          const patch: Partial<SyncState> = { status, loading: false };
+          if (!preserveError) {
+            patch.error = null;
+          }
+
+          this.patchSync(marketplace, patch);
+          this.schedulePollIfNeeded(marketplace, status);
+        },
+        error: (failure: unknown) => {
+          if (requestId !== this.syncRequestIds[marketplace]) {
+            return;
+          }
+
+          this.patchSync(marketplace, { loading: false, error: problemTitle(failure) });
+        },
+      });
   }
 
   protected startSync(marketplace: MarketplaceValue, type: SyncRunType): void {
-    if (this.sync()[marketplace].starting !== null) {
+    const state = this.sync()[marketplace];
+    if (state.starting !== null || !this.canStartSync(state)) {
       return;
     }
 
     this.patchSync(marketplace, { starting: type, error: null });
-    this.api.startSync(type, marketplace).subscribe({
-      next: () => {
-        this.patchSync(marketplace, { starting: null });
-        this.loadSync(marketplace);
-      },
-      error: (failure: unknown) => {
-        this.patchSync(marketplace, { starting: null, error: problemTitle(failure) });
-      },
-    });
+    this.api
+      .startSync(type, marketplace)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.patchSync(marketplace, { starting: null });
+          this.loadSync(marketplace);
+        },
+        error: (failure: unknown) => {
+          const title = problemTitle(failure);
+          this.patchSync(marketplace, { starting: null, error: title });
+          if (failure instanceof HttpErrorResponse && failure.status === 409) {
+            this.loadSync(marketplace, true);
+          }
+        },
+      });
+  }
+
+  protected canStartSync(state: SyncState): boolean {
+    const account = state.status?.account;
+    return (
+      state.starting === null &&
+      !state.loading &&
+      account !== null &&
+      account !== undefined &&
+      account.isActive &&
+      account.hasCredentials &&
+      state.status?.activeRun === null
+    );
   }
 
   protected connectStatus(configured: boolean, isActive: boolean): string {
@@ -299,7 +390,7 @@ export class SettingsPage {
   }
 
   private schedulePollIfNeeded(marketplace: MarketplaceValue, status: SyncStatusResponse): void {
-    if (!status.activeRun || this.pollTimers[marketplace]) {
+    if (this.destroyed || !status.activeRun || this.pollTimers[marketplace]) {
       return;
     }
 

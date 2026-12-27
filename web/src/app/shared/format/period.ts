@@ -6,8 +6,11 @@ export interface PeriodRange {
   preset: PeriodPreset | null;
 }
 
+export const MAX_PERIOD_DAYS = 366;
+
 const MOSCOW_OFFSET_MS = 3 * 60 * 60 * 1000;
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 function pad(value: number): string {
   return String(value).padStart(2, '0');
@@ -32,8 +35,51 @@ export function periodForPreset(preset: PeriodPreset, today: string = moscowToda
   };
 }
 
+export function periodValidationError(
+  range: Pick<PeriodRange, 'from' | 'to'>,
+  today: string = moscowToday(),
+): string | null {
+  const fromMs = parseIsoDate(range.from);
+  const toMs = parseIsoDate(range.to);
+  if (fromMs === null || toMs === null) {
+    return 'Укажите корректные даты периода';
+  }
+
+  if (fromMs > toMs) {
+    return 'Дата начала должна быть не позже даты окончания';
+  }
+
+  const todayMs = parseIsoDate(today);
+  if (todayMs !== null && toMs > todayMs) {
+    return 'Дата окончания не может быть позже сегодняшнего дня';
+  }
+
+  if ((toMs - fromMs) / DAY_MS + 1 > MAX_PERIOD_DAYS) {
+    return `Период не должен превышать ${MAX_PERIOD_DAYS} дней`;
+  }
+
+  return null;
+}
+
 export function isPeriodRangeValid(range: Pick<PeriodRange, 'from' | 'to'>): boolean {
-  return (
-    ISO_DATE_PATTERN.test(range.from) && ISO_DATE_PATTERN.test(range.to) && range.from <= range.to
-  );
+  return periodValidationError(range) === null;
+}
+
+function parseIsoDate(value: string): number | null {
+  if (!ISO_DATE_PATTERN.test(value)) {
+    return null;
+  }
+
+  const [year, month, day] = value.split('-').map(Number) as [number, number, number];
+  const timestamp = Date.UTC(year, month - 1, day);
+  const date = new Date(timestamp);
+  if (
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day
+  ) {
+    return null;
+  }
+
+  return timestamp;
 }

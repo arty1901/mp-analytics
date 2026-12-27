@@ -62,12 +62,31 @@ html[data-theme='dark'] {
   --app-accent: var(--tg-theme-button-color, var(--mat-sys-primary));
   --app-accent-text: var(--tg-theme-button-text-color, var(--mat-sys-on-primary));
   --app-nav-active-bg: color-mix(in srgb, var(--app-accent) 16%, transparent);
-  --app-nav-active-text: var(--app-accent);
+  --app-nav-active-text: var(--app-text);
+  --app-chart-grid: rgba(0, 0, 0, 0.12);
+  --app-chart-tooltip-bg: #ffffff;
+  --app-chart-tooltip-text: #1c1c1e;
+  --app-bottom-bar-bg: var(--tg-theme-bottom-bar-bg-color, var(--app-header-bg));
   --app-success: #1b7f4c;
 }
 
 html[data-theme='dark'] {
+  --app-chart-grid: rgba(255, 255, 255, 0.18);
+  --app-chart-tooltip-bg: #1c1c1e;
+  --app-chart-tooltip-text: #f5f5f5;
   --app-success: #5fd08f;
+}
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  clip: rect(0 0 0 0) !important;
+  border: 0 !important;
+  white-space: nowrap !important;
 }
 
 body {

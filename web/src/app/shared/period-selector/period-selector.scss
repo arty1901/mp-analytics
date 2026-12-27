@@ -15,7 +15,7 @@
 }
 
 .preset-button {
-  min-height: 40px;
+  min-height: 44px;
 }
 
 .preset-button.active {
@@ -39,13 +39,14 @@
 }
 
 .period-date input {
-  min-height: 40px;
+  min-height: 44px;
   padding: 6px 10px;
   border: 1px solid var(--app-border);
   border-radius: 10px;
   background: var(--app-card-bg);
   color: var(--app-text);
   font: var(--mat-sys-body-medium);
+  font-size: 16px;
 }
 
 .period-error {

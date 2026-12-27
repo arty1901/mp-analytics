@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
-import { of } from 'rxjs';
+import { Subject, of } from 'rxjs';
 import { vi } from 'vitest';
 import { AuthService } from '../../core/auth/auth.service';
 import { AccessDeniedPage } from './access-denied-page';
@@ -41,5 +41,25 @@ describe('AccessDeniedPage', () => {
     await fixture.whenStable();
 
     expect(fixture.nativeElement.textContent).toContain('Авторизация не удалась');
+  });
+
+  it('ignores a retry response after the page is destroyed', async () => {
+    const result = new Subject<boolean>();
+    const ensureAuthenticated = vi.fn().mockReturnValue(result.asObservable());
+    await TestBed.configureTestingModule({
+      imports: [AccessDeniedPage],
+      providers: [provideRouter([]), { provide: AuthService, useValue: { ensureAuthenticated } }],
+    }).compileComponents();
+    const router = TestBed.inject(Router);
+    const navigate = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+    const fixture = TestBed.createComponent(AccessDeniedPage);
+    await fixture.whenStable();
+
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('button')!.click();
+    fixture.destroy();
+    result.next(true);
+    result.complete();
+
+    expect(navigate).not.toHaveBeenCalled();
   });
 });

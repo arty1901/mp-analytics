@@ -72,10 +72,27 @@ describe('PeriodSelector', () => {
     fixture.detectChanges();
     expect(element.textContent).toContain('Дата начала должна быть не позже даты окончания');
 
-    toInput.value = '2026-12-31';
+    toInput.value = '2026-12-28';
     toInput.dispatchEvent(new Event('change'));
     fixture.detectChanges();
     expect(element.textContent).not.toContain('Дата начала должна быть не позже даты окончания');
-    expect(fixture.componentInstance.period().to).toBe('2026-12-31');
+    expect(fixture.componentInstance.period().to).toBe('2026-12-28');
+
+    toInput.value = '2026-12-31';
+    toInput.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(element.textContent).toContain('Дата окончания не может быть позже сегодняшнего дня');
+  });
+
+  it('shows a specific message for invalid calendar dates', async () => {
+    const fixture = await create();
+    const element = fixture.nativeElement as HTMLElement;
+    const fromInput = element.querySelectorAll<HTMLInputElement>('input[type="date"]')[0]!;
+
+    fromInput.value = '2026-02-31';
+    fromInput.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+
+    expect(element.textContent).toContain('Укажите корректные даты периода');
   });
 });

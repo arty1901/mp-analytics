@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatButtonToggleModule, type MatButtonToggleChange } from '@angular/material/button-toggle';
 import { MatCardModule } from '@angular/material/card';
@@ -7,7 +15,11 @@ import type { MarketplaceValue, ReportJobResponse, ReportStatus } from '../../co
 import { ReportsApi } from '../../core/api/reports-api.service';
 import { problemTitle } from '../../core/http/problem-details';
 import { MskDatePipe, MskDateTimePipe } from '../../shared/format/msk-date.pipe';
-import { isPeriodRangeValid, periodForPreset, type PeriodRange } from '../../shared/format/period';
+import {
+  periodForPreset,
+  periodValidationError,
+  type PeriodRange,
+} from '../../shared/format/period';
 import { PeriodSelector } from '../../shared/period-selector/period-selector';
 
 const POLL_INTERVAL_MS = 1500;
@@ -39,35 +51,55 @@ export class ReportsPage {
   private readonly api = inject(ReportsApi);
   private readonly destroyRef = inject(DestroyRef);
   private pollTimer: ReturnType<typeof setTimeout> | null = null;
+  private requestId = 0;
+  private destroyed = false;
 
   protected readonly period = signal<PeriodRange>(periodForPreset(30));
+  protected readonly periodError = computed(() => periodValidationError(this.period()));
   protected readonly marketplace = signal<'' | MarketplaceValue>('');
   protected readonly reports = signal<ReportJobResponse[]>([]);
   protected readonly loading = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly creating = signal(false);
   protected readonly formError = signal<string | null>(null);
+  protected readonly downloading = signal<string | null>(null);
+  protected readonly downloadError = signal<string | null>(null);
 
   constructor() {
     this.load();
-    this.destroyRef.onDestroy(() => this.clearPollTimer());
+    this.destroyRef.onDestroy(() => {
+      this.destroyed = true;
+      this.clearPollTimer();
+    });
   }
 
   protected load(): void {
+    const requestId = ++this.requestId;
     this.clearPollTimer();
     this.loading.set(true);
     this.error.set(null);
-    this.api.list().subscribe({
-      next: (reports) => {
-        this.reports.set(reports);
-        this.loading.set(false);
-        this.schedulePollIfNeeded();
-      },
-      error: (failure: unknown) => {
-        this.loading.set(false);
-        this.error.set(problemTitle(failure));
-      },
-    });
+    this.api
+      .list()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (reports) => {
+          if (requestId !== this.requestId) {
+            return;
+          }
+
+          this.reports.set(reports);
+          this.loading.set(false);
+          this.schedulePollIfNeeded();
+        },
+        error: (failure: unknown) => {
+          if (requestId !== this.requestId) {
+            return;
+          }
+
+          this.loading.set(false);
+          this.error.set(problemTitle(failure));
+        },
+      });
   }
 
   protected onMarketplaceChange(event: MatButtonToggleChange): void {
@@ -80,8 +112,9 @@ export class ReportsPage {
     }
 
     const period = this.period();
-    if (!isPeriodRangeValid(period)) {
-      this.formError.set('Дата начала должна быть не позже даты окончания');
+    const periodError = this.periodError();
+    if (periodError) {
+      this.formError.set(periodError);
       return;
     }
 
@@ -94,6 +127,7 @@ export class ReportsPage {
         dateFrom: period.from,
         dateTo: period.to,
       })
+      .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => {
           this.creating.set(false);
@@ -102,6 +136,33 @@ export class ReportsPage {
         error: (failure: unknown) => {
           this.creating.set(false);
           this.formError.set(problemTitle(failure));
+        },
+      });
+  }
+
+  protected downloadReport(report: ReportJobResponse): void {
+    if (this.downloading() !== null) {
+      return;
+    }
+
+    this.downloading.set(report.id);
+    this.downloadError.set(null);
+    this.api
+      .get(report.id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (detail) => {
+          this.downloading.set(null);
+          if (!detail.downloadUrl) {
+            this.downloadError.set('Файл отчёта недоступен');
+            return;
+          }
+
+          window.open(detail.downloadUrl, '_blank', 'noopener');
+        },
+        error: (failure: unknown) => {
+          this.downloading.set(null);
+          this.downloadError.set(problemTitle(failure));
         },
       });
   }
@@ -139,7 +200,7 @@ export class ReportsPage {
   }
 
   private schedulePollIfNeeded(): void {
-    if (this.pollTimer !== null) {
+    if (this.destroyed || this.pollTimer !== null) {
       return;
     }
 

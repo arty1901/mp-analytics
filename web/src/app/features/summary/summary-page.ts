@@ -12,7 +12,7 @@ import { MatButtonToggleModule, type MatButtonToggleChange } from '@angular/mate
 import { MatCardModule } from '@angular/material/card';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { Router } from '@angular/router';
-import { catchError, filter, map, of, switchMap, tap } from 'rxjs';
+import { EMPTY, catchError, map, of, switchMap } from 'rxjs';
 import type { DailyMetrics, MarketplaceValue, SummaryResponse } from '../../core/api/api.models';
 import { ReportsApi } from '../../core/api/reports-api.service';
 import { SummaryApi } from '../../core/api/summary-api.service';
@@ -27,9 +27,9 @@ import { isPeriodRangeValid, periodForPreset, type PeriodRange } from '../../sha
 import { PeriodSelector } from '../../shared/period-selector/period-selector';
 
 const SERIES_COLORS = {
-  gmvOrdered: '#2f7cf6',
-  gmvBought: '#1b9e77',
-  grossProfit: '#e58e26',
+  gmvOrdered: '#2563eb',
+  gmvBought: '#047857',
+  grossProfit: '#b45309',
 };
 
 const TOP_SKU_LIMIT = 20;
@@ -59,6 +59,7 @@ export class SummaryPage {
   private readonly destroyRef = inject(DestroyRef);
 
   protected readonly period = signal<PeriodRange>(periodForPreset(30));
+  protected readonly periodValid = computed(() => isPeriodRangeValid(this.period()));
   protected readonly marketplace = signal<'' | MarketplaceValue>('');
   protected readonly summary = signal<SummaryResponse | null>(null);
   protected readonly loading = signal(false);
@@ -115,39 +116,53 @@ export class SummaryPage {
   constructor() {
     toObservable(this.requestState)
       .pipe(
-        filter(({ period }) => isPeriodRangeValid(period)),
-        tap(() => {
-          this.loading.set(true);
+        switchMap(({ period, marketplace }) => {
+          this.summary.set(null);
           this.error.set(null);
-        }),
-        switchMap(({ period, marketplace }) =>
-          this.summaryApi
+          if (!isPeriodRangeValid(period)) {
+            this.loading.set(false);
+            return EMPTY;
+          }
+
+          this.loading.set(true);
+          return this.summaryApi
             .getSummary({
               from: period.from,
               to: period.to,
               marketplace: marketplace || undefined,
             })
             .pipe(
-              map((result) => ({ result, failed: false as const })),
-              catchError((failure: unknown) => {
-                this.loading.set(false);
-                this.error.set(problemTitle(failure));
-                return of({ result: null, failed: true as const });
-              }),
-            ),
-        ),
-        takeUntilDestroyed(),
+              map((result) => ({ result, error: null as string | null })),
+              catchError((failure: unknown) => of({ result: null, error: problemTitle(failure) })),
+            );
+        }),
+        takeUntilDestroyed(this.destroyRef),
       )
-      .subscribe(({ result }) => {
+      .subscribe(({ result, error }) => {
+        this.loading.set(false);
         if (result) {
           this.summary.set(result);
-          this.loading.set(false);
+          this.error.set(null);
+          this.exportError.set(null);
+        } else {
+          this.summary.set(null);
+          this.error.set(error);
         }
       });
   }
 
+  protected onPeriodChange(period: PeriodRange): void {
+    this.period.set(period);
+    this.summary.set(null);
+    this.error.set(null);
+    this.exportError.set(null);
+  }
+
   protected onMarketplaceChange(event: MatButtonToggleChange): void {
     this.marketplace.set(event.value as '' | MarketplaceValue);
+    this.summary.set(null);
+    this.error.set(null);
+    this.exportError.set(null);
   }
 
   protected reload(): void {
@@ -155,19 +170,21 @@ export class SummaryPage {
   }
 
   protected exportReport(): void {
-    const period = this.period();
-    if (this.exporting() || !isPeriodRangeValid(period)) {
+    const data = this.summary();
+    if (this.exporting() || !data || !isPeriodRangeValid(data)) {
       return;
     }
 
+    const marketplace =
+      data.marketplace === 'wb' || data.marketplace === 'ozon' ? data.marketplace : null;
     this.exporting.set(true);
     this.exportError.set(null);
     this.reportsApi
       .create({
         type: 'summary',
-        marketplace: this.marketplace() || null,
-        dateFrom: period.from,
-        dateTo: period.to,
+        marketplace,
+        dateFrom: data.from,
+        dateTo: data.to,
       })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
