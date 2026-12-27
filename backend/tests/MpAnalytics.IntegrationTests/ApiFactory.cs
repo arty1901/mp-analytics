@@ -1,3 +1,5 @@
+using DotNet.Testcontainers.Builders;
+using DotNet.Testcontainers.Containers;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
@@ -10,11 +12,24 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     private readonly PostgreSqlContainer postgres =
         new PostgreSqlBuilder("postgres:17-alpine").Build();
 
+    private readonly IContainer silo = new ContainerBuilder("pgsty/silo:RELEASE.2026-12-26T00-00-00Z")
+        .WithEnvironment("MINIO_ROOT_USER", TestConfiguration.S3AccessKey)
+        .WithEnvironment("MINIO_ROOT_PASSWORD", TestConfiguration.S3SecretKey)
+        .WithCommand("server", "/data")
+        .WithPortBinding(9000, true)
+        .WithWaitStrategy(
+            Wait.ForUnixContainer()
+                .UntilHttpRequestIsSucceeded(
+                    request => request.ForPort(9000).ForPath("/minio/health/live")))
+        .Build();
+
     public string ConnectionString => postgres.GetConnectionString();
+
+    public string S3Endpoint => $"http://{silo.Hostname}:{silo.GetMappedPublicPort(9000)}";
 
     public async Task InitializeAsync()
     {
-        await postgres.StartAsync();
+        await Task.WhenAll(postgres.StartAsync(), silo.StartAsync());
 
         // Start the host once so migrations and the Development seed run before tests.
         using var client = CreateClient();
@@ -26,6 +41,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     {
         await base.DisposeAsync();
         await postgres.DisposeAsync();
+        await silo.DisposeAsync();
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -40,6 +56,11 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
                 ["Jwt:SigningKey"] = TestConfiguration.SigningKey,
                 ["Security:TokenEncryptionKey"] = TestConfiguration.TokenEncryptionKey,
                 ["Sync:Scheduling:Enabled"] = "false",
+                ["Storage:Endpoint"] = S3Endpoint,
+                ["Storage:Bucket"] = TestConfiguration.S3Bucket,
+                ["Storage:AccessKey"] = TestConfiguration.S3AccessKey,
+                ["Storage:SecretKey"] = TestConfiguration.S3SecretKey,
+                ["Storage:Region"] = "us-east-1",
             });
         });
     }

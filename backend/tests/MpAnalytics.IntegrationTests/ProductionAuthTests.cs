@@ -23,6 +23,10 @@ public sealed class ProductionAuthTests
                         ["Jwt:SigningKey"] = TestConfiguration.SigningKey,
                         ["Security:TokenEncryptionKey"] = TestConfiguration.TokenEncryptionKey,
                         ["Sync:Scheduling:Enabled"] = "false",
+                        ["Storage:Endpoint"] = "http://127.0.0.1:9000",
+                        ["Storage:Bucket"] = TestConfiguration.S3Bucket,
+                        ["Storage:AccessKey"] = TestConfiguration.S3AccessKey,
+                        ["Storage:SecretKey"] = TestConfiguration.S3SecretKey,
                         ["ConnectionStrings:Postgres"] =
                             "Host=127.0.0.1;Port=1;Database=unused;Username=unused;Password=unused",
                     });

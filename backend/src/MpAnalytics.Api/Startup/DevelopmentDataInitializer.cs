@@ -5,6 +5,7 @@ using MpAnalytics.Core.Auth;
 using MpAnalytics.Core.Costs;
 using MpAnalytics.Core.Metrics;
 using MpAnalytics.Core.Ozon;
+using MpAnalytics.Core.Storage;
 using MpAnalytics.Core.Sync;
 using MpAnalytics.Core.Wb;
 using MpAnalytics.Infrastructure.Persistence;
@@ -46,6 +47,14 @@ public static class DevelopmentDataInitializer
         await SeedMockWbAccountAsync(scope.ServiceProvider, devOptions, logger);
         await SeedMockOzonAccountAsync(scope.ServiceProvider, devOptions, logger);
         await SeedMockCostsAsync(scope.ServiceProvider, devOptions, timeProvider, logger);
+        await EnsureStorageBucketAsync(scope.ServiceProvider, logger);
+    }
+
+    private static async Task EnsureStorageBucketAsync(IServiceProvider services, ILogger logger)
+    {
+        var storage = services.GetRequiredService<IFileStorage>();
+        await storage.EnsureBucketAsync(CancellationToken.None);
+        DevelopmentDataInitializerLog.StorageBucketReady(logger);
     }
 
     private static async Task SeedMockWbAccountAsync(
@@ -184,4 +193,8 @@ internal static partial class DevelopmentDataInitializerLog
     [LoggerMessage(EventId = 2033, Level = LogLevel.Information,
         Message = "Seeded mock costs for {Count} SKUs for development")]
     public static partial void SeededMockCosts(ILogger logger, int count);
+
+    [LoggerMessage(EventId = 2034, Level = LogLevel.Information,
+        Message = "Storage bucket is ready")]
+    public static partial void StorageBucketReady(ILogger logger);
 }

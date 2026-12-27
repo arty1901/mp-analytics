@@ -7,4 +7,10 @@ internal static class TestConfiguration
     internal const string SigningKey = "integration-test-signing-key-0123456789abcdef";
 
     internal const string TokenEncryptionKey = "aW50ZWdyYXRpb24tdGVzdC0zMi1ieXRlLWtleS12YWw=";
+
+    internal const string S3AccessKey = "integration-test-s3-key";
+
+    internal const string S3SecretKey = "integration-test-s3-secret";
+
+    internal const string S3Bucket = "mp-analytics-test";
 }

@@ -11,6 +11,7 @@ using MpAnalytics.Api.Sync;
 using MpAnalytics.Api.Wb;
 using MpAnalytics.Infrastructure.Integrations;
 using MpAnalytics.Infrastructure.Persistence;
+using MpAnalytics.Infrastructure.Storage;
 using MpAnalytics.Jobs.Sync;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -21,6 +22,7 @@ builder.Logging.AddJsonConsole();
 builder.Services.AddOpenApi();
 builder.Services.AddAppAuth(builder.Configuration, builder.Environment.IsDevelopment());
 builder.Services.AddIntegrations(builder.Configuration);
+builder.Services.AddStorage(builder.Configuration);
 builder.Services.AddSingleton<SyncRunDispatcher>();
 builder.Services.AddHostedService<SyncBackgroundWorker>();
 builder.Services.AddSyncJobs(builder.Configuration);
