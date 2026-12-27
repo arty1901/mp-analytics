@@ -1,6 +1,8 @@
+using MpAnalytics.Core.Accounts;
+
 namespace MpAnalytics.Core.Sync;
 
 public interface ISyncStatusService
 {
-    Task<SyncStatus> GetAsync(CancellationToken cancellationToken);
+    Task<SyncStatus> GetAsync(Marketplace marketplace, CancellationToken cancellationToken);
 }

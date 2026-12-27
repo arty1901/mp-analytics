@@ -1,3 +1,4 @@
+using MpAnalytics.Core.Accounts;
 using MpAnalytics.Core.Sync;
 
 namespace MpAnalytics.Api.Sync;
@@ -11,13 +12,15 @@ public sealed partial class SyncBackgroundWorker(
     {
         try
         {
-            await foreach (var runId in queue.ReadAllAsync(stoppingToken))
+            await foreach (var item in queue.ReadAllAsync(stoppingToken))
             {
                 await using var scope = scopeFactory.CreateAsyncScope();
                 try
                 {
-                    var runner = scope.ServiceProvider.GetRequiredService<IWbSyncRunner>();
-                    await runner.ExecuteAsync(runId, stoppingToken);
+                    var runner = scope.ServiceProvider
+                        .GetServices<ISyncRunner>()
+                        .First(candidate => candidate.Marketplace == item.Marketplace);
+                    await runner.ExecuteAsync(item.RunId, stoppingToken);
                 }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
                 {
@@ -25,7 +28,7 @@ public sealed partial class SyncBackgroundWorker(
                 }
                 catch (Exception exception)
                 {
-                    LogUnhandledSyncError(logger, exception, runId);
+                    LogUnhandledSyncError(logger, exception, item.Marketplace, item.RunId);
                 }
             }
         }
@@ -36,9 +39,10 @@ public sealed partial class SyncBackgroundWorker(
     }
 
     [LoggerMessage(EventId = 2020, Level = LogLevel.Error,
-        Message = "Background WB sync run {RunId} failed unexpectedly")]
+        Message = "Background {Marketplace} sync run {RunId} failed unexpectedly")]
     private static partial void LogUnhandledSyncError(
         ILogger logger,
         Exception exception,
+        Marketplace marketplace,
         Guid runId);
 }

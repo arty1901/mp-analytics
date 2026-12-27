@@ -10,6 +10,7 @@ using MpAnalytics.Infrastructure.Integrations.Ozon;
 using MpAnalytics.Infrastructure.Integrations.Wb;
 using MpAnalytics.Infrastructure.Persistence;
 using MpAnalytics.Infrastructure.Security;
+using MpAnalytics.Infrastructure.Sync;
 
 namespace MpAnalytics.Infrastructure.Integrations;
 
@@ -62,6 +63,7 @@ public static class IntegrationsServiceCollectionExtensions
         services.AddScoped<ProductCatalogService>();
         services.AddScoped<ICostHistoryRepository, CostHistoryRepository>();
         services.AddScoped<CostHistoryService>();
+        services.AddScoped<SyncUpsertStore>();
 
         services.AddWbIntegration(configuration);
         services.AddOzonIntegration(configuration);

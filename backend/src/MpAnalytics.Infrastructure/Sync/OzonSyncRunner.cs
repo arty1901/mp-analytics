@@ -1,0 +1,393 @@
+using System.Globalization;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using MpAnalytics.Core.Accounts;
+using MpAnalytics.Core.Catalog;
+using MpAnalytics.Core.Ozon;
+using MpAnalytics.Core.Sync;
+using MpAnalytics.Infrastructure.Persistence;
+
+namespace MpAnalytics.Infrastructure.Sync;
+
+internal sealed class OzonSyncRunner(
+    AppDbContext dbContext,
+    IAccountRepository accountRepository,
+    ISyncRunRepository syncRunRepository,
+    ISecretProtector secretProtector,
+    SyncUpsertStore upsertStore,
+    ProductCatalogService catalogService,
+    IOzonClient ozonClient,
+    IOptions<OzonOptions> ozonOptions,
+    IOptions<SyncOptions> syncOptions,
+    TimeProvider timeProvider,
+    ILogger<OzonSyncRunner> logger)
+    : MarketplaceSyncRunner(
+        dbContext,
+        accountRepository,
+        syncRunRepository,
+        secretProtector,
+        upsertStore,
+        catalogService,
+        syncOptions,
+        timeProvider,
+        logger), IOzonSyncRunner
+{
+    private static readonly OzonPostingType[] PostingTypes = [OzonPostingType.Fbo, OzonPostingType.Fbs];
+
+    public override Marketplace Marketplace => Marketplace.Ozon;
+
+    protected override string DisplayName => "Ozon";
+
+    protected override bool TryValidateCredentialsJson(string credentialsJson)
+        => OzonCredentialsCodec.TryParse(credentialsJson) is not null;
+
+    protected override async Task ExecuteStagesAsync(
+        SyncRun run,
+        Account account,
+        string credentialsJson,
+        DateTimeOffset ordersFrom,
+        SyncProgress progress,
+        CancellationToken cancellationToken)
+    {
+        var credentials = OzonCredentialsCodec.TryParse(credentialsJson)
+            ?? throw new InvalidOperationException("Ozon credentials are invalid.");
+        var now = Time.GetUtcNow();
+        if (run.Type == SyncRunType.Full)
+        {
+            progress.Set(progress.Counts with
+            {
+                Products = await SyncProductsAsync(run, account, credentials, now, cancellationToken),
+            });
+            progress.Set(progress.Counts with
+            {
+                Prices = await SyncPricesAsync(run, account, credentials, now, cancellationToken),
+            });
+        }
+
+        progress.Set(progress.Counts with
+        {
+            Stocks = await SyncStocksAsync(run, account, credentials, now, cancellationToken),
+        });
+        await SyncPostingsAsync(
+            run,
+            account,
+            credentials,
+            ordersFrom,
+            now,
+            progress,
+            cancellationToken);
+    }
+
+    private async Task<int> SyncProductsAsync(
+        SyncRun run,
+        Account account,
+        OzonCredentials credentials,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        var total = 0;
+        string? lastId = null;
+        var pageSize = ozonOptions.Value.ProductsPageSize;
+        var infoBatchSize = ozonOptions.Value.InfoBatchSize;
+
+        while (true)
+        {
+            var page = await ozonClient.GetProductsAsync(credentials, lastId, pageSize, cancellationToken);
+            var requestKey = lastId is null ? "start" : $"lastId:{lastId}";
+            StoreRawPayload(run, account, "ozon.products", requestKey, page.RawJson);
+            if (page.Items.Count == 0)
+            {
+                break;
+            }
+
+            var infoById = new Dictionary<long, OzonProductInfo>();
+            for (var offset = 0; offset < page.Items.Count; offset += infoBatchSize)
+            {
+                var batch = page.Items
+                    .Skip(offset)
+                    .Take(infoBatchSize)
+                    .Select(item => item.ProductId)
+                    .ToList();
+                var infoPage = await ozonClient.GetProductInfoAsync(credentials, batch, cancellationToken);
+                StoreRawPayload(
+                    run,
+                    account,
+                    "ozon.product_info",
+                    string.Create(CultureInfo.InvariantCulture, $"ids:{batch[0]}:{batch.Count}"),
+                    infoPage.RawJson);
+                foreach (var info in infoPage.Items)
+                {
+                    infoById[info.ProductId] = info;
+                }
+            }
+
+            var products = new List<ProductSyncData>(page.Items.Count);
+            foreach (var item in page.Items)
+            {
+                infoById.TryGetValue(item.ProductId, out var info);
+                var offerId = string.IsNullOrWhiteSpace(info?.OfferId) ? item.OfferId : info!.OfferId;
+                products.Add(new ProductSyncData(
+                    FormatId(item.ProductId),
+                    offerId,
+                    info?.Barcodes ?? [],
+                    info?.Name,
+                    info?.Brand,
+                    info?.Category));
+            }
+
+            total += await Store.UpsertProductsAsync(
+                account,
+                Marketplace.Ozon,
+                products,
+                now,
+                cancellationToken);
+            lastId = page.NextLastId;
+            if (lastId is null)
+            {
+                break;
+            }
+        }
+
+        return total;
+    }
+
+    private async Task<int> SyncPricesAsync(
+        SyncRun run,
+        Account account,
+        OzonCredentials credentials,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        var total = 0;
+        string? cursor = null;
+
+        while (true)
+        {
+            var page = await ozonClient.GetPricesAsync(
+                credentials,
+                cursor,
+                ozonOptions.Value.PricesPageSize,
+                cancellationToken);
+            StoreRawPayload(run, account, "ozon.prices", FormatCursorKey(cursor), page.RawJson);
+            total += await Store.UpsertPricesAsync(
+                run,
+                account,
+                Marketplace.Ozon,
+                page.Items
+                    .Select(price => new PriceSyncData(
+                        FormatId(price.ProductId),
+                        price.OfferId,
+                        price.Price,
+                        price.DiscountPercent,
+                        price.FinalPrice,
+                        price.Currency))
+                    .ToList(),
+                now,
+                cancellationToken);
+            cursor = page.NextCursor;
+            if (cursor is null)
+            {
+                break;
+            }
+        }
+
+        return total;
+    }
+
+    private async Task<int> SyncStocksAsync(
+        SyncRun run,
+        Account account,
+        OzonCredentials credentials,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        var total = 0;
+        string? cursor = null;
+
+        while (true)
+        {
+            var page = await ozonClient.GetStocksAsync(
+                credentials,
+                cursor,
+                ozonOptions.Value.StocksPageSize,
+                cancellationToken);
+            StoreRawPayload(run, account, "ozon.stocks", FormatCursorKey(cursor), page.RawJson);
+            total += await Store.UpsertStocksAsync(
+                run,
+                account,
+                Marketplace.Ozon,
+                page.Items
+                    .Select(stock => new StockSyncData(
+                        FormatId(stock.ProductId),
+                        stock.OfferId,
+                        Barcode: null,
+                        stock.WarehouseName,
+                        stock.Quantity))
+                    .ToList(),
+                now,
+                cancellationToken);
+            cursor = page.NextCursor;
+            if (cursor is null)
+            {
+                break;
+            }
+        }
+
+        return total;
+    }
+
+    private async Task SyncPostingsAsync(
+        SyncRun run,
+        Account account,
+        OzonCredentials credentials,
+        DateTimeOffset ordersFrom,
+        DateTimeOffset now,
+        SyncProgress progress,
+        CancellationToken cancellationToken)
+    {
+        var postings = new List<OzonPostingEntry>();
+        foreach (var type in PostingTypes)
+        {
+            var offset = 0;
+            while (true)
+            {
+                var page = await ozonClient.GetPostingsAsync(
+                    credentials,
+                    type,
+                    ordersFrom,
+                    now,
+                    offset,
+                    ozonOptions.Value.PostingsPageSize,
+                    cancellationToken);
+                var endpoint = type == OzonPostingType.Fbo
+                    ? "ozon.postings.fbo"
+                    : "ozon.postings.fbs";
+                var requestKey = string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"offset:{offset}:from:{ordersFrom.UtcDateTime:yyyy-MM-ddTHH:mm:ss}");
+                StoreRawPayload(run, account, endpoint, requestKey, page.RawJson);
+                foreach (var posting in page.Items)
+                {
+                    postings.Add(new OzonPostingEntry(type, posting));
+                }
+
+                if (!page.HasMore || page.Items.Count == 0)
+                {
+                    break;
+                }
+
+                offset += page.Items.Count;
+            }
+        }
+
+        var orders = postings
+            .SelectMany(entry => BuildOrderItems(entry.Type, entry.Posting))
+            .ToList();
+        var ordersSynced = await Store.UpsertOrdersAsync(
+            account,
+            Marketplace.Ozon,
+            orders,
+            now,
+            cancellationToken);
+        progress.Set(progress.Counts with { Orders = ordersSynced });
+
+        var sales = postings
+            .Where(entry => IsDelivered(entry.Posting.Status))
+            .SelectMany(entry => BuildSales(entry.Type, entry.Posting))
+            .ToList();
+        var salesSynced = await Store.UpsertSalesAsync(
+            account,
+            Marketplace.Ozon,
+            sales,
+            now,
+            cancellationToken);
+        progress.Set(progress.Counts with { Sales = salesSynced });
+    }
+
+    private static IEnumerable<OrderSyncData> BuildOrderItems(
+        OzonPostingType type,
+        OzonPosting posting)
+    {
+        var orderType = type == OzonPostingType.Fbo ? "FBO" : "FBS";
+        var lastChangeAt = posting.DeliveringDate ?? posting.ShipmentDate ?? posting.InProcessAt;
+        var isCanceled = IsCanceledStatus(posting.Status);
+
+        foreach (var item in posting.Items)
+        {
+            var itemExternalId = BuildItemExternalId(posting.PostingNumber, item);
+            var totalPrice = RoundMoney(item.Price * item.Quantity);
+            yield return new OrderSyncData(
+                itemExternalId,
+                posting.PostingNumber,
+                FormatId(item.ProductId),
+                item.OfferId,
+                Barcode: null,
+                posting.InProcessAt,
+                lastChangeAt,
+                isCanceled,
+                isCanceled ? lastChangeAt : null,
+                totalPrice,
+                DiscountPercent: 0m,
+                Spp: 0m,
+                FinishedPrice: totalPrice,
+                PriceWithDiscount: totalPrice,
+                orderType,
+                Sticker: null,
+                WarehouseName: null);
+        }
+    }
+
+    private static IEnumerable<SaleSyncData> BuildSales(
+        OzonPostingType type,
+        OzonPosting posting)
+    {
+        var orderType = type == OzonPostingType.Fbo ? "FBO" : "FBS";
+        var soldAt = posting.DeliveringDate ?? posting.InProcessAt;
+
+        foreach (var item in posting.Items)
+        {
+            var itemExternalId = BuildItemExternalId(posting.PostingNumber, item);
+            var totalPrice = RoundMoney(item.Price * item.Quantity);
+            yield return new SaleSyncData(
+                itemExternalId,
+                posting.PostingNumber,
+                itemExternalId,
+                FormatId(item.ProductId),
+                item.OfferId,
+                Barcode: null,
+                soldAt,
+                soldAt,
+                totalPrice,
+                DiscountPercent: 0m,
+                Spp: 0m,
+                FinishedPrice: totalPrice,
+                PriceWithDiscount: totalPrice,
+                ForPay: totalPrice,
+                IsStorno: false,
+                orderType,
+                Sticker: null,
+                WarehouseName: null);
+        }
+    }
+
+    private static bool IsCanceledStatus(string status)
+        => string.Equals(status, "cancelled", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(status, "not_accepted", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsDelivered(string status)
+        => string.Equals(status, "delivered", StringComparison.OrdinalIgnoreCase);
+
+    private static string BuildItemExternalId(string postingNumber, OzonPostingItem item)
+        => string.Create(CultureInfo.InvariantCulture, $"{postingNumber}:{item.ProductId}");
+
+    private static string FormatCursorKey(string? cursor)
+        => $"cursor:{cursor ?? "start"}";
+
+    private static string FormatId(long id)
+        => id.ToString(CultureInfo.InvariantCulture);
+
+    private static decimal RoundMoney(decimal value)
+        => decimal.Round(value, 2, MidpointRounding.AwayFromZero);
+
+    private sealed record OzonPostingEntry(OzonPostingType Type, OzonPosting Posting);
+}

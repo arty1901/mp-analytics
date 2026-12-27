@@ -22,6 +22,22 @@ internal static class SyncResponseMapper
         }
     }
 
+    public static bool TryParseMarketplace(string? value, out Marketplace marketplace)
+    {
+        switch (value?.Trim().ToLowerInvariant())
+        {
+            case null or "" or "wb":
+                marketplace = Marketplace.Wb;
+                return true;
+            case "ozon":
+                marketplace = Marketplace.Ozon;
+                return true;
+            default:
+                marketplace = default;
+                return false;
+        }
+    }
+
     public static string ToApiValue(SyncRunType type)
         => type switch
         {

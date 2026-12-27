@@ -1,0 +1,307 @@
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using MpAnalytics.Core.Accounts;
+using MpAnalytics.Core.Catalog;
+using MpAnalytics.Core.Ozon;
+using MpAnalytics.Core.Raw;
+using MpAnalytics.Core.Sync;
+using MpAnalytics.Core.Wb;
+using MpAnalytics.Infrastructure.Persistence;
+
+namespace MpAnalytics.Infrastructure.Sync;
+
+internal sealed class SyncProgress
+{
+    public SyncCounts Counts { get; private set; } = SyncCounts.Zero;
+
+    public void Set(SyncCounts counts) => Counts = counts;
+}
+
+internal abstract partial class MarketplaceSyncRunner(
+    AppDbContext dbContext,
+    IAccountRepository accountRepository,
+    ISyncRunRepository syncRunRepository,
+    ISecretProtector secretProtector,
+    SyncUpsertStore upsertStore,
+    ProductCatalogService catalogService,
+    IOptions<SyncOptions> syncOptions,
+    TimeProvider timeProvider,
+    ILogger logger) : ISyncRunner
+{
+    public abstract Marketplace Marketplace { get; }
+
+    protected abstract string DisplayName { get; }
+
+    protected AppDbContext DbContext => dbContext;
+
+    protected SyncUpsertStore Store => upsertStore;
+
+    protected SyncOptions Options => syncOptions.Value;
+
+    protected TimeProvider Time => timeProvider;
+
+    public async Task<SyncStartResult> StartAsync(
+        SyncRunType type,
+        SyncTrigger trigger,
+        CancellationToken cancellationToken)
+    {
+        var account = await accountRepository.FindDefaultAsync(Marketplace, cancellationToken);
+        if (account is null || !account.IsActive || !account.HasCredentials)
+        {
+            return new SyncStartResult(SyncStartStatus.NotConfigured, null, null);
+        }
+
+        var now = timeProvider.GetUtcNow();
+        var run = await syncRunRepository.TryStartAsync(
+            account.Id,
+            type,
+            trigger,
+            now,
+            cancellationToken);
+        if (run is null)
+        {
+            var activeRun = await syncRunRepository.GetActiveAsync(account.Id, cancellationToken);
+            return new SyncStartResult(SyncStartStatus.AlreadyRunning, null, activeRun);
+        }
+
+        return new SyncStartResult(SyncStartStatus.Started, run, null);
+    }
+
+    public async Task<SyncStartResult> RunNowAsync(
+        SyncRunType type,
+        SyncTrigger trigger,
+        CancellationToken cancellationToken)
+    {
+        var startResult = await StartAsync(type, trigger, cancellationToken);
+        if (startResult.Status == SyncStartStatus.Started && startResult.Run is not null)
+        {
+            await ExecuteAsync(startResult.Run.Id, cancellationToken);
+        }
+
+        return startResult;
+    }
+
+    public async Task ExecuteAsync(Guid runId, CancellationToken cancellationToken)
+    {
+        var run = await syncRunRepository.GetAsync(runId, cancellationToken);
+        if (run is null)
+        {
+            throw new InvalidOperationException($"Sync run '{runId}' was not found.");
+        }
+
+        if (run.Status != SyncRunStatus.Running)
+        {
+            return;
+        }
+
+        var account = await accountRepository.FindByIdAsync(run.AccountId, cancellationToken);
+        if (account is null || !account.HasCredentials)
+        {
+            await TryFailRunAsync(
+                run,
+                $"{DisplayName} account credentials are not configured.",
+                SyncCounts.Zero);
+            return;
+        }
+
+        if (!TryDecryptCredentials(account, out var credentialsJson))
+        {
+            await TryFailRunAsync(run, $"{DisplayName} credentials cannot be decrypted.", SyncCounts.Zero);
+            return;
+        }
+
+        var now = timeProvider.GetUtcNow();
+        var lastSuccessfulFinishedAt = await syncRunRepository.GetLastSuccessfulFinishedAtAsync(
+            account.Id,
+            cancellationToken);
+        var ordersFrom = SyncWindow.ComputeOrdersFrom(now, lastSuccessfulFinishedAt, Options);
+        var progress = new SyncProgress();
+        LogSyncStarted(logger, DisplayName, run.Id, account.Id, run.Type, run.Trigger);
+
+        try
+        {
+            await ExecuteStagesAsync(
+                run,
+                account,
+                credentialsJson,
+                ordersFrom,
+                progress,
+                cancellationToken);
+            if (run.Type == SyncRunType.Full)
+            {
+                var matchResult = await catalogService.AutoMatchAsync(cancellationToken);
+                LogAutoMatch(
+                    logger,
+                    DisplayName,
+                    matchResult.Suggested,
+                    matchResult.AmbiguousSkipped,
+                    matchResult.DismissedSkipped);
+            }
+
+            var counts = progress.Counts;
+            var finishedAt = timeProvider.GetUtcNow();
+            run.Complete(counts, finishedAt);
+            await dbContext.SaveChangesAsync(cancellationToken);
+            LogSyncSucceeded(
+                logger,
+                DisplayName,
+                run.Id,
+                counts.Products,
+                counts.Prices,
+                counts.Stocks,
+                counts.Orders,
+                counts.Sales,
+                (long)(finishedAt - run.StartedAt).TotalMilliseconds);
+        }
+        catch (Exception exception)
+        {
+            var errorMessage = DescribeError(exception, cancellationToken);
+            LogSyncFailed(logger, exception, DisplayName, run.Id, errorMessage);
+            await HandleFailureAsync(run.Id, errorMessage, progress.Counts);
+        }
+    }
+
+    protected abstract bool TryValidateCredentialsJson(string credentialsJson);
+
+    protected abstract Task ExecuteStagesAsync(
+        SyncRun run,
+        Account account,
+        string credentialsJson,
+        DateTimeOffset ordersFrom,
+        SyncProgress progress,
+        CancellationToken cancellationToken);
+
+    protected void StoreRawPayload(
+        SyncRun run,
+        Account account,
+        string endpoint,
+        string? requestKey,
+        string payload)
+    {
+        var fetchedAt = timeProvider.GetUtcNow();
+        var expiresAt = fetchedAt.AddDays(Options.RawRetentionDays);
+        dbContext.RawPayloads.Add(RawPayload.Create(
+            account.Id,
+            run.Id,
+            endpoint,
+            requestKey,
+            payload,
+            fetchedAt,
+            expiresAt));
+    }
+
+    private bool TryDecryptCredentials(Account account, out string credentialsJson)
+    {
+        credentialsJson = string.Empty;
+        if (account.EncryptedCredentials is null
+            || !secretProtector.TryUnprotect(account.EncryptedCredentials, out var json)
+            || !TryValidateCredentialsJson(json))
+        {
+            return false;
+        }
+
+        credentialsJson = json;
+        return true;
+    }
+
+    private async Task TryFailRunAsync(SyncRun run, string errorMessage, SyncCounts counts)
+    {
+        LogSyncCannotStart(logger, DisplayName, run.Id, errorMessage);
+        try
+        {
+            run.Fail(errorMessage, counts, timeProvider.GetUtcNow());
+            await dbContext.SaveChangesAsync(CancellationToken.None);
+        }
+        catch (Exception exception)
+        {
+            LogSyncFailureUpdateFailed(logger, exception, DisplayName, run.Id);
+        }
+    }
+
+    private async Task HandleFailureAsync(Guid runId, string errorMessage, SyncCounts counts)
+    {
+        try
+        {
+            dbContext.ChangeTracker.Clear();
+            var run = await syncRunRepository.GetAsync(runId, CancellationToken.None);
+            if (run is null || run.Status != SyncRunStatus.Running)
+            {
+                return;
+            }
+
+            run.Fail(errorMessage, counts, timeProvider.GetUtcNow());
+            await dbContext.SaveChangesAsync(CancellationToken.None);
+        }
+        catch (Exception exception)
+        {
+            LogSyncFailureUpdateFailed(logger, exception, DisplayName, runId);
+        }
+    }
+
+    private static string DescribeError(Exception exception, CancellationToken cancellationToken)
+        => exception switch
+        {
+            OperationCanceledException when cancellationToken.IsCancellationRequested =>
+                "Sync run was cancelled.",
+            WbApiException wbException => wbException.Message,
+            OzonApiException ozonException => ozonException.Message,
+            _ => $"{exception.GetType().Name}: {exception.Message}",
+        };
+
+    [LoggerMessage(EventId = 2010, Level = LogLevel.Information,
+        Message = "{Marketplace} sync run {RunId} started for account {AccountId}: type={SyncType}, trigger={Trigger}")]
+    private static partial void LogSyncStarted(
+        ILogger logger,
+        string marketplace,
+        Guid runId,
+        Guid accountId,
+        SyncRunType syncType,
+        SyncTrigger trigger);
+
+    [LoggerMessage(EventId = 2011, Level = LogLevel.Information,
+        Message = "{Marketplace} sync run {RunId} succeeded: products={Products}, prices={Prices}, stocks={Stocks}, orders={Orders}, sales={Sales}, durationMs={DurationMs}")]
+    private static partial void LogSyncSucceeded(
+        ILogger logger,
+        string marketplace,
+        Guid runId,
+        int products,
+        int prices,
+        int stocks,
+        int orders,
+        int sales,
+        long durationMs);
+
+    [LoggerMessage(EventId = 2012, Level = LogLevel.Error,
+        Message = "{Marketplace} sync run {RunId} failed: {Error}")]
+    private static partial void LogSyncFailed(
+        ILogger logger,
+        Exception exception,
+        string marketplace,
+        Guid runId,
+        string error);
+
+    [LoggerMessage(EventId = 2013, Level = LogLevel.Warning,
+        Message = "{Marketplace} sync run {RunId} cannot start: {Error}")]
+    private static partial void LogSyncCannotStart(
+        ILogger logger,
+        string marketplace,
+        Guid runId,
+        string error);
+
+    [LoggerMessage(EventId = 2014, Level = LogLevel.Error,
+        Message = "Failed to persist failed status for {Marketplace} sync run {RunId}")]
+    private static partial void LogSyncFailureUpdateFailed(
+        ILogger logger,
+        Exception exception,
+        string marketplace,
+        Guid runId);
+
+    [LoggerMessage(EventId = 2015, Level = LogLevel.Information,
+        Message = "{Marketplace} full sync auto-match: suggested={Suggested}, ambiguous={Ambiguous}, dismissed={Dismissed}")]
+    private static partial void LogAutoMatch(
+        ILogger logger,
+        string marketplace,
+        int suggested,
+        int ambiguous,
+        int dismissed);
+}

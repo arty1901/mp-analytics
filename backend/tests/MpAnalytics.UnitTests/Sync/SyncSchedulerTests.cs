@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using MpAnalytics.Core.Accounts;
 using MpAnalytics.Core.Raw;
 using MpAnalytics.Core.Sync;
 using MpAnalytics.Jobs.Sync;
@@ -61,6 +62,8 @@ public sealed class SyncSchedulerTests
 
     private sealed class RecordingSyncRunner : IWbSyncRunner
     {
+        public Marketplace Marketplace => Marketplace.Wb;
+
         public TaskCompletionSource<(SyncRunType Type, SyncTrigger Trigger)> OrdersStocksCalled { get; } =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
 

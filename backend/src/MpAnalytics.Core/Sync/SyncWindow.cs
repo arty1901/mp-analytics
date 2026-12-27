@@ -1,6 +1,6 @@
 namespace MpAnalytics.Core.Sync;
 
-public static class WbSyncWindow
+public static class SyncWindow
 {
     public static DateTimeOffset ComputeOrdersFrom(
         DateTimeOffset now,

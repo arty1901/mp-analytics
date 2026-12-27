@@ -2,6 +2,8 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using MpAnalytics.Core.Ozon;
+using MpAnalytics.Core.Sync;
+using MpAnalytics.Infrastructure.Sync;
 
 namespace MpAnalytics.Infrastructure.Integrations.Ozon;
 
@@ -56,6 +58,9 @@ public static class OzonIntegrationServiceCollectionExtensions
                 : provider.GetRequiredService<LiveOzonClient>());
         services.AddScoped<IOzonCredentialsValidator>(provider => provider.GetRequiredService<IOzonClient>());
         services.AddScoped<OzonCredentialsService>();
+        services.AddScoped<OzonSyncRunner>();
+        services.AddScoped<IOzonSyncRunner>(provider => provider.GetRequiredService<OzonSyncRunner>());
+        services.AddScoped<ISyncRunner>(provider => provider.GetRequiredService<OzonSyncRunner>());
 
         return services;
     }

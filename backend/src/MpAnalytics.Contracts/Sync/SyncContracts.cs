@@ -1,6 +1,6 @@
 namespace MpAnalytics.Contracts.Sync;
 
-public sealed record SyncRequest(string? Type);
+public sealed record SyncRequest(string? Type, string? Marketplace = null);
 
 public sealed record SyncStartResponse(
     Guid RunId,

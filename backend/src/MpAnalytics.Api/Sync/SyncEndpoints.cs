@@ -1,4 +1,5 @@
 using MpAnalytics.Contracts.Sync;
+using MpAnalytics.Core.Accounts;
 using MpAnalytics.Core.Sync;
 
 namespace MpAnalytics.Api.Sync;
@@ -21,7 +22,7 @@ public static partial class SyncEndpoints
 
     private static async Task<IResult> StartSyncAsync(
         SyncRequest? request,
-        IWbSyncRunner syncRunner,
+        IEnumerable<ISyncRunner> runners,
         SyncRunDispatcher queue,
         ILogger<SyncLogCategory> logger,
         CancellationToken cancellationToken)
@@ -33,13 +34,23 @@ public static partial class SyncEndpoints
                 title: "Неизвестный тип синхронизации");
         }
 
+        if (!SyncResponseMapper.TryParseMarketplace(request?.Marketplace, out var marketplace))
+        {
+            return Results.Problem(
+                statusCode: StatusCodes.Status400BadRequest,
+                title: "Неизвестный маркетплейс");
+        }
+
+        var syncRunner = runners.First(runner => runner.Marketplace == marketplace);
         var startResult = await syncRunner.StartAsync(type, SyncTrigger.Manual, cancellationToken);
         switch (startResult.Status)
         {
             case SyncStartStatus.NotConfigured:
                 return Results.Problem(
                     statusCode: StatusCodes.Status409Conflict,
-                    title: "Wildberries не настроен");
+                    title: marketplace == Marketplace.Ozon
+                        ? "Ozon не настроен"
+                        : "Wildberries не настроен");
             case SyncStartStatus.AlreadyRunning:
                 var extensions = new Dictionary<string, object?>(StringComparer.Ordinal);
                 if (startResult.ActiveRun is not null)
@@ -53,7 +64,7 @@ public static partial class SyncEndpoints
                     extensions: extensions);
             default:
                 var run = startResult.Run!;
-                if (!queue.TryEnqueue(run.Id))
+                if (!queue.TryEnqueue(run.Id, marketplace))
                 {
                     LogQueueUnavailable(logger, run.Id);
                     return Results.Problem(
@@ -61,9 +72,13 @@ public static partial class SyncEndpoints
                         title: "Очередь синхронизации недоступна");
                 }
 
-                LogSyncQueued(logger, run.Id, run.Type);
+                var marketplaceValue = SyncResponseMapper.ToApiValue(marketplace);
+                LogSyncQueued(logger, marketplaceValue, run.Id, run.Type);
+                var location = marketplace == Marketplace.Ozon
+                    ? "/api/v1/sync/status?marketplace=ozon"
+                    : "/api/v1/sync/status";
                 return Results.Accepted(
-                    "/api/v1/sync/status",
+                    location,
                     new SyncStartResponse(
                         run.Id,
                         SyncResponseMapper.ToApiValue(run.Type),
@@ -73,10 +88,18 @@ public static partial class SyncEndpoints
     }
 
     private static async Task<IResult> GetStatusAsync(
+        string? marketplace,
         ISyncStatusService statusService,
         CancellationToken cancellationToken)
     {
-        var status = await statusService.GetAsync(cancellationToken);
+        if (!SyncResponseMapper.TryParseMarketplace(marketplace, out var parsedMarketplace))
+        {
+            return Results.Problem(
+                statusCode: StatusCodes.Status400BadRequest,
+                title: "Неизвестный маркетплейс");
+        }
+
+        var status = await statusService.GetAsync(parsedMarketplace, cancellationToken);
         var response = new SyncStatusResponse(
             status.Account is null
                 ? null
@@ -103,11 +126,15 @@ public static partial class SyncEndpoints
     }
 
     [LoggerMessage(EventId = 2021, Level = LogLevel.Information,
-        Message = "WB sync run {RunId} queued: type={SyncType}")]
-    private static partial void LogSyncQueued(ILogger logger, Guid runId, SyncRunType syncType);
+        Message = "{Marketplace} sync run {RunId} queued: type={SyncType}")]
+    private static partial void LogSyncQueued(
+        ILogger logger,
+        string marketplace,
+        Guid runId,
+        SyncRunType syncType);
 
     [LoggerMessage(EventId = 2022, Level = LogLevel.Error,
-        Message = "Failed to queue WB sync run {RunId}")]
+        Message = "Failed to queue sync run {RunId}")]
     private static partial void LogQueueUnavailable(ILogger logger, Guid runId);
 }
 

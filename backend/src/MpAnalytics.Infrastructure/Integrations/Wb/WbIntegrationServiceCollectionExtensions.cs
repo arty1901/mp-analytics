@@ -59,7 +59,9 @@ public static class WbIntegrationServiceCollectionExtensions
                 ? provider.GetRequiredService<MockWbClient>()
                 : provider.GetRequiredService<LiveWbClient>());
         services.AddScoped<IWbTokenValidator>(provider => provider.GetRequiredService<IWbClient>());
-        services.AddScoped<IWbSyncRunner, WbSyncRunner>();
+        services.AddScoped<WbSyncRunner>();
+        services.AddScoped<IWbSyncRunner>(provider => provider.GetRequiredService<WbSyncRunner>());
+        services.AddScoped<ISyncRunner>(provider => provider.GetRequiredService<WbSyncRunner>());
 
         return services;
     }

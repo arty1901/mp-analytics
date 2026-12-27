@@ -9,9 +9,11 @@ public sealed class SyncStatusService(
     IAccountRepository accountRepository,
     ISyncRunRepository syncRunRepository) : ISyncStatusService
 {
-    public async Task<SyncStatus> GetAsync(CancellationToken cancellationToken)
+    public async Task<SyncStatus> GetAsync(
+        Marketplace marketplace,
+        CancellationToken cancellationToken)
     {
-        var account = await accountRepository.FindDefaultAsync(Marketplace.Wb, cancellationToken);
+        var account = await accountRepository.FindDefaultAsync(marketplace, cancellationToken);
         if (account is null)
         {
             return new SyncStatus(

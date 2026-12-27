@@ -14,7 +14,7 @@ public sealed class SyncWindowTests
     [Fact]
     public void ComputeOrdersFrom_FirstRun_ReturnsBackfillWindow()
     {
-        var from = WbSyncWindow.ComputeOrdersFrom(Now, lastSuccessfulFinishedAt: null, Options);
+        var from = SyncWindow.ComputeOrdersFrom(Now, lastSuccessfulFinishedAt: null, Options);
 
         Assert.Equal(Now.AddDays(-30), from);
     }
@@ -24,7 +24,7 @@ public sealed class SyncWindowTests
     {
         var lastFinished = Now.AddHours(-1);
 
-        var from = WbSyncWindow.ComputeOrdersFrom(Now, lastFinished, Options);
+        var from = SyncWindow.ComputeOrdersFrom(Now, lastFinished, Options);
 
         Assert.Equal(lastFinished.AddMinutes(-10), from);
     }
@@ -32,7 +32,7 @@ public sealed class SyncWindowTests
     [Fact]
     public void ComputeOrdersFrom_OldSuccessfulRun_ClampsToBackfillWindow()
     {
-        var from = WbSyncWindow.ComputeOrdersFrom(Now, Now.AddDays(-60), Options);
+        var from = SyncWindow.ComputeOrdersFrom(Now, Now.AddDays(-60), Options);
 
         Assert.Equal(Now.AddDays(-30), from);
     }
@@ -40,7 +40,7 @@ public sealed class SyncWindowTests
     [Fact]
     public void ComputeOrdersFrom_FutureSuccessfulRun_ClampsToNow()
     {
-        var from = WbSyncWindow.ComputeOrdersFrom(Now, Now.AddHours(1), Options);
+        var from = SyncWindow.ComputeOrdersFrom(Now, Now.AddHours(1), Options);
 
         Assert.Equal(Now, from);
     }
