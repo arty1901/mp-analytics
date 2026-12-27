@@ -37,12 +37,12 @@ public sealed class ReviewInsightsServiceTests
         Assert.Equal(3, result.NegativeCount);
         Assert.Equal(1, result.NeutralCount);
         Assert.Equal(6, result.Samples.Count);
-        Assert.Equal(5, result.Samples[0].ReviewId);
-        Assert.Equal(4, result.Samples[1].ReviewId);
-        Assert.Equal(3, result.Samples[2].ReviewId);
-        Assert.Equal(2, result.Samples[3].ReviewId);
-        Assert.Equal(8, result.Samples[4].ReviewId);
-        Assert.Equal(1, result.Samples[5].ReviewId);
+        Assert.Equal(Id(5), result.Samples[0].ReviewId);
+        Assert.Equal(Id(4), result.Samples[1].ReviewId);
+        Assert.Equal(Id(3), result.Samples[2].ReviewId);
+        Assert.Equal(Id(2), result.Samples[3].ReviewId);
+        Assert.Equal(Id(8), result.Samples[4].ReviewId);
+        Assert.Equal(Id(1), result.Samples[5].ReviewId);
         Assert.DoesNotContain(
             result.Samples,
             sample => sample.Snippet.Contains('@') || sample.Snippet.Contains("999", StringComparison.Ordinal));
@@ -85,9 +85,12 @@ public sealed class ReviewInsightsServiceTests
 
         Assert.Equal(120, result.TotalCount);
         Assert.Equal(100, result.Samples.Count);
-        Assert.Equal(120, result.Samples[0].ReviewId);
-        Assert.Equal(21, result.Samples[^1].ReviewId);
+        Assert.Equal(Id(120), result.Samples[0].ReviewId);
+        Assert.Equal(Id(21), result.Samples[^1].ReviewId);
     }
+
+    private static Guid Id(int value)
+        => new($"00000000-0000-0000-0000-{value:D12}");
 
     private static ReviewInsightItem Review(
         int id,
@@ -96,7 +99,7 @@ public sealed class ReviewInsightsServiceTests
         string createdAt,
         string text)
         => new(
-            id,
+            Id(id),
             DateTimeOffset.Parse(createdAt, System.Globalization.CultureInfo.InvariantCulture),
             marketplace,
             $"SKU-{id}",

@@ -20,7 +20,7 @@ public sealed partial class AiEvalTests
     public async Task EvalSet_AllQuestions_MatchDeterministicReferenceNumbers()
     {
         var cases = LoadCases();
-        Assert.Equal(24, cases.Count);
+        Assert.Equal(28, cases.Count);
         Assert.Equal(cases.Count, cases.Select(item => item.Id).Distinct(StringComparer.Ordinal).Count());
 
         var failures = new List<string>();

@@ -2,6 +2,7 @@ using System.Text.Json;
 using MpAnalytics.Ai.Tools;
 using MpAnalytics.Core.Accounts;
 using MpAnalytics.Core.Ai;
+using MpAnalytics.Core.Analytics;
 using MpAnalytics.Core.Metrics;
 using MpAnalytics.Core.Reports;
 
@@ -324,26 +325,49 @@ public sealed class AiToolSessionTests
 
         Assert.False(result.Available);
         Assert.Null(result.Table);
-        Assert.Contains("спринте 7", result.Summary, StringComparison.Ordinal);
+        Assert.Contains("Данных по отзывам", result.Summary, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task GetFunnel_ReturnsHonestUnavailable()
+    public async Task GetFunnel_ReturnsRealMetricsTableAndHonestUnavailable()
     {
-        var session = new AiTestHarness().CreateSession();
+        var harness = new AiTestHarness();
+        var session = harness.CreateSession();
 
         var result = await session.ExecuteAsync(
             AiToolNames.GetFunnel,
-            Args(("days", 14), ("marketplace", "wb")),
+            Args(("marketplace", "wb"), ("limit", 5)),
             CancellationToken.None);
 
-        Assert.False(result.Available);
-        Assert.Null(result.Table);
-        Assert.Contains("воронки продаж", result.Summary, StringComparison.Ordinal);
-        Assert.Contains("спринте 7", result.Summary, StringComparison.Ordinal);
-        Assert.Contains("27.11.2026 – 10.12.2026", result.Summary, StringComparison.Ordinal);
+        Assert.True(result.Available);
+        Assert.Contains("Воронка за 04.12.2026 – 10.12.2026 (WB)", result.Summary, StringComparison.Ordinal);
+        Assert.Contains("просмотры 1 000", result.Summary, StringComparison.Ordinal);
+        Assert.Contains("сквозная конверсия 4,00%", result.Summary, StringComparison.Ordinal);
+        var row = Assert.Single(result.Table!.Rows);
+        Assert.Equal("WB-A", row["sku"]);
+        Assert.Equal("1 000", row["views"]);
+        Assert.Equal("40", row["buyouts"]);
+        Assert.Equal("4,00%", row["overallConversionPercent"]);
         using var payload = JsonDocument.Parse(result.ToJson());
-        Assert.Equal("wb", payload.RootElement.GetProperty("data").GetProperty("marketplace").GetString());
+        var data = payload.RootElement.GetProperty("data");
+        Assert.Equal("wb", data.GetProperty("marketplace").GetString());
+        Assert.Equal(1000, data.GetProperty("current").GetProperty("views").GetInt32());
+        Assert.Equal(400, data.GetProperty("previous").GetProperty("views").GetInt32());
+        Assert.Equal("WB-A", data.GetProperty("rows")[0].GetProperty("vendorCode").GetString());
+
+        harness.FunnelRepository.Facts = new FunnelFacts([]);
+        var empty = await session.ExecuteAsync(
+            AiToolNames.GetFunnel,
+            Args(("days", 14), ("marketplace", "wb")),
+            CancellationToken.None);
+        Assert.False(empty.Available);
+        Assert.Null(empty.Table);
+        Assert.Contains("Данных по воронке продаж", empty.Summary, StringComparison.Ordinal);
+        Assert.Contains("27.11.2026 – 10.12.2026", empty.Summary, StringComparison.Ordinal);
+        using var emptyPayload = JsonDocument.Parse(empty.ToJson());
+        Assert.Equal(
+            "wb",
+            emptyPayload.RootElement.GetProperty("data").GetProperty("marketplace").GetString());
     }
 
     [Fact]
@@ -405,6 +429,30 @@ public sealed class AiToolSessionTests
 
         Assert.True(result.Available);
         Assert.Contains("разделе «Отчёты»", result.Summary, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(ReportJob.FunnelType, "Воронка продаж")]
+    [InlineData(ReportJob.ReviewsType, "Отзывы и вопросы")]
+    [InlineData(ReportJob.SearchType, "Поисковые запросы")]
+    [InlineData(ReportJob.FinanceType, "Финансы и unit-экономика")]
+    [InlineData(ReportJob.SuppliesType, "Поставки и приёмка")]
+    [InlineData(ReportJob.PricesType, "Цены и конкуренты")]
+    public async Task GenerateReport_Sprint7Types_CreateJobsWithLabels(string type, string label)
+    {
+        var harness = new AiTestHarness();
+        var session = harness.CreateSession();
+
+        var result = await session.ExecuteAsync(
+            AiToolNames.GenerateReport,
+            Args(("type", type)),
+            CancellationToken.None);
+
+        Assert.True(result.Available);
+        Assert.Contains($"Отчёт «{label}»", result.Summary, StringComparison.Ordinal);
+        var job = Assert.Single(harness.ReportJobs.Jobs);
+        Assert.Equal(type, job.Type);
+        Assert.Contains(type, ReportJob.SupportedTypes);
     }
 
     [Fact]

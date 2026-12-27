@@ -91,6 +91,30 @@ public sealed class MockChatClientTests
         Assert.Equal(14, call.Arguments["days"]);
     }
 
+    [Theory]
+    [InlineData("Сформируй отчёт по воронке продаж", "funnel")]
+    [InlineData("Сформируй отчёт по отзывам", "reviews")]
+    [InlineData("Сформируй отчёт по поисковым запросам", "search")]
+    [InlineData("Сформируй отчёт по финансам", "finance")]
+    [InlineData("Сформируй отчёт по поставкам", "supplies")]
+    [InlineData("Сформируй отчёт по ценам конкурентов", "prices")]
+    public async Task GetResponseAsync_GenerateReportArgumentsDetectSprint7Types(
+        string question,
+        string expectedType)
+    {
+        var client = new MockChatClient();
+
+        var response = await client.GetResponseAsync(
+            [new ChatMessage(ChatRole.User, question)],
+            BuildOptions(AllTools),
+            CancellationToken.None);
+
+        var call = Assert.Single(
+            response.Messages.SelectMany(message => message.Contents).OfType<FunctionCallContent>());
+        Assert.Equal("generate_report", call.Name);
+        Assert.Equal(expectedType, call.Arguments!["type"]);
+    }
+
     [Fact]
     public async Task GetResponseAsync_AfterToolResult_ReturnsDeterministicSummary()
     {

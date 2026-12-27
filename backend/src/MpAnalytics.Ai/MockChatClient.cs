@@ -251,7 +251,19 @@ internal sealed partial class MockChatClient : IChatClient
                     ? "stocks"
                     : ContainsAny(lower, "реклам", "дрр")
                         ? "ads"
-                        : "summary";
+                        : ContainsAny(lower, "воронк", "конверс")
+                            ? "funnel"
+                            : ContainsAny(lower, "отзыв", "рейтинг", "вопрос")
+                                ? "reviews"
+                                : ContainsAny(lower, "поиск", "запрос", "позици")
+                                    ? "search"
+                                    : ContainsAny(lower, "финанс", "сверк", "юнит", "выплат")
+                                        ? "finance"
+                                        : ContainsAny(lower, "поставк", "приёмк", "приемк")
+                                            ? "supplies"
+                                            : ContainsAny(lower, "цен", "конкурент")
+                                                ? "prices"
+                                                : "summary";
             arguments["type"] = type;
         }
 

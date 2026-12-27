@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using MpAnalytics.Core.Accounts;
 using MpAnalytics.Core.Ai;
+using MpAnalytics.Core.Analytics;
 using MpAnalytics.Core.Bot;
 using MpAnalytics.Core.Metrics;
 using MpAnalytics.Core.Reports;
@@ -15,6 +16,7 @@ internal sealed class AiToolSession
     private readonly AdsMetricsService adsMetricsService;
     private readonly VarianceAnalysisService varianceAnalysisService;
     private readonly ReviewInsightsService reviewInsightsService;
+    private readonly FunnelMetricsService funnelMetricsService;
     private readonly ReportService reportService;
     private readonly TimeProvider timeProvider;
     private readonly AiSessionContext context;
@@ -27,6 +29,7 @@ internal sealed class AiToolSession
         AdsMetricsService adsMetricsService,
         VarianceAnalysisService varianceAnalysisService,
         ReviewInsightsService reviewInsightsService,
+        FunnelMetricsService funnelMetricsService,
         ReportService reportService,
         TimeProvider timeProvider,
         AiSessionContext context)
@@ -36,6 +39,7 @@ internal sealed class AiToolSession
         ArgumentNullException.ThrowIfNull(adsMetricsService);
         ArgumentNullException.ThrowIfNull(varianceAnalysisService);
         ArgumentNullException.ThrowIfNull(reviewInsightsService);
+        ArgumentNullException.ThrowIfNull(funnelMetricsService);
         ArgumentNullException.ThrowIfNull(reportService);
         ArgumentNullException.ThrowIfNull(timeProvider);
         ArgumentNullException.ThrowIfNull(context);
@@ -45,6 +49,7 @@ internal sealed class AiToolSession
         this.adsMetricsService = adsMetricsService;
         this.varianceAnalysisService = varianceAnalysisService;
         this.reviewInsightsService = reviewInsightsService;
+        this.funnelMetricsService = funnelMetricsService;
         this.reportService = reportService;
         this.timeProvider = timeProvider;
         this.context = context;
@@ -83,12 +88,12 @@ internal sealed class AiToolSession
                 GetReviewsSummaryAsync),
             new(
                 AiToolNames.GetFunnel,
-                "Воронка продаж (пока недоступна: синхронизация запланирована в спринте 7).",
+                "Воронка продаж: просмотры, корзина, заказы, выкупы и конверсии за период, сравнение с прошлым периодом и срез по SKU.",
                 AiToolSchemas.GetFunnel,
                 GetFunnelAsync),
             new(
                 AiToolNames.GenerateReport,
-                "Создаёт асинхронный XLSX-отчёт (summary, assortment, stocks, ads) за период для пользователя.",
+                "Создаёт асинхронный XLSX-отчёт (summary, assortment, stocks, ads, funnel, reviews, search, finance, supplies, prices) за период для пользователя.",
                 AiToolSchemas.GenerateReport,
                 GenerateReportAsync),
         };
@@ -152,6 +157,12 @@ internal sealed class AiToolSession
             ReportJob.AssortmentType => "Ассортимент ABC/XYZ",
             ReportJob.StocksType => "Остатки",
             ReportJob.AdsType => "Реклама",
+            ReportJob.FunnelType => "Воронка продаж",
+            ReportJob.ReviewsType => "Отзывы и вопросы",
+            ReportJob.SearchType => "Поисковые запросы",
+            ReportJob.FinanceType => "Финансы и unit-экономика",
+            ReportJob.SuppliesType => "Поставки и приёмка",
+            ReportJob.PricesType => "Цены и конкуренты",
             _ => type,
         };
 
@@ -1055,7 +1066,7 @@ internal sealed class AiToolSession
         if (!result.Available)
         {
             return AiToolResult.Unavailable(
-                $"Данных по отзывам за {AiFormat.Period(from, to)} ({AiFormat.MarketplaceLabel(marketplace)}) пока нет: синхронизация отзывов запланирована в спринте 7.",
+                $"Данных по отзывам за {AiFormat.Period(from, to)} ({AiFormat.MarketplaceLabel(marketplace)}) нет.",
                 new
                 {
                     from,
@@ -1143,21 +1154,133 @@ internal sealed class AiToolSession
             table);
     }
 
-    private Task<AiToolResult> GetFunnelAsync(
+    private async Task<AiToolResult> GetFunnelAsync(
         AiToolArguments arguments,
         CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
         var (from, to) = ResolvePeriod(arguments);
         var marketplace = ResolveMarketplace(arguments);
-        return Task.FromResult(AiToolResult.Unavailable(
-            $"Данные воронки продаж за {AiFormat.Period(from, to)} ({AiFormat.MarketplaceLabel(marketplace)}) пока недоступны: синхронизация воронки запланирована в спринте 7.",
+        var category = arguments.GetString("category", ReportJob.MaxCategoryLength);
+        var sku = arguments.GetString("sku", ReportJob.MaxSkuLength);
+        var limit = ResolveLimit(arguments, 10);
+        var result = await funnelMetricsService.GetAsync(
+            new FunnelQuery(from, to, marketplace, category, sku),
+            cancellationToken);
+        var current = result.Current;
+        var hasData = current.Views > 0
+            || current.AddToCart > 0
+            || current.Orders > 0
+            || current.Buyouts > 0
+            || result.BySku.Count > 0;
+        if (!hasData)
+        {
+            return AiToolResult.Unavailable(
+                $"Данных по воронке продаж за {AiFormat.Period(from, to)} ({AiFormat.MarketplaceLabel(marketplace)}) нет.",
+                new
+                {
+                    from,
+                    to,
+                    marketplace = MarketplaceKey(marketplace),
+                    category,
+                    sku,
+                });
+        }
+
+        var previous = result.Previous;
+        var builder = new StringBuilder();
+        builder.Append("Воронка за ")
+            .Append(AiFormat.Period(from, to))
+            .Append(" (")
+            .Append(AiFormat.MarketplaceLabel(marketplace))
+            .Append("): просмотры ")
+            .Append(AiFormat.Count(current.Views))
+            .Append(", корзина ")
+            .Append(AiFormat.Count(current.AddToCart))
+            .Append(" (")
+            .Append(AiFormat.Percent(current.ViewToCartPercent))
+            .Append("), заказы ")
+            .Append(AiFormat.Count(current.Orders))
+            .Append(" (")
+            .Append(AiFormat.Percent(current.CartToOrderPercent))
+            .Append("), выкупы ")
+            .Append(AiFormat.Count(current.Buyouts))
+            .Append(" (")
+            .Append(AiFormat.Percent(current.OrderToBuyoutPercent))
+            .Append("); сквозная конверсия ")
+            .Append(AiFormat.Percent(current.OverallConversionPercent))
+            .Append(". Предыдущий период: просмотры ")
+            .Append(AiFormat.Count(previous.Views))
+            .Append(", заказы ")
+            .Append(AiFormat.Count(previous.Orders))
+            .Append(", выкупы ")
+            .Append(AiFormat.Count(previous.Buyouts))
+            .Append(", сквозная ")
+            .Append(AiFormat.Percent(previous.OverallConversionPercent))
+            .Append('.');
+        var rows = result.BySku.Take(limit).ToList();
+        AiTable? table = null;
+        if (rows.Count > 0)
+        {
+            AiTableColumn[] columns =
+            [
+                new("sku", "SKU", AiColumnFormat.Text),
+                new("title", "Название", AiColumnFormat.Text),
+                new("marketplace", "МП", AiColumnFormat.Text),
+                new("views", "Просмотры", AiColumnFormat.Count),
+                new("addToCart", "Корзина", AiColumnFormat.Count),
+                new("orders", "Заказы", AiColumnFormat.Count),
+                new("buyouts", "Выкупы", AiColumnFormat.Count),
+                new("overallConversionPercent", "Сквозная конверсия", AiColumnFormat.Percent),
+            ];
+            var tableRows = rows
+                .Select(row => AiFormat.Row(
+                    ("sku", row.VendorCode ?? "—"),
+                    ("title", row.Title ?? "—"),
+                    ("marketplace", AiFormat.MarketplaceShort(row.Marketplace)),
+                    ("views", AiFormat.Count(row.Metrics.Views)),
+                    ("addToCart", AiFormat.Count(row.Metrics.AddToCart)),
+                    ("orders", AiFormat.Count(row.Metrics.Orders)),
+                    ("buyouts", AiFormat.Count(row.Metrics.Buyouts)),
+                    ("overallConversionPercent", AiFormat.Percent(row.Metrics.OverallConversionPercent))))
+                .ToList();
+            table = new AiTable(
+                $"Воронка продаж за {AiFormat.Period(from, to)} ({AiFormat.MarketplaceLabel(marketplace)})",
+                columns,
+                tableRows);
+        }
+
+        return AiToolResult.Ok(
+            builder.ToString(),
             new
             {
                 from,
                 to,
                 marketplace = MarketplaceKey(marketplace),
-            }));
+                category,
+                sku,
+                current,
+                previous,
+                rows = rows
+                    .Select(row => new
+                    {
+                        productId = row.ProductId,
+                        marketplace = MarketplaceKey(row.Marketplace),
+                        productExternalId = row.ProductExternalId,
+                        vendorCode = row.VendorCode,
+                        title = row.Title,
+                        category = row.Category,
+                        views = row.Metrics.Views,
+                        addToCart = row.Metrics.AddToCart,
+                        orders = row.Metrics.Orders,
+                        buyouts = row.Metrics.Buyouts,
+                        viewToCartPercent = row.Metrics.ViewToCartPercent,
+                        cartToOrderPercent = row.Metrics.CartToOrderPercent,
+                        orderToBuyoutPercent = row.Metrics.OrderToBuyoutPercent,
+                        overallConversionPercent = row.Metrics.OverallConversionPercent,
+                    })
+                    .ToList(),
+            },
+            table);
     }
 
     private async Task<AiToolResult> GenerateReportAsync(
@@ -1168,10 +1291,10 @@ internal sealed class AiToolSession
         var type = string.IsNullOrWhiteSpace(rawType)
             ? ReportJob.SummaryType
             : rawType.Trim().ToLowerInvariant();
-        if (type is not (ReportJob.SummaryType or ReportJob.AssortmentType or ReportJob.StocksType or ReportJob.AdsType))
+        if (!ReportJob.IsSupportedType(type))
         {
             return AiToolResult.Unavailable(
-                "Неизвестный тип отчёта. Доступны: summary, assortment, stocks, ads.",
+                $"Неизвестный тип отчёта. Доступны: {string.Join(", ", ReportJob.SupportedTypes)}.",
                 new { type });
         }
 

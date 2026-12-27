@@ -1,8 +1,12 @@
+using MpAnalytics.Core.Accounts;
 using MpAnalytics.Core.Ai;
+using MpAnalytics.Core.Alerts;
 using MpAnalytics.Core.Auth;
 using MpAnalytics.Core.Bot;
+using MpAnalytics.Core.Costs;
 using MpAnalytics.Core.Metrics;
 using MpAnalytics.Core.Reports;
+using MpAnalytics.Core.Sync;
 using MpAnalytics.UnitTests.Reports;
 
 namespace MpAnalytics.UnitTests.Bot;
@@ -61,6 +65,10 @@ public sealed class TelegramBotServiceTests
         Assert.Contains("/summary [дней]", message.Text);
         Assert.Contains("/report [дней]", message.Text);
         Assert.Contains("/ask <вопрос>", message.Text);
+        Assert.Contains("/alerts", message.Text);
+        Assert.Contains("/sync", message.Text);
+        Assert.Contains("/settings", message.Text);
+        Assert.Contains("/costs", message.Text);
         Assert.Empty(context.Reports.Jobs);
     }
 
@@ -241,7 +249,9 @@ public sealed class TelegramBotServiceTests
         Assert.Equal(TelegramBotOutcome.Handled, result.Outcome);
         Assert.Equal("text", result.Command);
         var message = Assert.Single(context.Messenger.Messages);
-        Assert.Equal("Доступны команды: /start, /summary, /report, /ask, /help.", message.Text);
+        Assert.Equal(TelegramBotService.EmptyTextHint, message.Text);
+        Assert.Contains("/alerts", message.Text);
+        Assert.Contains("/costs", message.Text);
         Assert.Empty(context.Ai.Commands);
         Assert.Empty(context.Reports.Jobs);
         Assert.Null(context.Metrics.LastFrom);
@@ -347,6 +357,186 @@ public sealed class TelegramBotServiceTests
         Assert.Equal(TelegramBotService.InvalidQuestionText, context.Messenger.Messages[1].Text);
     }
 
+    [Fact]
+    public async Task HandleAsync_Alerts_ShowsRulesAndRecentEvents()
+    {
+        var context = new BotContext();
+        var active = AlertRule.Create(
+            AlertRuleTypes.Oos,
+            "OOS контроль",
+            Marketplace.Wb,
+            isEnabled: true,
+            threshold: 2m,
+            windowDays: 7,
+            cooldownMinutes: 60,
+            chatId: null,
+            createdBy: context.User.Id,
+            now: Now);
+        var disabled = AlertRule.Create(
+            AlertRuleTypes.DrrHigh,
+            "Высокий ДРР",
+            null,
+            isEnabled: false,
+            threshold: 25m,
+            windowDays: 14,
+            cooldownMinutes: 60,
+            chatId: null,
+            createdBy: context.User.Id,
+            now: Now);
+        var alertEvent = AlertEvent.Create(
+            active.Id,
+            AlertRuleTypes.Oos,
+            Marketplace.Wb,
+            "OOS: товары без остатка",
+            new string('м', 200),
+            3m,
+            2m,
+            "SKU-1",
+            Now);
+        alertEvent.MarkDelivered(Now);
+        var failedEvent = AlertEvent.Create(
+            active.Id,
+            AlertRuleTypes.SyncFailure,
+            null,
+            "Ошибка синхронизации",
+            "2 неуспешных запуска",
+            2m,
+            1m,
+            null,
+            Now.AddMinutes(1));
+        context.Alerts.Rules.AddRange(active, disabled);
+        context.Alerts.Events.AddRange(alertEvent, failedEvent);
+
+        var result = await context.Service.HandleAsync(Update("/alerts"), CancellationToken.None);
+
+        Assert.Equal(TelegramBotOutcome.Handled, result.Outcome);
+        Assert.Equal("alerts", result.Command);
+        Assert.Equal(5, context.Alerts.LastEventsLimit);
+        var message = Assert.Single(context.Messenger.Messages);
+        Assert.Contains("Алерты: активно 1 из 2.", message.Text);
+        Assert.Contains("OOS контроль — OOS (нет в наличии), порог 2 (WB), окно 7 дн.", message.Text);
+        Assert.DoesNotContain("Высокий ДРР —", message.Text);
+        Assert.Contains("28.12.2026 01:30 — OOS: товары без остатка:", message.Text);
+        Assert.Contains("Ошибка синхронизации: 2 неуспешных запуска (не доставлено)", message.Text);
+        Assert.DoesNotContain(new string('м', 170), message.Text, StringComparison.Ordinal);
+        Assert.Contains("…", message.Text, StringComparison.Ordinal);
+
+        var empty = new BotContext();
+        await empty.Service.HandleAsync(Update("/alerts"), CancellationToken.None);
+        var emptyText = Assert.Single(empty.Messenger.Messages).Text;
+        Assert.Contains("Правил пока нет", emptyText);
+        Assert.Contains("Последние срабатывания:", emptyText);
+        Assert.Contains("• пока нет", emptyText);
+    }
+
+    [Fact]
+    public async Task HandleAsync_Sync_ShowsLatestRunAndFreshnessForBothMarketplaces()
+    {
+        var context = new BotContext();
+        var account = new SyncAccount(Guid.NewGuid(), Marketplace.Wb, IsActive: true, HasCredentials: true);
+        var run = SyncRun.Start(
+            account.Id,
+            SyncRunType.Full,
+            SyncTrigger.Scheduled,
+            Now.AddMinutes(-30));
+        run.Complete(new SyncCounts(1, 1, 1, 1, 1, 1), Now.AddMinutes(-25));
+        context.SyncStatus.Statuses[Marketplace.Wb] = new SyncStatus(
+            account,
+            ActiveRun: null,
+            LatestRun: run,
+            LastSuccessfulFull: run,
+            LastSuccessfulOrdersStocks: null,
+            RecentRuns: [run],
+            Freshness: new DataFreshness(
+                Now.AddHours(-1),
+                Now.AddHours(-1),
+                Now.AddHours(-1),
+                Now.AddHours(-1),
+                Now.AddHours(-1),
+                FunnelSyncedAt: Now.AddMinutes(-45),
+                ReviewsSyncedAt: Now.AddMinutes(-44),
+                FinanceSyncedAt: Now.AddMinutes(-43),
+                SuppliesSyncedAt: Now.AddMinutes(-42)));
+        var ozonAccount = new SyncAccount(Guid.NewGuid(), Marketplace.Ozon, IsActive: true, HasCredentials: true);
+        var activeRun = SyncRun.Start(
+            ozonAccount.Id,
+            SyncRunType.Full,
+            SyncTrigger.Manual,
+            Now.AddMinutes(-5));
+        context.SyncStatus.Statuses[Marketplace.Ozon] = new SyncStatus(
+            ozonAccount,
+            ActiveRun: activeRun,
+            LatestRun: activeRun,
+            LastSuccessfulFull: null,
+            LastSuccessfulOrdersStocks: null,
+            RecentRuns: [activeRun],
+            Freshness: new DataFreshness(null, null, null, null, null));
+
+        var result = await context.Service.HandleAsync(Update("/sync"), CancellationToken.None);
+
+        Assert.Equal("sync", result.Command);
+        var text = Assert.Single(context.Messenger.Messages).Text;
+        Assert.Contains("WB: последний запуск 28.12.2026 01:00 — успешно.", text);
+        Assert.Contains("воронка 28.12 00:45", text);
+        Assert.Contains("отзывы 28.12 00:46", text);
+        Assert.Contains("финансы 28.12 00:47", text);
+        Assert.Contains("поставки 28.12 00:48", text);
+        Assert.Contains("Ozon: выполняется полная синхронизация с 28.12.2026 01:25.", text);
+        Assert.DoesNotContain("Конкуренты", text);
+    }
+
+    [Fact]
+    public async Task HandleAsync_SettingsAndCosts_ShowAccountAndCostStatus()
+    {
+        var context = new BotContext();
+        var wbAccount = new SyncAccount(Guid.NewGuid(), Marketplace.Wb, IsActive: true, HasCredentials: true);
+        var run = SyncRun.Start(wbAccount.Id, SyncRunType.Full, SyncTrigger.Scheduled, Now.AddHours(-2));
+        run.Complete(new SyncCounts(1, 1, 1, 1, 1, 1), Now.AddHours(-1));
+        context.SyncStatus.Statuses[Marketplace.Wb] = new SyncStatus(
+            wbAccount,
+            ActiveRun: null,
+            LatestRun: run,
+            LastSuccessfulFull: run,
+            LastSuccessfulOrdersStocks: null,
+            RecentRuns: [run],
+            Freshness: new DataFreshness(null, null, null, null, null));
+        var ozonAccount = new SyncAccount(Guid.NewGuid(), Marketplace.Ozon, IsActive: false, HasCredentials: false);
+        context.SyncStatus.Statuses[Marketplace.Ozon] = new SyncStatus(
+            ozonAccount,
+            ActiveRun: null,
+            LatestRun: null,
+            LastSuccessfulFull: null,
+            LastSuccessfulOrdersStocks: null,
+            RecentRuns: [],
+            Freshness: new DataFreshness(null, null, null, null, null));
+
+        await context.Service.HandleAsync(Update("/settings"), CancellationToken.None);
+        var settings = context.Messenger.Messages[^1].Text;
+        Assert.Contains("WB: ключи настроены, аккаунт активен", settings);
+        Assert.Contains("последняя успешная полная синхронизация 28.12.2026 00:30.", settings);
+        Assert.Contains("Ozon: ключи не настроены, аккаунт неактивен", settings);
+        Assert.Contains("Mini App → Настройки", settings);
+
+        await context.Service.HandleAsync(Update("/costs"), CancellationToken.None);
+        var emptyCosts = context.Messenger.Messages[^1].Text;
+        Assert.Contains("актуальных записей на 28.12.2026 нет", emptyCosts);
+        Assert.Contains("Mini App → Себестоимость (/costs)", emptyCosts);
+
+        context.Costs.Costs.Add(CostHistory.Create(
+            "SKU-1",
+            100m,
+            10m,
+            0m,
+            MoscowToday,
+            null,
+            null,
+            Now));
+        await context.Service.HandleAsync(Update("/costs"), CancellationToken.None);
+        var filledCosts = context.Messenger.Messages[^1].Text;
+        Assert.Contains("1 SKU с актуальной себестоимостью на 28.12.2026", filledCosts);
+        Assert.Contains("скачать шаблон", filledCosts);
+    }
+
     private static TelegramIncomingUpdate Update(string? text)
         => new(1, ChatId, TelegramUserId, text);
 
@@ -368,6 +558,12 @@ public sealed class TelegramBotServiceTests
 
         public FakeReportJobEnqueuer Queue { get; } = new();
 
+        public FakeAlertRepository Alerts { get; } = new();
+
+        public FakeSyncStatusService SyncStatus { get; } = new();
+
+        public FakeCostHistoryRepository Costs { get; } = new();
+
         public FakeTelegramMessenger Messenger { get; } = new();
 
         public FakeAiAssistant Ai { get; } = new();
@@ -381,6 +577,9 @@ public sealed class TelegramBotServiceTests
                 Queue,
                 new ReportOptions(),
                 new FixedTimeProvider(Now)),
+            Alerts,
+            SyncStatus,
+            new CostHistoryService(Costs, new FixedTimeProvider(Now)),
             Ai,
             Messenger,
             new FixedTimeProvider(Now));

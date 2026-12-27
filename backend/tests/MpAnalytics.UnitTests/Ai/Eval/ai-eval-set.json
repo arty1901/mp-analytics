@@ -176,6 +176,38 @@
     "args": { "marketplace": "wb" }
   },
   {
+    "id": "funnel_ozon_14d",
+    "question": "Воронка продаж Ozon за 14 дней",
+    "context": "dashboards",
+    "marketplace": null,
+    "expectedTool": "get_funnel",
+    "args": { "days": 14, "marketplace": "ozon" }
+  },
+  {
+    "id": "report_finance",
+    "question": "Сформируй отчёт по финансам",
+    "context": "reports",
+    "marketplace": null,
+    "expectedTool": "generate_report",
+    "args": { "type": "finance" }
+  },
+  {
+    "id": "report_reviews_ozon",
+    "question": "Сформируй отчет по отзывам Ozon",
+    "context": "reports",
+    "marketplace": null,
+    "expectedTool": "generate_report",
+    "args": { "type": "reviews", "marketplace": "ozon" }
+  },
+  {
+    "id": "report_supplies",
+    "question": "Сформируй отчёт по поставкам",
+    "context": "reports",
+    "marketplace": null,
+    "expectedTool": "generate_report",
+    "args": { "type": "supplies" }
+  },
+  {
     "id": "report_stocks",
     "question": "Сформируй отчёт по остаткам",
     "context": "reports",

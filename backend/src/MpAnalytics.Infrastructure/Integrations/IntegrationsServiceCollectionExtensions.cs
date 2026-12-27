@@ -119,6 +119,7 @@ public static class IntegrationsServiceCollectionExtensions
         services.AddScoped<AlertService>();
         services.AddSingleton<AlertCheckGate>();
         services.AddScoped<AlertCheckRunner>();
+        services.AddScoped<IReviewInsightsRepository, ReviewInsightsRepository>();
         services.AddScoped<SyncUpsertStore>();
 
         services.AddWbIntegration(configuration);

@@ -7,7 +7,7 @@ namespace MpAnalytics.Core.Ai;
 public sealed record ReviewInsightsQuery(DateOnly From, DateOnly To, Marketplace? Marketplace);
 
 public sealed record ReviewInsightItem(
-    long Id,
+    Guid Id,
     DateTimeOffset CreatedAt,
     Marketplace Marketplace,
     string? VendorCode,
@@ -18,7 +18,7 @@ public sealed record ReviewInsightItem(
 public sealed record ReviewRatingDistribution(int Five, int Four, int Three, int Two, int One);
 
 public sealed record ReviewInsightSample(
-    long ReviewId,
+    Guid ReviewId,
     Marketplace Marketplace,
     string? VendorCode,
     int Rating,

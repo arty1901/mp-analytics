@@ -1,5 +1,6 @@
 using MpAnalytics.Core.Accounts;
 using MpAnalytics.Core.Ai;
+using MpAnalytics.Core.Analytics;
 using MpAnalytics.Core.Metrics;
 using MpAnalytics.Core.Reports;
 
@@ -18,6 +19,7 @@ public sealed class AiToolCatalog(
     AdsMetricsService adsMetricsService,
     VarianceAnalysisService varianceAnalysisService,
     ReviewInsightsService reviewInsightsService,
+    FunnelMetricsService funnelMetricsService,
     ReportService reportService,
     TimeProvider timeProvider)
 {
@@ -28,6 +30,7 @@ public sealed class AiToolCatalog(
             adsMetricsService,
             varianceAnalysisService,
             reviewInsightsService,
+            funnelMetricsService,
             reportService,
             timeProvider,
             context);

@@ -70,7 +70,9 @@ public sealed class WeeklyDigestIntegrationTests(ApiFactory factory)
             Assert.False(message.Cached);
             Assert.False(message.Fallback);
             Assert.Equal(100, message.TotalTokens);
-            Assert.Equal("explain_variance,get_ads_efficiency,get_stock_health", message.Tools);
+            Assert.Equal(
+                "explain_variance,get_ads_efficiency,get_stock_health,get_funnel,get_reviews_summary",
+                message.Tools);
             Assert.Equal("deepseek-flash", message.Model);
         }
         finally

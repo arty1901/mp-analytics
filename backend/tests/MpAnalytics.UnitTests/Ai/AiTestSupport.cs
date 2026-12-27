@@ -5,6 +5,7 @@ using MpAnalytics.Ai;
 using MpAnalytics.Ai.Tools;
 using MpAnalytics.Core.Accounts;
 using MpAnalytics.Core.Ai;
+using MpAnalytics.Core.Analytics;
 using MpAnalytics.Core.Metrics;
 using MpAnalytics.Core.Reports;
 using MpAnalytics.UnitTests.Reports;
@@ -38,19 +39,21 @@ internal sealed class AiTestHarness
         MetricsRepository = new FakeMetricsRepository { Facts = BuildMetricsFacts() };
         StocksRepository = new FakeStocksRepository { Facts = BuildStocksFacts() };
         AdsRepository = new FakeAdsRepository { Facts = BuildAdsFacts() };
+        FunnelRepository = new FakeFunnelRepository { Facts = BuildFunnelFacts() };
         ReviewRepository = reviewRepository ?? new MockReviewInsightsRepository(Time);
         Summary = new SummaryMetricsService(MetricsRepository);
         Stocks = new StocksMetricsService(StocksRepository);
         Ads = new AdsMetricsService(AdsRepository, MetricsRepository);
         Variance = new VarianceAnalysisService(MetricsRepository);
         Reviews = new ReviewInsightsService(ReviewRepository);
+        Funnel = new FunnelMetricsService(FunnelRepository);
         Reports = new ReportService(
             ReportJobs,
             Storage,
             Enqueuer,
             new ReportOptions(),
             Time);
-        Catalog = new AiToolCatalog(Summary, Stocks, Ads, Variance, Reviews, Reports, Time);
+        Catalog = new AiToolCatalog(Summary, Stocks, Ads, Variance, Reviews, Funnel, Reports, Time);
     }
 
     public FixedTimeProvider Time { get; }
@@ -62,6 +65,8 @@ internal sealed class AiTestHarness
     public FakeStocksRepository StocksRepository { get; }
 
     public FakeAdsRepository AdsRepository { get; }
+
+    public FakeFunnelRepository FunnelRepository { get; }
 
     public IReviewInsightsRepository ReviewRepository { get; }
 
@@ -86,6 +91,8 @@ internal sealed class AiTestHarness
     public VarianceAnalysisService Variance { get; }
 
     public ReviewInsightsService Reviews { get; }
+
+    public FunnelMetricsService Funnel { get; }
 
     public ReportService Reports { get; }
 
@@ -132,6 +139,8 @@ internal sealed class AiTestHarness
             Variance,
             Ads,
             Stocks,
+            Funnel,
+            Reviews,
             Microsoft.Extensions.Options.Options.Create(Options),
             Time,
             logger ?? NullLogger<AiAssistant>.Instance);
@@ -143,6 +152,47 @@ internal sealed class AiTestHarness
         => await Summary.GetSummaryAsync(
             new MetricsQuery(from ?? AiTestData.From, to ?? AiTestData.To, marketplace),
             CancellationToken.None);
+
+    private static FunnelFacts BuildFunnelFacts()
+        => new(
+        [
+            new FunnelFact(
+                new DateOnly(2026, 12, 5),
+                Marketplace.Wb,
+                AiTestData.ProductA,
+                "wb-ext-a",
+                "WB-A",
+                "Куртка зимняя",
+                "Одежда",
+                1000,
+                200,
+                50,
+                40),
+            new FunnelFact(
+                new DateOnly(2026, 12, 6),
+                Marketplace.Ozon,
+                AiTestData.ProductB,
+                "ozon-ext-b",
+                "OZ-B",
+                "Кружка керамическая",
+                "Посуда",
+                500,
+                50,
+                20,
+                15),
+            new FunnelFact(
+                new DateOnly(2026, 11, 29),
+                Marketplace.Wb,
+                AiTestData.ProductA,
+                "wb-ext-a",
+                "WB-A",
+                "Куртка зимняя",
+                "Одежда",
+                400,
+                80,
+                20,
+                10),
+        ]);
 
     private static MetricsFacts BuildMetricsFacts()
     {

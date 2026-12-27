@@ -85,7 +85,8 @@ public static class SummaryTextFormatter
         }
 
         builder.AppendLine();
-        builder.Append("Комиссия, логистика, хранение и эквайринг не синхронизированы — нет данных.");
+        builder.Append(
+            "Сводка P&L показывает валовую прибыль (GMV − COGS); комиссии, логистика и unit-экономика — в дашборде «Финансы».");
         return builder.ToString().TrimEnd();
     }
 

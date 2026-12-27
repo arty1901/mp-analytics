@@ -1,6 +1,10 @@
+using MpAnalytics.Core.Accounts;
 using MpAnalytics.Core.Ai;
+using MpAnalytics.Core.Alerts;
 using MpAnalytics.Core.Auth;
 using MpAnalytics.Core.Bot;
+using MpAnalytics.Core.Costs;
+using MpAnalytics.Core.Sync;
 
 namespace MpAnalytics.UnitTests.Bot;
 
@@ -42,6 +46,92 @@ internal sealed class FakeAllowlistRepository : IAllowlistRepository
         DateTimeOffset now,
         CancellationToken cancellationToken)
         => throw new NotSupportedException();
+}
+
+internal sealed class FakeAlertRepository : IAlertRepository
+{
+    public List<AlertRule> Rules { get; } = [];
+
+    public List<AlertEvent> Events { get; } = [];
+
+    public int? LastEventsLimit { get; private set; }
+
+    public Task<IReadOnlyList<AlertRule>> ListRulesAsync(CancellationToken cancellationToken)
+        => Task.FromResult<IReadOnlyList<AlertRule>>(Rules);
+
+    public Task<AlertRule?> FindRuleAsync(Guid ruleId, CancellationToken cancellationToken)
+        => Task.FromResult(Rules.FirstOrDefault(rule => rule.Id == ruleId));
+
+    public void AddRule(AlertRule rule) => Rules.Add(rule);
+
+    public void RemoveRule(AlertRule rule) => Rules.Remove(rule);
+
+    public Task<IReadOnlyList<AlertEvent>> ListEventsAsync(
+        int limit,
+        CancellationToken cancellationToken)
+    {
+        LastEventsLimit = limit;
+        IReadOnlyList<AlertEvent> events = Events
+            .OrderByDescending(alertEvent => alertEvent.TriggeredAt)
+            .ThenByDescending(alertEvent => alertEvent.Id)
+            .Take(limit)
+            .ToList();
+        return Task.FromResult(events);
+    }
+
+    public void AddEvent(AlertEvent alertEvent) => Events.Add(alertEvent);
+
+    public Task SaveChangesAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+}
+
+internal sealed class FakeSyncStatusService : ISyncStatusService
+{
+    public Dictionary<Marketplace, SyncStatus> Statuses { get; } = [];
+
+    public Task<SyncStatus> GetAsync(Marketplace marketplace, CancellationToken cancellationToken)
+    {
+        if (Statuses.TryGetValue(marketplace, out var status))
+        {
+            return Task.FromResult(status);
+        }
+
+        return Task.FromResult(new SyncStatus(
+            Account: null,
+            ActiveRun: null,
+            LatestRun: null,
+            LastSuccessfulFull: null,
+            LastSuccessfulOrdersStocks: null,
+            RecentRuns: [],
+            Freshness: new DataFreshness(null, null, null, null, null)));
+    }
+}
+
+internal sealed class FakeCostHistoryRepository : ICostHistoryRepository
+{
+    public List<CostHistory> Costs { get; } = [];
+
+    public Task<CostHistory?> FindAsync(
+        string sku,
+        DateOnly effectiveFrom,
+        CancellationToken cancellationToken)
+        => Task.FromResult(Costs.FirstOrDefault(cost =>
+            cost.Sku == sku && cost.EffectiveFrom == effectiveFrom));
+
+    public Task<IReadOnlyList<CostHistory>> GetHistoryAsync(
+        string sku,
+        CancellationToken cancellationToken)
+        => Task.FromResult<IReadOnlyList<CostHistory>>(
+            Costs.Where(cost => cost.Sku == sku).OrderByDescending(cost => cost.EffectiveFrom).ToList());
+
+    public Task<IReadOnlyList<CostHistory>> GetEffectiveAsync(
+        DateOnly onDate,
+        CancellationToken cancellationToken)
+        => Task.FromResult<IReadOnlyList<CostHistory>>(
+            Costs.Where(cost => cost.EffectiveFrom <= onDate).ToList());
+
+    public void Add(CostHistory cost) => Costs.Add(cost);
+
+    public Task SaveChangesAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 }
 
 internal sealed class FakeTelegramMessenger : ITelegramMessenger

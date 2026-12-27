@@ -54,7 +54,7 @@ public static class AiServiceCollectionExtensions
         services.AddSingleton<IChatClient>(sp => CreateChatClient(
             sp.GetRequiredService<IOptions<AiOptions>>().Value));
         services.AddSingleton<AiAnswerCache>();
-        services.AddScoped<IReviewInsightsRepository>(sp =>
+        services.TryAddScoped<IReviewInsightsRepository>(sp =>
         {
             var options = sp.GetRequiredService<IOptions<AiOptions>>().Value;
             return options.IsMock

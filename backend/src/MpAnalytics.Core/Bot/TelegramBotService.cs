@@ -1,8 +1,13 @@
 using System.Globalization;
+using System.Text;
+using MpAnalytics.Core.Accounts;
 using MpAnalytics.Core.Ai;
+using MpAnalytics.Core.Alerts;
 using MpAnalytics.Core.Auth;
+using MpAnalytics.Core.Costs;
 using MpAnalytics.Core.Metrics;
 using MpAnalytics.Core.Reports;
+using MpAnalytics.Core.Sync;
 
 namespace MpAnalytics.Core.Bot;
 
@@ -10,6 +15,9 @@ public sealed class TelegramBotService(
     IAllowlistRepository allowlistRepository,
     SummaryMetricsService metricsService,
     ReportService reportService,
+    IAlertRepository alertRepository,
+    ISyncStatusService syncStatusService,
+    CostHistoryService costHistoryService,
     IAiAssistant aiAssistant,
     ITelegramMessenger messenger,
     TimeProvider timeProvider)
@@ -17,7 +25,8 @@ public sealed class TelegramBotService(
     public const int DefaultSummaryDays = 7;
     public const int DefaultReportDays = 30;
     public const int MaxDays = 90;
-    public const string EmptyTextHint = "Доступны команды: /start, /summary, /report, /ask, /help.";
+    public const string EmptyTextHint =
+        "Доступны команды: /start, /summary, /report, /ask, /alerts, /sync, /settings, /costs, /help.";
     public const string EmptyAskHint = "Напишите вопрос после команды /ask, например: /ask Почему упала выручка?";
     public const string LimitExceededText = "Дневной лимит вопросов ИИ исчерпан. Попробуйте завтра.";
     public const string InvalidQuestionText = "Не удалось обработать вопрос. Уточните формулировку и попробуйте снова.";
@@ -27,6 +36,10 @@ public sealed class TelegramBotService(
         + "/summary [дней] — сводка P&L за период (по умолчанию 7 дней)\n"
         + "/report [дней] — XLSX-отчёт файлом в чат (по умолчанию 30 дней)\n"
         + "/ask <вопрос> — спросить ИИ-ассистента по данным (или просто напишите вопрос)\n"
+        + "/alerts — последние срабатывания и активные правила алертов\n"
+        + "/sync — статус и свежесть синхронизаций WB и Ozon\n"
+        + "/settings — статус аккаунтов и подсказка по настройкам\n"
+        + "/costs — сводка по себестоимости и где загрузить файл\n"
         + "/help — список команд";
 
     public async Task<BotCommandResult> HandleAsync(
@@ -85,6 +98,18 @@ public sealed class TelegramBotService(
             case "ask":
                 await HandleAskCommandAsync(update, user, text, cancellationToken);
                 return new BotCommandResult(TelegramBotOutcome.Handled, "ask", user.Id);
+            case "alerts":
+                await HandleAlertsAsync(update, cancellationToken);
+                return new BotCommandResult(TelegramBotOutcome.Handled, "alerts", user.Id);
+            case "sync":
+                await HandleSyncAsync(update, cancellationToken);
+                return new BotCommandResult(TelegramBotOutcome.Handled, "sync", user.Id);
+            case "settings":
+                await HandleSettingsAsync(update, cancellationToken);
+                return new BotCommandResult(TelegramBotOutcome.Handled, "settings", user.Id);
+            case "costs":
+                await HandleCostsAsync(update, cancellationToken);
+                return new BotCommandResult(TelegramBotOutcome.Handled, "costs", user.Id);
             default:
                 await messenger.SendMessageAsync(
                     update.ChatId,
@@ -165,6 +190,234 @@ public sealed class TelegramBotService(
             update.ChatId,
             $"Формирую XLSX-отчёт за {FormatDate(from)} – {FormatDate(to)}. Файл придёт в этот чат.",
             cancellationToken);
+    }
+
+    private async Task HandleAlertsAsync(
+        TelegramIncomingUpdate update,
+        CancellationToken cancellationToken)
+    {
+        var rules = await alertRepository.ListRulesAsync(cancellationToken);
+        var events = await alertRepository.ListEventsAsync(5, cancellationToken);
+        var activeRules = rules
+            .Where(rule => rule.IsEnabled)
+            .OrderBy(rule => rule.CreatedAt)
+            .ThenBy(rule => rule.Id)
+            .ToList();
+        var builder = new StringBuilder("Алерты: активно ")
+            .Append(activeRules.Count)
+            .Append(" из ")
+            .Append(rules.Count)
+            .Append('.');
+        if (rules.Count == 0)
+        {
+            builder.AppendLine()
+                .Append("Правил пока нет. Настройте алерты в Mini App → Настройки → Алерты.");
+        }
+        else if (activeRules.Count == 0)
+        {
+            builder.AppendLine()
+                .Append("Все правила отключены. Включите или создайте правила в Mini App → Настройки → Алерты.");
+        }
+        else
+        {
+            builder.AppendLine();
+            foreach (var rule in activeRules.Take(5))
+            {
+                builder.Append("• ")
+                    .Append(rule.Name)
+                    .Append(" — ")
+                    .Append(AlertRuleTypes.Label(rule.Type))
+                    .Append(", порог ")
+                    .Append(FormatThreshold(rule.Threshold));
+                if (rule.Marketplace is { } marketplace)
+                {
+                    builder.Append(" (").Append(MarketplaceLabel(marketplace)).Append(')');
+                }
+
+                builder.Append(", окно ")
+                    .Append(rule.WindowDays)
+                    .Append(" дн.")
+                    .AppendLine();
+            }
+
+            if (activeRules.Count > 5)
+            {
+                builder.Append("… и ещё ")
+                    .Append(activeRules.Count - 5)
+                    .Append(" правил.")
+                    .AppendLine();
+            }
+        }
+
+        builder.Append("Последние срабатывания:");
+        if (events.Count == 0)
+        {
+            builder.AppendLine().Append("• пока нет");
+        }
+        else
+        {
+            foreach (var alertEvent in events)
+            {
+                builder.AppendLine()
+                    .Append("• ")
+                    .Append(FormatShortTimestamp(alertEvent.TriggeredAt))
+                    .Append(" — ")
+                    .Append(alertEvent.Title)
+                    .Append(": ")
+                    .Append(TruncateForBot(alertEvent.Message, 160))
+                    .Append(alertEvent.DeliveredAt is null ? " (не доставлено)" : string.Empty);
+            }
+        }
+
+        await messenger.SendMessageAsync(update.ChatId, builder.ToString(), cancellationToken);
+    }
+
+    private async Task HandleSyncAsync(
+        TelegramIncomingUpdate update,
+        CancellationToken cancellationToken)
+    {
+        var builder = new StringBuilder("Синхронизация:");
+        foreach (var marketplace in new[] { Marketplace.Wb, Marketplace.Ozon })
+        {
+            var status = await syncStatusService.GetAsync(marketplace, cancellationToken);
+            builder.AppendLine();
+            AppendSyncStatus(builder, marketplace, status);
+        }
+
+        await messenger.SendMessageAsync(update.ChatId, builder.ToString(), cancellationToken);
+    }
+
+    private async Task HandleSettingsAsync(
+        TelegramIncomingUpdate update,
+        CancellationToken cancellationToken)
+    {
+        var builder = new StringBuilder("Настройки аккаунтов:");
+        foreach (var marketplace in new[] { Marketplace.Wb, Marketplace.Ozon })
+        {
+            var status = await syncStatusService.GetAsync(marketplace, cancellationToken);
+            builder.AppendLine();
+            var label = MarketplaceLabel(marketplace);
+            if (status.Account is not { } account)
+            {
+                builder.Append(label).Append(": не настроен.");
+                continue;
+            }
+
+            builder.Append(label)
+                .Append(": ключи ")
+                .Append(account.HasCredentials ? "настроены" : "не настроены")
+                .Append(", аккаунт ")
+                .Append(account.IsActive ? "активен" : "неактивен")
+                .Append(", последняя успешная полная синхронизация ")
+                .Append(FormatShortTimestamp(
+                    status.LastSuccessfulFull?.FinishedAt ?? status.LastSuccessfulFull?.StartedAt))
+                .Append('.');
+        }
+
+        builder.AppendLine()
+            .AppendLine()
+            .Append("Управление токенами, алертами и себестоимостью — в Mini App → Настройки.");
+        await messenger.SendMessageAsync(update.ChatId, builder.ToString(), cancellationToken);
+    }
+
+    private async Task HandleCostsAsync(
+        TelegramIncomingUpdate update,
+        CancellationToken cancellationToken)
+    {
+        var today = MoscowTime.Today(timeProvider.GetUtcNow());
+        var costs = await costHistoryService.GetCurrentAsync(today, cancellationToken);
+        var date = today.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
+        var text = costs.Count == 0
+            ? $"Себестоимость: актуальных записей на {date} нет. "
+                + "Загрузите XLSX/CSV-файл или скачайте шаблон в Mini App → Себестоимость (/costs)."
+            : $"Себестоимость: {costs.Count} SKU с актуальной себестоимостью на {date}. "
+                + "Загрузить XLSX/CSV, скачать шаблон или изменить вручную — Mini App → Себестоимость (/costs).";
+        await messenger.SendMessageAsync(update.ChatId, text, cancellationToken);
+    }
+
+    private static void AppendSyncStatus(
+        StringBuilder builder,
+        Marketplace marketplace,
+        SyncStatus status)
+    {
+        var label = MarketplaceLabel(marketplace);
+        if (status.Account is null || !status.Account.HasCredentials)
+        {
+            builder.Append(label).Append(": не настроен.");
+            return;
+        }
+
+        if (status.ActiveRun is { } active)
+        {
+            builder.Append(label)
+                .Append(": выполняется ")
+                .Append(active.Type == SyncRunType.OrdersStocks ? "синхронизация заказов и остатков" : "полная синхронизация")
+                .Append(" с ")
+                .Append(FormatShortTimestamp(active.StartedAt));
+        }
+        else if (status.LatestRun is { } latest)
+        {
+            builder.Append(label)
+                .Append(": последний запуск ")
+                .Append(FormatShortTimestamp(latest.StartedAt))
+                .Append(" — ")
+                .Append(latest.Status switch
+                {
+                    SyncRunStatus.Running => "выполняется",
+                    SyncRunStatus.Succeeded => "успешно",
+                    SyncRunStatus.Failed => "ошибка",
+                    _ => latest.Status.ToString(),
+                });
+        }
+        else
+        {
+            builder.Append(label).Append(": запусков ещё не было");
+        }
+
+        var freshness = status.Freshness;
+        builder.Append(". Свежесть: товары ")
+            .Append(FormatShortFreshness(freshness.ProductsUpdatedAt))
+            .Append(", заказы ")
+            .Append(FormatShortFreshness(freshness.OrdersSyncedAt))
+            .Append(", воронка ")
+            .Append(FormatShortFreshness(freshness.FunnelSyncedAt))
+            .Append(", отзывы ")
+            .Append(FormatShortFreshness(freshness.ReviewsSyncedAt))
+            .Append(", финансы ")
+            .Append(FormatShortFreshness(freshness.FinanceSyncedAt))
+            .Append(", поставки ")
+            .Append(FormatShortFreshness(freshness.SuppliesSyncedAt))
+            .Append('.');
+        if (freshness.CompetitorPricesSyncedAt is { } competitorPricesAt)
+        {
+            builder.Append(" Конкуренты ")
+                .Append(FormatShortFreshness(competitorPricesAt))
+                .Append('.');
+        }
+    }
+
+    private static string MarketplaceLabel(Marketplace marketplace)
+        => marketplace == Marketplace.Wb ? "WB" : "Ozon";
+
+    private static string FormatThreshold(decimal value)
+        => value.ToString("0.##", CultureInfo.InvariantCulture).Replace('.', ',');
+
+    private static string FormatShortTimestamp(DateTimeOffset? value)
+        => value is { } timestamp
+            ? timestamp.ToOffset(MoscowTime.Offset).ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture)
+            : "—";
+
+    private static string FormatShortFreshness(DateTimeOffset? value)
+        => value is { } timestamp
+            ? timestamp.ToOffset(MoscowTime.Offset).ToString("dd.MM HH:mm", CultureInfo.InvariantCulture)
+            : "—";
+
+    private static string TruncateForBot(string value, int maxLength)
+    {
+        var trimmed = value.Trim();
+        return trimmed.Length <= maxLength
+            ? trimmed
+            : string.Concat(trimmed.AsSpan(0, maxLength - 1).TrimEnd(), "…");
     }
 
     private async Task HandleAskCommandAsync(

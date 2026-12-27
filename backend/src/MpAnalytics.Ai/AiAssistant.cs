@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using MpAnalytics.Ai.Tools;
 using MpAnalytics.Core.Ai;
+using MpAnalytics.Core.Analytics;
 using MpAnalytics.Core.Metrics;
 
 namespace MpAnalytics.Ai;
@@ -18,6 +19,8 @@ internal sealed partial class AiAssistant(
     VarianceAnalysisService varianceAnalysisService,
     AdsMetricsService adsMetricsService,
     StocksMetricsService stocksMetricsService,
+    FunnelMetricsService funnelMetricsService,
+    ReviewInsightsService reviewInsightsService,
     IOptions<AiOptions> options,
     TimeProvider timeProvider,
     ILogger<AiAssistant> logger) : IAiAssistant, IWeeklyInsightsGenerator
@@ -268,13 +271,19 @@ internal sealed partial class AiAssistant(
         var stocks = await stocksMetricsService.GetAsync(
             new StocksQuery(fromDate, toDate, null, null, null, null),
             cancellationToken);
-        var fallbackText = BuildWeeklyFallbackText(variance, ads, stocks);
+        var funnel = await funnelMetricsService.GetAsync(
+            new FunnelQuery(fromDate, toDate, null, null, null),
+            cancellationToken);
+        var reviews = await reviewInsightsService.GetAsync(
+            new ReviewInsightsQuery(fromDate, toDate, null),
+            cancellationToken);
+        var fallbackText = BuildWeeklyFallbackText(variance, ads, stocks, funnel, reviews);
         var text = fallbackText;
         var fallback = true;
         var tokens = new AiTokenUsage(0, 0, 0);
         if (settings.Enabled)
         {
-            var facts = BuildWeeklyFacts(variance, ads, stocks, fallbackText);
+            var facts = BuildWeeklyFacts(variance, ads, stocks, funnel, reviews, fallbackText);
             var messages = new List<ChatMessage>
             {
                 new(ChatRole.System, PromptCatalog.WeeklyInsightsSystemPrompt),
@@ -318,6 +327,8 @@ internal sealed partial class AiAssistant(
             AiToolNames.ExplainVariance,
             AiToolNames.GetAdsEfficiency,
             AiToolNames.GetStockHealth,
+            AiToolNames.GetFunnel,
+            AiToolNames.GetReviewsSummary,
         ];
         await PersistMessageAsync(
             AiMessage.Create(
@@ -565,6 +576,8 @@ internal sealed partial class AiAssistant(
         VarianceAnalysisResult variance,
         AdsMetricsResult ads,
         StocksMetricsResult stocks,
+        FunnelMetricsResult funnel,
+        ReviewInsightsResult reviews,
         string fallbackText)
     {
         var facts = new
@@ -637,6 +650,20 @@ internal sealed partial class AiAssistant(
                     })
                     .ToList(),
             },
+            funnel = new
+            {
+                current = funnel.Current,
+                previous = funnel.Previous,
+            },
+            reviews = new
+            {
+                available = reviews.Available,
+                totalCount = reviews.TotalCount,
+                averageRating = reviews.AverageRating,
+                positiveCount = reviews.PositiveCount,
+                negativeCount = reviews.NegativeCount,
+                neutralCount = reviews.NeutralCount,
+            },
         };
         return AiJson.Serialize(facts);
     }
@@ -644,7 +671,9 @@ internal sealed partial class AiAssistant(
     private static string BuildWeeklyFallbackText(
         VarianceAnalysisResult variance,
         AdsMetricsResult ads,
-        StocksMetricsResult stocks)
+        StocksMetricsResult stocks,
+        FunnelMetricsResult funnel,
+        ReviewInsightsResult reviews)
     {
         var builder = new StringBuilder();
         builder.Append("Изменения за ")
@@ -700,6 +729,40 @@ internal sealed partial class AiAssistant(
         else
         {
             builder.Append(" Реклама: данных за период нет.");
+        }
+
+        if (funnel.Current.Views > 0
+            || funnel.Current.Orders > 0
+            || funnel.Current.Buyouts > 0)
+        {
+            builder.Append(" Воронка: просмотры ")
+                .Append(AiFormat.Count(funnel.Current.Views))
+                .Append(", заказы ")
+                .Append(AiFormat.Count(funnel.Current.Orders))
+                .Append(", выкупы ")
+                .Append(AiFormat.Count(funnel.Current.Buyouts))
+                .Append(", сквозная конверсия ")
+                .Append(AiFormat.Percent(funnel.Current.OverallConversionPercent))
+                .Append('.');
+        }
+        else
+        {
+            builder.Append(" Воронка: данных за период нет.");
+        }
+
+        if (reviews.Available)
+        {
+            builder.Append(" Отзывы: ")
+                .Append(AiFormat.Count(reviews.TotalCount))
+                .Append(", средний рейтинг ")
+                .Append(AiFormat.Number(reviews.AverageRating))
+                .Append(", негативных ")
+                .Append(AiFormat.Count(reviews.NegativeCount))
+                .Append('.');
+        }
+        else
+        {
+            builder.Append(" Отзывы: данных за период нет.");
         }
 
         builder.Append(" Риски: OOS-дней ")

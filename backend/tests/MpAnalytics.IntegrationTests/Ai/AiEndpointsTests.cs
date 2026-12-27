@@ -8,6 +8,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using MpAnalytics.Core.Accounts;
 using MpAnalytics.Infrastructure.Persistence;
+using MpAnalytics.IntegrationTests.Wb;
 using WireMock.RequestBuilders;
 using WireMock.ResponseBuilders;
 using WireMock.Server;
@@ -460,6 +461,61 @@ public sealed class AiEndpointsTests(ApiFactory factory)
         Assert.True(message.Fallback);
         Assert.Equal(0, message.TotalTokens);
         Assert.Equal("get_kpi", message.Tools);
+    }
+
+    [Fact]
+    public async Task Ask_FunnelAndReviewsAfterSync_UsesRealAnalyticsData()
+    {
+        using var syncClient = await WbTestApi.CreateAuthorizedClientAsync(factory);
+        var run = await WbTestApi.RunFullSyncAsync(syncClient);
+        Assert.Equal("succeeded", run.GetProperty("status").GetString());
+        using var authorized = await AiTestApi.CreateAuthorizedClientAsync(factory);
+        var suffix = Guid.NewGuid().ToString("N");
+
+        using var funnelResponse = await authorized.Client.PostAsJsonAsync(
+            "/api/v1/ai/ask",
+            new { question = $"Покажи воронку продаж {suffix}", context = "dashboards" });
+        Assert.Equal(HttpStatusCode.OK, funnelResponse.StatusCode);
+        using var funnelDocument = JsonDocument.Parse(
+            await funnelResponse.Content.ReadAsStringAsync());
+        var funnel = funnelDocument.RootElement.Clone();
+        Assert.False(funnel.GetProperty("fallback").GetBoolean());
+        Assert.Contains("Воронка за", funnel.GetProperty("answer").GetString(), StringComparison.Ordinal);
+        Assert.Equal(
+            ["get_funnel"],
+            funnel.GetProperty("tools").EnumerateArray().Select(item => item.GetString()).ToList());
+        var funnelTable = funnel.GetProperty("table");
+        Assert.StartsWith(
+            "Воронка продаж за",
+            funnelTable.GetProperty("title").GetString(),
+            StringComparison.Ordinal);
+        Assert.True(funnelTable.GetProperty("rows").GetArrayLength() > 0);
+
+        using var reviewsResponse = await authorized.Client.PostAsJsonAsync(
+            "/api/v1/ai/ask",
+            new { question = $"Что пишут в отзывах? {suffix}", context = "dashboards/reviews" });
+        Assert.Equal(HttpStatusCode.OK, reviewsResponse.StatusCode);
+        using var reviewsDocument = JsonDocument.Parse(
+            await reviewsResponse.Content.ReadAsStringAsync());
+        var reviews = reviewsDocument.RootElement.Clone();
+        Assert.False(reviews.GetProperty("fallback").GetBoolean());
+        Assert.Contains("Отзывы за", reviews.GetProperty("answer").GetString(), StringComparison.Ordinal);
+        Assert.Equal(
+            ["get_reviews_summary"],
+            reviews.GetProperty("tools").EnumerateArray().Select(item => item.GetString()).ToList());
+        var reviewsTable = reviews.GetProperty("table");
+        Assert.Equal("Примеры отзывов", reviewsTable.GetProperty("title").GetString());
+        var samples = reviewsTable.GetProperty("rows").EnumerateArray().ToList();
+        Assert.NotEmpty(samples);
+        Assert.All(samples, sample =>
+            Assert.DoesNotContain(
+                "@",
+                sample.GetProperty("snippet").GetString() ?? string.Empty,
+                StringComparison.Ordinal));
+        Assert.Contains(samples, sample =>
+            sample.GetProperty("sku").GetString() == "TSH-BASIC-01");
+        Assert.Contains(samples, sample =>
+            sample.GetProperty("snippet").GetString()!.Contains("Доставка", StringComparison.Ordinal));
     }
 
     private static async Task AssertBadRequestAsync(

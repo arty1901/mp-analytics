@@ -498,10 +498,14 @@ public sealed class AiAssistantTests
         Assert.Equal(100, result.Tokens.TotalTokens);
         Assert.Contains("Изменения за 04.12.2026 – 10.12.2026", result.Text, StringComparison.Ordinal);
         Assert.Contains("GMV выкупленный 1 500,00 ₽", result.Text, StringComparison.Ordinal);
+        Assert.Contains("Воронка: просмотры", result.Text, StringComparison.Ordinal);
+        Assert.Contains("Отзывы:", result.Text, StringComparison.Ordinal);
         var message = Assert.Single(harness.Messages.Messages);
         Assert.Null(message.UserId);
         Assert.Equal("weekly_digest", message.Context);
-        Assert.Equal("explain_variance,get_ads_efficiency,get_stock_health", message.Tools);
+        Assert.Equal(
+            "explain_variance,get_ads_efficiency,get_stock_health,get_funnel,get_reviews_summary",
+            message.Tools);
         Assert.Equal(AiTestData.From, message.PeriodFrom);
         Assert.Equal(AiTestData.To, message.PeriodTo);
         Assert.False(message.Cached);

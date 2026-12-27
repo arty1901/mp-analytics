@@ -132,7 +132,7 @@ public sealed class TelegramWebhookTests(ApiFactory factory)
         Assert.StartsWith("Сводка за ", text);
         Assert.Contains("GMV заказанный: ", text);
         Assert.Contains("Валовая прибыль: ", text);
-        Assert.Contains("нет данных", text);
+        Assert.Contains("дашборде «Финансы»", text);
         Assert.Equal(chatId, body.RootElement.GetProperty("chat_id").GetInt64());
     }
 

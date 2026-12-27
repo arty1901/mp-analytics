@@ -112,7 +112,10 @@ internal static class AiToolSchemas
           "type": "object",
           "properties": {
             {{DaysProperty}},
-            {{MarketplaceProperty}}
+            {{MarketplaceProperty}},
+            "category": { "type": "string", "description": "Категория товара." },
+            "sku": { "type": "string", "description": "Артикул товара." },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 20, "description": "Количество SKU в таблице, по умолчанию 10." }
           },
           "additionalProperties": false
         }
@@ -124,8 +127,8 @@ internal static class AiToolSchemas
           "properties": {
             "type": {
               "type": "string",
-              "enum": ["summary", "assortment", "stocks", "ads"],
-              "description": "Тип XLSX-отчёта: summary (сводка P&L), assortment (ABC/XYZ), stocks (остатки) или ads (реклама)."
+              "enum": ["summary", "assortment", "stocks", "ads", "funnel", "reviews", "search", "finance", "supplies", "prices"],
+              "description": "Тип XLSX-отчёта: summary (сводка P&L), assortment (ABC/XYZ), stocks (остатки), ads (реклама), funnel (воронка), reviews (отзывы и вопросы), search (поисковые запросы), finance (финансы и unit-экономика), supplies (поставки и приёмка) или prices (цены и конкуренты)."
             },
             {{DaysProperty}},
             {{MarketplaceProperty}}

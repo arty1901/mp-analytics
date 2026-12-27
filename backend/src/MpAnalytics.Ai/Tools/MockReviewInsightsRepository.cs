@@ -78,7 +78,7 @@ internal sealed class MockReviewInsightsRepository(TimeProvider timeProvider) : 
                 .AddHours(9 + (index % 10))
                 .AddMinutes(index * 7 % 60);
             items.Add(new ReviewInsightItem(
-                10_000 + index,
+                new Guid($"00000000-0000-0000-0000-{10_000 + index:D12}"),
                 createdAt,
                 product.Marketplace,
                 product.VendorCode,
