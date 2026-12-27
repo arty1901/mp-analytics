@@ -6,10 +6,10 @@ using MpAnalytics.Api.Costs;
 using MpAnalytics.Api.Dashboard;
 using MpAnalytics.Api.Metrics;
 using MpAnalytics.Api.Ozon;
+using MpAnalytics.Api.Reports;
 using MpAnalytics.Api.Startup;
 using MpAnalytics.Api.Sync;
 using MpAnalytics.Api.Wb;
-using MpAnalytics.Core.Reports;
 using MpAnalytics.Infrastructure.Integrations;
 using MpAnalytics.Infrastructure.Persistence;
 using MpAnalytics.Infrastructure.Reports;
@@ -25,9 +25,11 @@ builder.Services.AddOpenApi();
 builder.Services.AddAppAuth(builder.Configuration, builder.Environment.IsDevelopment());
 builder.Services.AddIntegrations(builder.Configuration);
 builder.Services.AddStorage(builder.Configuration);
-builder.Services.AddSingleton<IReportExporter, XlsxReportExporter>();
+builder.Services.AddReporting(builder.Configuration);
 builder.Services.AddSingleton<SyncRunDispatcher>();
 builder.Services.AddHostedService<SyncBackgroundWorker>();
+builder.Services.AddSingleton<ReportJobDispatcher>();
+builder.Services.AddHostedService<ReportBackgroundWorker>();
 builder.Services.AddSyncJobs(builder.Configuration);
 
 builder.Services.AddDbContext<AppDbContext>((services, options) =>
@@ -67,6 +69,7 @@ api.MapCatalogEndpoints();
 api.MapCostEndpoints();
 api.MapDashboardEndpoints();
 api.MapMetricsEndpoints();
+api.MapReportEndpoints();
 
 app.Run();
 

@@ -1,0 +1,60 @@
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using MpAnalytics.Core.Metrics;
+using MpAnalytics.Core.Reports;
+using MpAnalytics.Core.Storage;
+using MpAnalytics.Infrastructure.Persistence;
+
+namespace MpAnalytics.Infrastructure.Reports;
+
+public static class ReportingServiceCollectionExtensions
+{
+    public static IServiceCollection AddReporting(
+        this IServiceCollection services,
+        IConfiguration configuration)
+    {
+        services.AddOptions<ReportOptions>()
+            .Bind(configuration.GetSection(ReportOptions.SectionName))
+            .Validate(
+                options => options.RetentionDays >= 1,
+                "Reports:RetentionDays must be positive.")
+            .Validate(
+                options => options.MaxPeriodDays is >= 1 and <= MetricsLimits.MaxPeriodDays,
+                "Reports:MaxPeriodDays must be between 1 and 366.")
+            .Validate(
+                options => options.DownloadUrlTtlHours >= 1,
+                "Reports:DownloadUrlTtlHours must be positive.")
+            .Validate(
+                options => options.BotMaxFileBytes > 0,
+                "Reports:BotMaxFileBytes must be positive.")
+            .Validate(
+                options => options.Scheduling is not null
+                    && !string.IsNullOrWhiteSpace(options.Scheduling.DailyDigestCron)
+                    && !string.IsNullOrWhiteSpace(options.Scheduling.WeeklyReportCron)
+                    && !string.IsNullOrWhiteSpace(options.Scheduling.ReportCleanupCron),
+                "Reports:Scheduling cron expressions must not be empty.")
+            .ValidateOnStart();
+
+        services.AddSingleton<IReportExporter, XlsxReportExporter>();
+        services.AddScoped<IReportJobRepository, ReportJobRepository>();
+        services.AddScoped(sp => new ReportService(
+            sp.GetRequiredService<IReportJobRepository>(),
+            sp.GetRequiredService<IFileStorage>(),
+            sp.GetRequiredService<IOptions<ReportOptions>>().Value,
+            sp.GetRequiredService<TimeProvider>()));
+        services.AddScoped(sp => new ReportProcessor(
+            sp.GetRequiredService<IReportJobRepository>(),
+            sp.GetRequiredService<SummaryMetricsService>(),
+            sp.GetRequiredService<IReportExporter>(),
+            sp.GetRequiredService<IFileStorage>(),
+            sp.GetRequiredService<IOptions<ReportOptions>>().Value,
+            sp.GetRequiredService<TimeProvider>()));
+        services.AddScoped(sp => new ReportCleanupService(
+            sp.GetRequiredService<IReportJobRepository>(),
+            sp.GetRequiredService<IFileStorage>(),
+            sp.GetRequiredService<TimeProvider>()));
+
+        return services;
+    }
+}

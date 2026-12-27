@@ -5,6 +5,7 @@ using MpAnalytics.Core.Catalog;
 using MpAnalytics.Core.Costs;
 using MpAnalytics.Core.Orders;
 using MpAnalytics.Core.Raw;
+using MpAnalytics.Core.Reports;
 using MpAnalytics.Core.Sales;
 using MpAnalytics.Core.Sync;
 
@@ -37,6 +38,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<ProductLinkHistory> ProductLinkHistories => Set<ProductLinkHistory>();
 
     public DbSet<CostHistory> CostHistories => Set<CostHistory>();
+
+    public DbSet<ReportJob> ReportJobs => Set<ReportJob>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

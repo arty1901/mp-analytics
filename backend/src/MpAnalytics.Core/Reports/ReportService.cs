@@ -1,0 +1,77 @@
+using MpAnalytics.Core.Metrics;
+using MpAnalytics.Core.Storage;
+
+namespace MpAnalytics.Core.Reports;
+
+public sealed class ReportService(
+    IReportJobRepository repository,
+    IFileStorage storage,
+    ReportOptions options,
+    TimeProvider timeProvider)
+{
+    public async Task<ReportCreateResult> CreateAsync(
+        ReportCreateRequest request,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        var type = NormalizeType(request.Type);
+        if (type is null)
+        {
+            return new ReportCreateResult(ReportCreateStatus.InvalidType, null);
+        }
+
+        if (MetricsValidation.ValidatePeriod(request.PeriodFrom, request.PeriodTo, options.MaxPeriodDays) is not null)
+        {
+            return new ReportCreateResult(ReportCreateStatus.InvalidPeriod, null);
+        }
+
+        var job = ReportJob.Create(
+            type,
+            request.Marketplace,
+            request.PeriodFrom,
+            request.PeriodTo,
+            request.RequestedBy,
+            request.NotifyChatId,
+            timeProvider.GetUtcNow());
+        await repository.AddAsync(job, cancellationToken);
+        return new ReportCreateResult(ReportCreateStatus.Created, job);
+    }
+
+    public Task<ReportJob?> GetAsync(Guid id, CancellationToken cancellationToken)
+        => repository.FindByIdAsync(id, cancellationToken);
+
+    public Task<IReadOnlyList<ReportJob>> ListAsync(int limit, CancellationToken cancellationToken)
+        => repository.ListRecentAsync(Math.Clamp(limit, 1, 200), cancellationToken);
+
+    public string? GetDownloadUrl(ReportJob job)
+    {
+        ArgumentNullException.ThrowIfNull(job);
+
+        if (job.Status != ReportStatus.Succeeded || job.ObjectKey is null)
+        {
+            return null;
+        }
+
+        var now = timeProvider.GetUtcNow();
+        if (job.ExpiresAt is { } expiresAt && expiresAt <= now)
+        {
+            return null;
+        }
+
+        return storage.GetPresignedDownloadUrl(
+            job.ObjectKey,
+            TimeSpan.FromHours(options.DownloadUrlTtlHours));
+    }
+
+    private static string? NormalizeType(string? type)
+    {
+        if (string.IsNullOrWhiteSpace(type))
+        {
+            return ReportJob.SummaryType;
+        }
+
+        var normalized = type.Trim().ToLowerInvariant();
+        return normalized == ReportJob.SummaryType ? normalized : null;
+    }
+}

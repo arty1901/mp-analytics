@@ -1,5 +1,6 @@
 using MpAnalytics.Core.Accounts;
 using MpAnalytics.Core.Catalog;
+using MpAnalytics.Core.Reports;
 using MpAnalytics.Core.Sync;
 
 namespace MpAnalytics.Infrastructure.Persistence.Configurations;
@@ -73,6 +74,37 @@ internal static class SyncRunConverters
             "manual" => SyncTrigger.Manual,
             "scheduled" => SyncTrigger.Scheduled,
             _ => throw new InvalidOperationException($"Unknown sync trigger '{value}'."),
+        };
+}
+
+internal static class ReportConverters
+{
+    public static string? MarketplaceToDb(Marketplace? marketplace)
+        => marketplace is { } value ? MarketplaceConverters.ToDb(value) : null;
+
+    public static Marketplace? MarketplaceFromDb(string? value)
+        => value is null ? null : MarketplaceConverters.FromDb(value);
+
+    public static string StatusToDb(ReportStatus status)
+        => status switch
+        {
+            ReportStatus.Queued => "queued",
+            ReportStatus.Running => "running",
+            ReportStatus.Succeeded => "succeeded",
+            ReportStatus.Failed => "failed",
+            ReportStatus.Expired => "expired",
+            _ => throw new InvalidOperationException($"Unknown report status '{status}'."),
+        };
+
+    public static ReportStatus StatusFromDb(string value)
+        => value switch
+        {
+            "queued" => ReportStatus.Queued,
+            "running" => ReportStatus.Running,
+            "succeeded" => ReportStatus.Succeeded,
+            "failed" => ReportStatus.Failed,
+            "expired" => ReportStatus.Expired,
+            _ => throw new InvalidOperationException($"Unknown report status '{value}'."),
         };
 }
 

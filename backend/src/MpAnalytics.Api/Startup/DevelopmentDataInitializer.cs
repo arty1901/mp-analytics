@@ -5,6 +5,7 @@ using MpAnalytics.Core.Auth;
 using MpAnalytics.Core.Costs;
 using MpAnalytics.Core.Metrics;
 using MpAnalytics.Core.Ozon;
+using MpAnalytics.Core.Reports;
 using MpAnalytics.Core.Storage;
 using MpAnalytics.Core.Sync;
 using MpAnalytics.Core.Wb;
@@ -54,6 +55,29 @@ public static class DevelopmentDataInitializer
     {
         var storage = services.GetRequiredService<IFileStorage>();
         await storage.EnsureBucketAsync(CancellationToken.None);
+        var reportsOptions = services.GetRequiredService<IOptions<ReportOptions>>().Value;
+        try
+        {
+            await storage.SetPrefixExpirationAsync(
+                "reports/",
+                reportsOptions.RetentionDays,
+                CancellationToken.None);
+        }
+        catch (StorageException)
+        {
+            DevelopmentDataInitializerLog.StorageLifecycleFailed(logger);
+        }
+
+        var reportJobs = services.GetRequiredService<IReportJobRepository>();
+        var timeProvider = services.GetRequiredService<TimeProvider>();
+        var abandonedJobs = await reportJobs.FailAbandonedAsync(
+            timeProvider.GetUtcNow(),
+            CancellationToken.None);
+        if (abandonedJobs > 0)
+        {
+            DevelopmentDataInitializerLog.AbandonedReportJobs(logger, abandonedJobs);
+        }
+
         DevelopmentDataInitializerLog.StorageBucketReady(logger);
     }
 
@@ -197,4 +221,12 @@ internal static partial class DevelopmentDataInitializerLog
     [LoggerMessage(EventId = 2034, Level = LogLevel.Information,
         Message = "Storage bucket is ready")]
     public static partial void StorageBucketReady(ILogger logger);
+
+    [LoggerMessage(EventId = 2035, Level = LogLevel.Warning,
+        Message = "Failed to configure storage lifecycle for reports")]
+    public static partial void StorageLifecycleFailed(ILogger logger);
+
+    [LoggerMessage(EventId = 2095, Level = LogLevel.Warning,
+        Message = "Marked {Count} abandoned report jobs as failed")]
+    public static partial void AbandonedReportJobs(ILogger logger, int count);
 }
