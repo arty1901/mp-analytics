@@ -1,0 +1,17 @@
+:host {
+  display: block;
+  padding: calc(24px + env(safe-area-inset-top, 0px)) 16px 24px;
+}
+
+.access-denied {
+  max-width: 480px;
+  margin: 0 auto;
+}
+
+mat-card {
+  border-radius: 16px;
+}
+
+.access-denied-error {
+  color: var(--app-error);
+}
