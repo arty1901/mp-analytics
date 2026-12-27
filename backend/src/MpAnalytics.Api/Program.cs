@@ -58,6 +58,8 @@ if (app.Environment.IsDevelopment())
     await app.InitializeDevelopmentDataAsync();
 }
 
+await app.RecoverAbandonedWorkAsync();
+
 app.UseAuthentication();
 app.UseAuthorization();
 

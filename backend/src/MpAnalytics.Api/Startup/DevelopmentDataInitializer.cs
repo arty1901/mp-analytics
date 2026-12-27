@@ -7,7 +7,6 @@ using MpAnalytics.Core.Metrics;
 using MpAnalytics.Core.Ozon;
 using MpAnalytics.Core.Reports;
 using MpAnalytics.Core.Storage;
-using MpAnalytics.Core.Sync;
 using MpAnalytics.Core.Wb;
 using MpAnalytics.Infrastructure.Persistence;
 
@@ -24,15 +23,6 @@ public static class DevelopmentDataInitializer
         var timeProvider = scope.ServiceProvider.GetRequiredService<TimeProvider>();
         var loggerFactory = scope.ServiceProvider.GetRequiredService<ILoggerFactory>();
         var logger = loggerFactory.CreateLogger(nameof(DevelopmentDataInitializer));
-
-        var syncRunRepository = scope.ServiceProvider.GetRequiredService<ISyncRunRepository>();
-        var abandonedRuns = await syncRunRepository.FailAbandonedAsync(
-            timeProvider.GetUtcNow(),
-            CancellationToken.None);
-        if (abandonedRuns > 0)
-        {
-            DevelopmentDataInitializerLog.AbandonedSyncRuns(logger, abandonedRuns);
-        }
 
         var repository = scope.ServiceProvider.GetRequiredService<IAllowlistRepository>();
         var devOptions = scope.ServiceProvider.GetRequiredService<IOptions<DevOptions>>().Value;
@@ -66,16 +56,6 @@ public static class DevelopmentDataInitializer
         catch (StorageException)
         {
             DevelopmentDataInitializerLog.StorageLifecycleFailed(logger);
-        }
-
-        var reportJobs = services.GetRequiredService<IReportJobRepository>();
-        var timeProvider = services.GetRequiredService<TimeProvider>();
-        var abandonedJobs = await reportJobs.FailAbandonedAsync(
-            timeProvider.GetUtcNow(),
-            CancellationToken.None);
-        if (abandonedJobs > 0)
-        {
-            DevelopmentDataInitializerLog.AbandonedReportJobs(logger, abandonedJobs);
         }
 
         DevelopmentDataInitializerLog.StorageBucketReady(logger);
@@ -202,10 +182,6 @@ public static class DevelopmentDataInitializer
 
 internal static partial class DevelopmentDataInitializerLog
 {
-    [LoggerMessage(EventId = 2030, Level = LogLevel.Warning,
-        Message = "Marked {Count} abandoned sync runs as failed")]
-    public static partial void AbandonedSyncRuns(ILogger logger, int count);
-
     [LoggerMessage(EventId = 2031, Level = LogLevel.Information,
         Message = "Seeded mock WB account for development")]
     public static partial void SeededMockWbAccount(ILogger logger);
@@ -225,8 +201,4 @@ internal static partial class DevelopmentDataInitializerLog
     [LoggerMessage(EventId = 2035, Level = LogLevel.Warning,
         Message = "Failed to configure storage lifecycle for reports")]
     public static partial void StorageLifecycleFailed(ILogger logger);
-
-    [LoggerMessage(EventId = 2095, Level = LogLevel.Warning,
-        Message = "Marked {Count} abandoned report jobs as failed")]
-    public static partial void AbandonedReportJobs(ILogger logger, int count);
 }
