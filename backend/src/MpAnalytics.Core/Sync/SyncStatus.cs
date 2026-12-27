@@ -8,7 +8,14 @@ public sealed record DataFreshness(
     DateTimeOffset? StocksCapturedAt,
     DateTimeOffset? OrdersSyncedAt,
     DateTimeOffset? SalesSyncedAt,
-    DateTimeOffset? AdsSyncedAt = null);
+    DateTimeOffset? AdsSyncedAt = null,
+    DateTimeOffset? FunnelSyncedAt = null,
+    DateTimeOffset? ReviewsSyncedAt = null,
+    DateTimeOffset? QuestionsSyncedAt = null,
+    DateTimeOffset? SearchQueriesSyncedAt = null,
+    DateTimeOffset? FinanceSyncedAt = null,
+    DateTimeOffset? SuppliesSyncedAt = null,
+    DateTimeOffset? CompetitorPricesSyncedAt = null);
 
 public sealed record SyncAccount(
     Guid Id,

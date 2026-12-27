@@ -52,13 +52,34 @@ public sealed class SyncRun
 
     public int AdsSynced { get; private set; }
 
+    public int FunnelSynced { get; private set; }
+
+    public int ReviewsSynced { get; private set; }
+
+    public int QuestionsSynced { get; private set; }
+
+    public int SearchQueriesSynced { get; private set; }
+
+    public int FinanceOperationsSynced { get; private set; }
+
+    public int SuppliesSynced { get; private set; }
+
+    public int CompetitorPricesSynced { get; private set; }
+
     public SyncCounts Counts => new(
         ProductsSynced,
         PricesSynced,
         StocksSynced,
         OrdersSynced,
         SalesSynced,
-        AdsSynced);
+        AdsSynced,
+        FunnelSynced,
+        ReviewsSynced,
+        QuestionsSynced,
+        SearchQueriesSynced,
+        FinanceOperationsSynced,
+        SuppliesSynced,
+        CompetitorPricesSynced);
 
     public static SyncRun Start(
         Guid accountId,
@@ -104,6 +125,13 @@ public sealed class SyncRun
         OrdersSynced = counts.Orders;
         SalesSynced = counts.Sales;
         AdsSynced = counts.Ads;
+        FunnelSynced = counts.Funnel;
+        ReviewsSynced = counts.Reviews;
+        QuestionsSynced = counts.Questions;
+        SearchQueriesSynced = counts.SearchQueries;
+        FinanceOperationsSynced = counts.FinanceOperations;
+        SuppliesSynced = counts.Supplies;
+        CompetitorPricesSynced = counts.CompetitorPrices;
     }
 
     private static DateTimeOffset TruncateToMicroseconds(DateTimeOffset value)

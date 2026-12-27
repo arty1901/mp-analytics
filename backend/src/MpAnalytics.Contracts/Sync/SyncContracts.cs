@@ -14,7 +14,14 @@ public sealed record SyncCountsResponse(
     int Stocks,
     int Orders,
     int Sales,
-    int Ads);
+    int Ads,
+    int Funnel = 0,
+    int Reviews = 0,
+    int Questions = 0,
+    int SearchQueries = 0,
+    int FinanceOperations = 0,
+    int Supplies = 0,
+    int CompetitorPrices = 0);
 
 public sealed record SyncRunResponse(
     Guid Id,
@@ -39,7 +46,14 @@ public sealed record SyncFreshnessResponse(
     DateTimeOffset? StocksCapturedAt,
     DateTimeOffset? OrdersSyncedAt,
     DateTimeOffset? SalesSyncedAt,
-    DateTimeOffset? AdsSyncedAt);
+    DateTimeOffset? AdsSyncedAt,
+    DateTimeOffset? FunnelSyncedAt = null,
+    DateTimeOffset? ReviewsSyncedAt = null,
+    DateTimeOffset? QuestionsSyncedAt = null,
+    DateTimeOffset? SearchQueriesSyncedAt = null,
+    DateTimeOffset? FinanceSyncedAt = null,
+    DateTimeOffset? SuppliesSyncedAt = null,
+    DateTimeOffset? CompetitorPricesSyncedAt = null);
 
 public sealed record SyncStatusResponse(
     SyncAccountResponse? Account,

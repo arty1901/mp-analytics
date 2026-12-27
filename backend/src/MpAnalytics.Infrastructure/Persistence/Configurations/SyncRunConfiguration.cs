@@ -72,6 +72,13 @@ public sealed class SyncRunConfiguration : IEntityTypeConfiguration<SyncRun>
             .HasColumnName("ads_synced")
             .HasDefaultValue(0)
             .IsRequired();
+        AddCount(run => run.FunnelSynced, "funnel_synced");
+        AddCount(run => run.ReviewsSynced, "reviews_synced");
+        AddCount(run => run.QuestionsSynced, "questions_synced");
+        AddCount(run => run.SearchQueriesSynced, "search_queries_synced");
+        AddCount(run => run.FinanceOperationsSynced, "finance_operations_synced");
+        AddCount(run => run.SuppliesSynced, "supplies_synced");
+        AddCount(run => run.CompetitorPricesSynced, "competitor_prices_synced");
 
         builder.HasOne<Account>()
             .WithMany()
@@ -86,5 +93,13 @@ public sealed class SyncRunConfiguration : IEntityTypeConfiguration<SyncRun>
         builder.HasIndex(run => new { run.AccountId, run.Status, run.Type, run.FinishedAt })
             .HasDatabaseName("ix_sync_runs_account_status_type_finished_at");
         builder.Ignore(run => run.Counts);
+
+        void AddCount(
+            System.Linq.Expressions.Expression<Func<SyncRun, int>> property,
+            string columnName)
+            => builder.Property(property)
+                .HasColumnName(columnName)
+                .HasDefaultValue(0)
+                .IsRequired();
     }
 }

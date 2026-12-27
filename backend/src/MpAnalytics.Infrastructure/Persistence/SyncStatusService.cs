@@ -69,6 +69,27 @@ public sealed class SyncStatusService(AppDbContext dbContext) : ISyncStatusServi
                 AdsSyncedAt = dbContext.AdStats
                     .Where(stat => stat.AccountId == candidate.Id)
                     .Max(stat => (DateTimeOffset?)stat.UpdatedAt),
+                FunnelSyncedAt = dbContext.FunnelDaily
+                    .Where(row => row.AccountId == candidate.Id)
+                    .Max(row => (DateTimeOffset?)row.UpdatedAt),
+                ReviewsSyncedAt = dbContext.Reviews
+                    .Where(row => row.AccountId == candidate.Id)
+                    .Max(row => (DateTimeOffset?)row.UpdatedAt),
+                QuestionsSyncedAt = dbContext.Questions
+                    .Where(row => row.AccountId == candidate.Id)
+                    .Max(row => (DateTimeOffset?)row.UpdatedAt),
+                SearchQueriesSyncedAt = dbContext.SearchQueriesDaily
+                    .Where(row => row.AccountId == candidate.Id)
+                    .Max(row => (DateTimeOffset?)row.UpdatedAt),
+                FinanceSyncedAt = dbContext.FinanceOperations
+                    .Where(row => row.AccountId == candidate.Id)
+                    .Max(row => (DateTimeOffset?)row.UpdatedAt),
+                SuppliesSyncedAt = dbContext.Supplies
+                    .Where(row => row.AccountId == candidate.Id)
+                    .Max(row => (DateTimeOffset?)row.UpdatedAt),
+                CompetitorPricesSyncedAt = dbContext.CompetitorPrices
+                    .Where(row => row.AccountId == candidate.Id)
+                    .Max(row => (DateTimeOffset?)row.UpdatedAt),
             })
             .FirstOrDefaultAsync(cancellationToken);
         if (account is null)
@@ -110,7 +131,14 @@ public sealed class SyncStatusService(AppDbContext dbContext) : ISyncStatusServi
                 account.StocksCapturedAt,
                 account.OrdersSyncedAt,
                 account.SalesSyncedAt,
-                account.AdsSyncedAt));
+                account.AdsSyncedAt,
+                account.FunnelSyncedAt,
+                account.ReviewsSyncedAt,
+                account.QuestionsSyncedAt,
+                account.SearchQueriesSyncedAt,
+                account.FinanceSyncedAt,
+                account.SuppliesSyncedAt,
+                account.CompetitorPricesSyncedAt));
     }
 
     private static SyncRun? FindLatestSuccessful(IEnumerable<SyncRun> runs, SyncRunType type)

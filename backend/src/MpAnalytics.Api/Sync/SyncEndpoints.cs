@@ -128,7 +128,14 @@ public static partial class SyncEndpoints
                 status.Freshness.StocksCapturedAt,
                 status.Freshness.OrdersSyncedAt,
                 status.Freshness.SalesSyncedAt,
-                status.Freshness.AdsSyncedAt));
+                status.Freshness.AdsSyncedAt,
+                status.Freshness.FunnelSyncedAt,
+                status.Freshness.ReviewsSyncedAt,
+                status.Freshness.QuestionsSyncedAt,
+                status.Freshness.SearchQueriesSyncedAt,
+                status.Freshness.FinanceSyncedAt,
+                status.Freshness.SuppliesSyncedAt,
+                status.Freshness.CompetitorPricesSyncedAt));
 
         return Results.Ok(response);
     }

@@ -2,6 +2,8 @@ using Microsoft.EntityFrameworkCore;
 using MpAnalytics.Core.Accounts;
 using MpAnalytics.Core.Ads;
 using MpAnalytics.Core.Ai;
+using MpAnalytics.Core.Alerts;
+using MpAnalytics.Core.Analytics;
 using MpAnalytics.Core.Auth;
 using MpAnalytics.Core.Catalog;
 using MpAnalytics.Core.Costs;
@@ -48,6 +50,26 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<AiMessage> AiMessages => Set<AiMessage>();
 
     public DbSet<AiUsageRecord> AiUsage => Set<AiUsageRecord>();
+
+    public DbSet<FunnelDaily> FunnelDaily => Set<FunnelDaily>();
+
+    public DbSet<CustomerReview> Reviews => Set<CustomerReview>();
+
+    public DbSet<CustomerQuestion> Questions => Set<CustomerQuestion>();
+
+    public DbSet<SearchQueryDaily> SearchQueriesDaily => Set<SearchQueryDaily>();
+
+    public DbSet<FinanceOperation> FinanceOperations => Set<FinanceOperation>();
+
+    public DbSet<Supply> Supplies => Set<Supply>();
+
+    public DbSet<CompetitorPrice> CompetitorPrices => Set<CompetitorPrice>();
+
+    public DbSet<AlertRule> AlertRules => Set<AlertRule>();
+
+    public DbSet<AlertEvent> Alerts => Set<AlertEvent>();
+
+    public DbSet<CostImport> CostImports => Set<CostImport>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
