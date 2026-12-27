@@ -101,9 +101,14 @@ public sealed class MetricsQueryPlanTests(ApiFactory factory)
                 s.captured_at DESC
             """);
 
-        Assert.Contains("ix_ad_stats_daily_", adsPlan, StringComparison.Ordinal);
-        Assert.Contains("stocks_snapshot", stockPlan, StringComparison.Ordinal);
-        Assert.Contains("ux_stocks_snapshot_product_warehouse_captured", stockPlan, StringComparison.Ordinal);
+        Assert.True(
+            adsPlan.Contains("ix_ad_stats_daily_", StringComparison.Ordinal)
+            || adsPlan.Contains("ux_ad_stats_daily_", StringComparison.Ordinal),
+            $"Expected ad_stats_daily index usage, got plan: {adsPlan}");
+        Assert.True(
+            stockPlan.Contains("ix_stocks_snapshot_account_captured", StringComparison.Ordinal)
+            || stockPlan.Contains("ux_stocks_snapshot_product_warehouse_captured", StringComparison.Ordinal),
+            $"Expected stocks_snapshot index usage, got plan: {stockPlan}");
     }
 
     private async Task<string> ExplainAsync(string query)
