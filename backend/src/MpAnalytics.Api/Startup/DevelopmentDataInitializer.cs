@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using MpAnalytics.Core.Accounts;
 using MpAnalytics.Core.Auth;
+using MpAnalytics.Core.Ozon;
 using MpAnalytics.Core.Sync;
 using MpAnalytics.Core.Wb;
 using MpAnalytics.Infrastructure.Persistence;
@@ -41,6 +42,7 @@ public static class DevelopmentDataInitializer
             CancellationToken.None);
 
         await SeedMockWbAccountAsync(scope.ServiceProvider, devOptions, logger);
+        await SeedMockOzonAccountAsync(scope.ServiceProvider, devOptions, logger);
     }
 
     private static async Task SeedMockWbAccountAsync(
@@ -72,6 +74,40 @@ public static class DevelopmentDataInitializer
             DevelopmentDataInitializerLog.SeededMockWbAccount(logger);
         }
     }
+
+    private static async Task SeedMockOzonAccountAsync(
+        IServiceProvider services,
+        DevOptions devOptions,
+        ILogger logger)
+    {
+        if (!devOptions.SeedMockOzonAccount)
+        {
+            return;
+        }
+
+        var ozonOptions = services.GetRequiredService<IOptions<OzonOptions>>().Value;
+        if (!ozonOptions.IsMock)
+        {
+            return;
+        }
+
+        var credentialsService = services.GetRequiredService<OzonCredentialsService>();
+        var status = await credentialsService.GetStatusAsync(CancellationToken.None);
+        if (status.Configured)
+        {
+            return;
+        }
+
+        var result = await credentialsService.SetCredentialsAsync(
+            "dev-mock-ozon-client",
+            "dev-mock-ozon-api-key",
+            "dev-mock-ozon-performance-key",
+            CancellationToken.None);
+        if (result.Status == OzonCredentialsUpdateStatus.Updated)
+        {
+            DevelopmentDataInitializerLog.SeededMockOzonAccount(logger);
+        }
+    }
 }
 
 internal static partial class DevelopmentDataInitializerLog
@@ -83,4 +119,8 @@ internal static partial class DevelopmentDataInitializerLog
     [LoggerMessage(EventId = 2031, Level = LogLevel.Information,
         Message = "Seeded mock WB account for development")]
     public static partial void SeededMockWbAccount(ILogger logger);
+
+    [LoggerMessage(EventId = 2032, Level = LogLevel.Information,
+        Message = "Seeded mock Ozon account for development")]
+    public static partial void SeededMockOzonAccount(ILogger logger);
 }

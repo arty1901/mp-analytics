@@ -7,4 +7,6 @@ public sealed class DevOptions
     public string AllowlistUsername { get; set; } = "dev";
 
     public bool SeedMockWbAccount { get; set; }
+
+    public bool SeedMockOzonAccount { get; set; }
 }

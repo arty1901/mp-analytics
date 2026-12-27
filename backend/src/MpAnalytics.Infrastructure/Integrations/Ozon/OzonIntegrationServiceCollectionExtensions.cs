@@ -55,6 +55,7 @@ public static class OzonIntegrationServiceCollectionExtensions
                 ? provider.GetRequiredService<MockOzonClient>()
                 : provider.GetRequiredService<LiveOzonClient>());
         services.AddScoped<IOzonCredentialsValidator>(provider => provider.GetRequiredService<IOzonClient>());
+        services.AddScoped<OzonCredentialsService>();
 
         return services;
     }
