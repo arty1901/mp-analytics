@@ -1,10 +1,15 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using MpAnalytics.Core.Accounts;
 using MpAnalytics.Core.Sync;
+using MpAnalytics.Core.Wb;
+using MpAnalytics.Infrastructure.Integrations.Wb;
 using MpAnalytics.Infrastructure.Persistence;
 using MpAnalytics.IntegrationTests.Wb;
 
@@ -304,6 +309,95 @@ public sealed class SyncEndpointsTests(ApiFactory factory)
             statusResponse.Content.Headers.ContentType?.MediaType);
     }
 
+    [Fact]
+    public async Task PostSync_WhenStageFails_MarksRunFailedWithPartialCounts()
+    {
+        using var failingFactory = factory.WithWebHostBuilder(builder =>
+        {
+            builder.ConfigureAppConfiguration((_, configuration) =>
+                configuration.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["Sync:Scheduling:Enabled"] = "false",
+                }));
+            builder.ConfigureTestServices(services =>
+            {
+                services.RemoveAll<IWbClient>();
+                services.RemoveAll<IWbTokenValidator>();
+                services.AddScoped<IWbClient>(provider =>
+                    new FailingWbClient(provider.GetRequiredService<TimeProvider>()));
+                services.AddScoped<IWbTokenValidator>(provider =>
+                    provider.GetRequiredService<IWbClient>());
+            });
+        });
+        using var client = failingFactory.CreateClient();
+        var accessToken = await WbTestApi.SignInAsDevAsync(client);
+        client.DefaultRequestHeaders.Authorization =
+            new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", accessToken);
+        await WbTestApi.EnsureWbTokenConfiguredAsync(client);
+        await WbTestApi.WaitForIdleAsync(client);
+
+        using var startResponse = await client.PostAsJsonAsync(
+            "/api/v1/sync",
+            new { type = "full" });
+        Assert.Equal(HttpStatusCode.Accepted, startResponse.StatusCode);
+        using var startBody = JsonDocument.Parse(await startResponse.Content.ReadAsStringAsync());
+        var runId = startBody.RootElement.GetProperty("runId").GetGuid();
+
+        var run = await WbTestApi.WaitForRunCompletionAsync(client, runId);
+
+        Assert.Equal("failed", run.GetProperty("status").GetString());
+        var error = run.GetProperty("error").GetString();
+        Assert.False(string.IsNullOrWhiteSpace(error));
+        Assert.DoesNotContain(WbTestApi.ValidMockToken, error, StringComparison.Ordinal);
+        var counts = run.GetProperty("counts");
+        Assert.Equal(12, counts.GetProperty("products").GetInt32());
+        Assert.Equal(12, counts.GetProperty("prices").GetInt32());
+        Assert.Equal(36, counts.GetProperty("stocks").GetInt32());
+        Assert.Equal(0, counts.GetProperty("orders").GetInt32());
+        Assert.Equal(0, counts.GetProperty("sales").GetInt32());
+        Assert.True(run.GetProperty("durationMs").GetInt64() >= 0);
+    }
+
+    [Fact]
+    public async Task PostSync_WhenStoredCredentialsAreCorrupted_MarksRunFailedSafely()
+    {
+        using var client = await WbTestApi.CreateAuthorizedClientAsync(factory);
+        await WbTestApi.EnsureWbTokenConfiguredAsync(client);
+        await WbTestApi.WaitForIdleAsync(client);
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var account = await db.Accounts.SingleAsync(candidate =>
+                candidate.Marketplace == Marketplace.Wb && candidate.Name == Account.DefaultName);
+            await db.Accounts
+                .Where(candidate => candidate.Id == account.Id)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(candidate => candidate.EncryptedCredentials, "v1.AAAA"));
+        }
+
+        try
+        {
+            using var startResponse = await client.PostAsJsonAsync(
+                "/api/v1/sync",
+                new { type = "full" });
+            Assert.Equal(HttpStatusCode.Accepted, startResponse.StatusCode);
+            using var startBody = JsonDocument.Parse(await startResponse.Content.ReadAsStringAsync());
+            var runId = startBody.RootElement.GetProperty("runId").GetGuid();
+
+            var run = await WbTestApi.WaitForRunCompletionAsync(client, runId);
+
+            Assert.Equal("failed", run.GetProperty("status").GetString());
+            Assert.Equal(
+                "WB credentials cannot be decrypted.",
+                run.GetProperty("error").GetString());
+        }
+        finally
+        {
+            await WbTestApi.EnsureWbTokenConfiguredAsync(client);
+        }
+    }
+
     private async Task<SyncTotals> LoadTotalsAsync()
     {
         await using var scope = factory.Services.CreateAsyncScope();
@@ -328,6 +422,46 @@ public sealed class SyncEndpointsTests(ApiFactory factory)
                 snapshot.AccountId == account.Id && snapshot.CapturedAt == latestPriceAt),
             await db.StockSnapshots.CountAsync(snapshot =>
                 snapshot.AccountId == account.Id && snapshot.CapturedAt == latestStockAt));
+    }
+
+    private sealed class FailingWbClient(TimeProvider timeProvider) : IWbClient
+    {
+        private readonly MockWbClient inner = new(timeProvider);
+
+        public Task<bool> ValidateTokenAsync(string token, CancellationToken cancellationToken)
+            => inner.ValidateTokenAsync(token, cancellationToken);
+
+        public Task<WbCardsPage> GetCardsAsync(
+            string token,
+            WbCardsCursor? cursor,
+            int limit,
+            CancellationToken cancellationToken)
+            => inner.GetCardsAsync(token, cursor, limit, cancellationToken);
+
+        public Task<WbPricesPage> GetPricesAsync(
+            string token,
+            int offset,
+            int limit,
+            CancellationToken cancellationToken)
+            => inner.GetPricesAsync(token, offset, limit, cancellationToken);
+
+        public Task<WbDataPage<WbStock>> GetStocksAsync(
+            string token,
+            DateTimeOffset dateFrom,
+            CancellationToken cancellationToken)
+            => inner.GetStocksAsync(token, dateFrom, cancellationToken);
+
+        public Task<WbDataPage<WbOrder>> GetOrdersAsync(
+            string token,
+            DateTimeOffset dateFrom,
+            CancellationToken cancellationToken)
+            => throw new WbApiException(503, "Wildberries API request failed with status 503.");
+
+        public Task<WbDataPage<WbSale>> GetSalesAsync(
+            string token,
+            DateTimeOffset dateFrom,
+            CancellationToken cancellationToken)
+            => inner.GetSalesAsync(token, dateFrom, cancellationToken);
     }
 
     private sealed record SyncTotals(
