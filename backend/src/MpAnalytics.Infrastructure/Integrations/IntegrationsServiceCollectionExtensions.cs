@@ -2,6 +2,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using MpAnalytics.Core.Accounts;
+using MpAnalytics.Core.Ai;
 using MpAnalytics.Core.Catalog;
 using MpAnalytics.Core.Costs;
 using MpAnalytics.Core.Metrics;
@@ -83,6 +84,10 @@ public static class IntegrationsServiceCollectionExtensions
         services.AddScoped<CostHistoryService>();
         services.AddScoped<IMetricsRepository, MetricsRepository>();
         services.AddScoped<SummaryMetricsService>();
+        services.AddScoped<VarianceAnalysisService>();
+        services.AddScoped<AiRepository>();
+        services.AddScoped<IAiUsageRepository>(sp => sp.GetRequiredService<AiRepository>());
+        services.AddScoped<IAiMessageRepository>(sp => sp.GetRequiredService<AiRepository>());
         services.AddScoped<IAssortmentRepository, AssortmentRepository>();
         services.AddScoped<IStocksRepository, StocksRepository>();
         services.AddScoped<IAdsRepository, AdsRepository>();

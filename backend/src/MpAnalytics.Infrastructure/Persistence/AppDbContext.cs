@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using MpAnalytics.Core.Accounts;
 using MpAnalytics.Core.Ads;
+using MpAnalytics.Core.Ai;
 using MpAnalytics.Core.Auth;
 using MpAnalytics.Core.Catalog;
 using MpAnalytics.Core.Costs;
@@ -43,6 +44,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<ReportJob> ReportJobs => Set<ReportJob>();
 
     public DbSet<AdStatDaily> AdStats => Set<AdStatDaily>();
+
+    public DbSet<AiMessage> AiMessages => Set<AiMessage>();
+
+    public DbSet<AiUsageRecord> AiUsage => Set<AiUsageRecord>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
