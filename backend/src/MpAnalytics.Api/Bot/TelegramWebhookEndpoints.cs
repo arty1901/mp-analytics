@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.Extensions.Options;
 using MpAnalytics.Core.Auth;
 using MpAnalytics.Core.Bot;
+using MpAnalytics.Api.Startup;
 
 namespace MpAnalytics.Api.Bot;
 
@@ -15,6 +16,7 @@ public static partial class TelegramWebhookEndpoints
     {
         routes.MapPost("/telegram/webhook", HandleWebhookAsync)
             .AllowAnonymous()
+            .RequireRateLimiting(RateLimitingPolicies.Webhook)
             .WithName("TelegramWebhook")
             .WithTags("Bot");
 

@@ -1,3 +1,4 @@
+using MpAnalytics.Api.Startup;
 using MpAnalytics.Contracts.Auth;
 
 namespace MpAnalytics.Api.Auth;
@@ -10,6 +11,7 @@ public static class AuthEndpoints
     {
         group.MapPost("/auth/telegram", SignInWithTelegramAsync)
             .AllowAnonymous()
+            .RequireRateLimiting(RateLimitingPolicies.Auth)
             .WithName("TelegramAuth")
             .WithTags("Auth");
 

@@ -7,6 +7,8 @@ namespace MpAnalytics.Core.Auth;
 
 public static class TelegramInitDataValidator
 {
+    public const int MaxInitDataLength = 16_384;
+
     private const int HashLengthInHex = 64;
 
     private static readonly JsonSerializerOptions UserJsonOptions = new()
@@ -23,6 +25,11 @@ public static class TelegramInitDataValidator
         if (string.IsNullOrWhiteSpace(initData))
         {
             return Invalid(InitDataValidationError.EmptyInitData);
+        }
+
+        if (initData.Length > MaxInitDataLength)
+        {
+            return Invalid(InitDataValidationError.Malformed);
         }
 
         if (!TryParseFields(initData, out var fields))

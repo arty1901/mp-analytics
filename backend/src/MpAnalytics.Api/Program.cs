@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Options;
 using MpAnalytics.Api.Auth;
 using MpAnalytics.Api.Bot;
 using MpAnalytics.Api.Catalog;
@@ -24,7 +25,15 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Logging.ClearProviders();
 builder.Logging.AddJsonConsole();
 
+var configuredBodyLimit = builder.Configuration
+    .GetSection(RateLimitingOptions.SectionName)
+    .Get<RateLimitingOptions>();
+builder.WebHost.ConfigureKestrel(options =>
+    options.Limits.MaxRequestBodySize =
+        configuredBodyLimit?.MaxRequestBodyBytes ?? new RateLimitingOptions().MaxRequestBodyBytes);
+
 builder.Services.AddOpenApi();
+builder.Services.AddApiRateLimiting();
 builder.Services.AddAppAuth(builder.Configuration, builder.Environment.IsDevelopment());
 builder.Services.AddIntegrations(builder.Configuration);
 builder.Services.AddStorage(builder.Configuration);
@@ -63,7 +72,11 @@ if (app.Environment.IsDevelopment())
 
 await app.RecoverAbandonedWorkAsync();
 
+var rateLimitingOptions = app.Services.GetRequiredService<IOptions<RateLimitingOptions>>().Value;
+rateLimitingOptions.Validate();
+app.UseApiRequestSizeLimit(rateLimitingOptions);
 app.UseAuthentication();
+app.UseRateLimiter();
 app.UseAuthorization();
 
 app.MapOpenApi();

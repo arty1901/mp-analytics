@@ -196,6 +196,15 @@ public sealed class TelegramInitDataValidatorTests
     }
 
     [Fact]
+    public void Validate_TooLongInitData_ReturnsMalformed()
+    {
+        var result = Validate($"{InitDataFixtures.ValidWithoutSignature}&pad={new string('a', 20_000)}");
+
+        Assert.False(result.IsValid);
+        Assert.Equal(InitDataValidationError.Malformed, result.Error);
+    }
+
+    [Fact]
     public void Validate_DuplicateField_ReturnsMalformed()
     {
         var result = Validate(InitDataFixtures.DuplicateKey);
