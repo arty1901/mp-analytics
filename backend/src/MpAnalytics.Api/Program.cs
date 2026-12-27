@@ -4,7 +4,7 @@ using MpAnalytics.Api.Auth;
 using MpAnalytics.Api.Startup;
 using MpAnalytics.Api.Sync;
 using MpAnalytics.Api.Wb;
-using MpAnalytics.Infrastructure.Integrations.Wb;
+using MpAnalytics.Infrastructure.Integrations;
 using MpAnalytics.Infrastructure.Persistence;
 using MpAnalytics.Jobs.Sync;
 
@@ -15,7 +15,7 @@ builder.Logging.AddJsonConsole();
 
 builder.Services.AddOpenApi();
 builder.Services.AddAppAuth(builder.Configuration, builder.Environment.IsDevelopment());
-builder.Services.AddWbIntegration(builder.Configuration);
+builder.Services.AddIntegrations(builder.Configuration);
 builder.Services.AddSingleton<SyncRunDispatcher>();
 builder.Services.AddHostedService<SyncBackgroundWorker>();
 builder.Services.AddSyncJobs(builder.Configuration);

@@ -5,18 +5,17 @@ using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using MpAnalytics.Core.Wb;
+using MpAnalytics.Infrastructure.Integrations.Common;
 
 namespace MpAnalytics.Infrastructure.Integrations.Wb;
 
-public sealed partial class LiveWbClient(
+public sealed class LiveWbClient(
     HttpClient httpClient,
     IWbRateLimiter rateLimiter,
     IOptions<WbOptions> options,
     TimeProvider timeProvider,
     ILogger<LiveWbClient> logger) : IWbClient
 {
-    private static readonly TimeSpan MaxRetryDelay = TimeSpan.FromSeconds(60);
-
     private WbOptions Options => options.Value;
 
     public async Task<bool> ValidateTokenAsync(string token, CancellationToken cancellationToken)
@@ -137,7 +136,7 @@ public sealed partial class LiveWbClient(
         return new WbDataPage<WbSale>(WbJsonParser.ParseSales(body), body);
     }
 
-    private async Task<string> SendAsync(
+    private Task<string> SendAsync(
         HttpMethod method,
         Uri uri,
         string token,
@@ -145,128 +144,34 @@ public sealed partial class LiveWbClient(
         WbRateLimitedMethod? rateLimitedMethod,
         CancellationToken cancellationToken)
     {
-        var maxAttempts = Options.MaxRetries + 1;
+        var executor = new ApiRequestExecutor(
+            httpClient,
+            timeProvider,
+            "Wildberries",
+            Options.MaxRetries,
+            Options.RetryBaseDelay,
+            logger);
+        Func<CancellationToken, Task>? waitForRateLimit = rateLimitedMethod is { } rateLimitMethod
+            ? attemptToken => rateLimiter.WaitAsync(rateLimitMethod, attemptToken)
+            : null;
 
-        for (var attempt = 1; ; attempt++)
-        {
-            if (rateLimitedMethod is { } rateLimitMethod)
+        return executor.SendAsync(
+            () =>
             {
-                await rateLimiter.WaitAsync(rateLimitMethod, cancellationToken);
-            }
-
-            using var request = new HttpRequestMessage(method, uri);
-            request.Headers.TryAddWithoutValidation("Authorization", token);
-            request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-            if (jsonBody is not null)
-            {
-                request.Content = new StringContent(jsonBody, Encoding.UTF8, "application/json");
-            }
-
-            HttpResponseMessage response;
-            try
-            {
-                response = await httpClient.SendAsync(
-                    request,
-                    HttpCompletionOption.ResponseHeadersRead,
-                    cancellationToken);
-            }
-            catch (HttpRequestException exception)
-            {
-                if (attempt >= maxAttempts)
+                var request = new HttpRequestMessage(method, uri);
+                request.Headers.TryAddWithoutValidation("Authorization", token);
+                request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+                if (jsonBody is not null)
                 {
-                    throw new WbApiException(
-                        null,
-                        $"Wildberries API request failed after {attempt} attempts.",
-                        exception);
+                    request.Content = new StringContent(jsonBody, Encoding.UTF8, "application/json");
                 }
 
-                LogNetworkRetry(logger, uri.AbsolutePath, attempt, Options.MaxRetries);
-                await DelayBeforeRetryAsync(attempt, retryAfter: null, cancellationToken);
-                continue;
-            }
-            catch (TaskCanceledException exception) when (!cancellationToken.IsCancellationRequested)
-            {
-                if (attempt >= maxAttempts)
-                {
-                    throw new WbApiException(
-                        null,
-                        $"Wildberries API request timed out after {attempt} attempts.",
-                        exception);
-                }
-
-                LogTimeoutRetry(logger, uri.AbsolutePath, attempt, Options.MaxRetries);
-                await DelayBeforeRetryAsync(attempt, retryAfter: null, cancellationToken);
-                continue;
-            }
-
-            using (response)
-            {
-                var body = await response.Content.ReadAsStringAsync(cancellationToken);
-                if (response.IsSuccessStatusCode)
-                {
-                    return body;
-                }
-
-                var statusCode = (int)response.StatusCode;
-                if (IsRetryable(response.StatusCode) && attempt < maxAttempts)
-                {
-                    LogStatusRetry(logger, uri.AbsolutePath, statusCode, attempt, Options.MaxRetries);
-                    await DelayBeforeRetryAsync(attempt, GetRetryAfter(response), cancellationToken);
-                    continue;
-                }
-
-                throw new WbApiException(
-                    statusCode,
-                    $"Wildberries API request failed with status {statusCode}.");
-            }
-        }
-    }
-
-    private static bool IsRetryable(System.Net.HttpStatusCode statusCode)
-        => statusCode is System.Net.HttpStatusCode.TooManyRequests
-            or System.Net.HttpStatusCode.InternalServerError
-            or System.Net.HttpStatusCode.BadGateway
-            or System.Net.HttpStatusCode.ServiceUnavailable
-            or System.Net.HttpStatusCode.GatewayTimeout;
-
-    private TimeSpan? GetRetryAfter(HttpResponseMessage response)
-    {
-        var retryAfter = response.Headers.RetryAfter;
-        if (retryAfter is null)
-        {
-            return null;
-        }
-
-        if (retryAfter.Delta is { } delta)
-        {
-            return delta > TimeSpan.Zero ? delta : null;
-        }
-
-        if (retryAfter.Date is { } date)
-        {
-            var delay = date - timeProvider.GetUtcNow();
-            return delay > TimeSpan.Zero ? delay : null;
-        }
-
-        return null;
-    }
-
-    private async Task DelayBeforeRetryAsync(
-        int attempt,
-        TimeSpan? retryAfter,
-        CancellationToken cancellationToken)
-    {
-        var delay = retryAfter is { } explicitDelay && explicitDelay > TimeSpan.Zero
-            ? explicitDelay
-            : TimeSpan.FromTicks(
-                Options.RetryBaseDelay.Ticks * (1L << Math.Min(attempt - 1, 10)));
-
-        if (delay > MaxRetryDelay)
-        {
-            delay = MaxRetryDelay;
-        }
-
-        await Task.Delay(delay, timeProvider, cancellationToken);
+                return request;
+            },
+            static (statusCode, message, innerException) => new WbApiException(statusCode, message, innerException),
+            waitForRateLimit,
+            uri.AbsolutePath,
+            cancellationToken);
     }
 
     private static Uri BuildUri(string baseUrl, string relativePath, string? query = null)
@@ -283,29 +188,4 @@ public sealed partial class LiveWbClient(
 
     private static string FormatDateFrom(DateTimeOffset dateFrom)
         => dateFrom.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture);
-
-    [LoggerMessage(EventId = 2101, Level = LogLevel.Warning,
-        Message = "Wildberries API request to {Path} failed with status {StatusCode}; retry attempt {Attempt} of {MaxRetries}")]
-    private static partial void LogStatusRetry(
-        ILogger logger,
-        string path,
-        int statusCode,
-        int attempt,
-        int maxRetries);
-
-    [LoggerMessage(EventId = 2102, Level = LogLevel.Warning,
-        Message = "Wildberries API request to {Path} failed with a network error; retry attempt {Attempt} of {MaxRetries}")]
-    private static partial void LogNetworkRetry(
-        ILogger logger,
-        string path,
-        int attempt,
-        int maxRetries);
-
-    [LoggerMessage(EventId = 2103, Level = LogLevel.Warning,
-        Message = "Wildberries API request to {Path} timed out; retry attempt {Attempt} of {MaxRetries}")]
-    private static partial void LogTimeoutRetry(
-        ILogger logger,
-        string path,
-        int attempt,
-        int maxRetries);
 }

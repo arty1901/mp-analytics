@@ -1,0 +1,69 @@
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using MpAnalytics.Core.Ozon;
+
+namespace MpAnalytics.Infrastructure.Integrations.Ozon;
+
+public static class OzonIntegrationServiceCollectionExtensions
+{
+    public static IServiceCollection AddOzonIntegration(
+        this IServiceCollection services,
+        IConfiguration configuration)
+    {
+        services.AddOptions<OzonOptions>()
+            .Bind(configuration.GetSection(OzonOptions.SectionName))
+            .Validate(
+                options => IsSupportedMode(options.Mode),
+                "Integrations:Ozon:Mode must be either Mock or Live.")
+            .Validate(
+                options => IsAbsoluteHttpUrl(options.BaseUrl),
+                "Integrations:Ozon:BaseUrl must be an absolute http(s) URL.")
+            .Validate(
+                options => options.RequestTimeout > TimeSpan.Zero,
+                "Integrations:Ozon:RequestTimeout must be positive.")
+            .Validate(
+                options => options.MaxRetries is >= 0 and <= 10,
+                "Integrations:Ozon:MaxRetries must be between 0 and 10.")
+            .Validate(
+                options => options.RetryBaseDelay > TimeSpan.Zero,
+                "Integrations:Ozon:RetryBaseDelay must be positive.")
+            .Validate(
+                options => options.ProductsPageSize > 0
+                    && options.InfoBatchSize > 0
+                    && options.PricesPageSize > 0
+                    && options.StocksPageSize > 0
+                    && options.PostingsPageSize > 0,
+                "Integrations:Ozon page sizes must be positive.")
+            .Validate(
+                options => options.ProductsPerMinute > 0
+                    && options.ProductInfoPerMinute > 0
+                    && options.PricesPerMinute > 0
+                    && options.StocksPerMinute > 0
+                    && options.PostingsPerMinute > 0,
+                "Integrations:Ozon rate limits must be positive.")
+            .ValidateOnStart();
+
+        services.AddSingleton<IOzonRateLimiter, OzonRateLimiter>();
+        services.AddSingleton<MockOzonClient>();
+        services.AddHttpClient<LiveOzonClient>((provider, client) =>
+        {
+            client.Timeout = provider.GetRequiredService<IOptions<OzonOptions>>().Value.RequestTimeout;
+        });
+        services.AddScoped<IOzonClient>(provider =>
+            provider.GetRequiredService<IOptions<OzonOptions>>().Value.IsMock
+                ? provider.GetRequiredService<MockOzonClient>()
+                : provider.GetRequiredService<LiveOzonClient>());
+        services.AddScoped<IOzonCredentialsValidator>(provider => provider.GetRequiredService<IOzonClient>());
+
+        return services;
+    }
+
+    private static bool IsSupportedMode(string? mode)
+        => string.Equals(mode, OzonOptions.MockMode, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(mode, OzonOptions.LiveMode, StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsAbsoluteHttpUrl(string? value)
+        => Uri.TryCreate(value, UriKind.Absolute, out var uri)
+            && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
+}
