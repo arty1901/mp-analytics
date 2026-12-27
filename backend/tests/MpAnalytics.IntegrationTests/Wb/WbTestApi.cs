@@ -39,4 +39,65 @@ internal static class WbTestApi
         using var response = await client.DeleteAsync("/api/v1/settings/wb/token");
         response.EnsureSuccessStatusCode();
     }
+
+    internal static async Task WaitForIdleAsync(
+        HttpClient client,
+        TimeSpan? timeout = null)
+    {
+        var deadline = DateTimeOffset.UtcNow + (timeout ?? TimeSpan.FromSeconds(30));
+        while (DateTimeOffset.UtcNow < deadline)
+        {
+            using var response = await client.GetAsync("/api/v1/sync/status");
+            response.EnsureSuccessStatusCode();
+            using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            if (!document.RootElement.TryGetProperty("activeRun", out var active)
+                || active.ValueKind == JsonValueKind.Null)
+            {
+                return;
+            }
+
+            await Task.Delay(100);
+        }
+
+        throw new TimeoutException("Sync did not become idle in time.");
+    }
+
+    internal static async Task<JsonElement> RunFullSyncAsync(HttpClient client)
+    {
+        await EnsureWbTokenConfiguredAsync(client);
+        await WaitForIdleAsync(client);
+        using var startResponse = await client.PostAsJsonAsync(
+            "/api/v1/sync",
+            new { type = "full" });
+        Assert.Equal(System.Net.HttpStatusCode.Accepted, startResponse.StatusCode);
+        using var startDocument = JsonDocument.Parse(
+            await startResponse.Content.ReadAsStringAsync());
+        var runId = startDocument.RootElement.GetProperty("runId").GetGuid();
+        return await WaitForRunCompletionAsync(client, runId);
+    }
+
+    internal static async Task<JsonElement> WaitForRunCompletionAsync(
+        HttpClient client,
+        Guid runId,
+        TimeSpan? timeout = null)
+    {
+        var deadline = DateTimeOffset.UtcNow + (timeout ?? TimeSpan.FromSeconds(30));
+        while (DateTimeOffset.UtcNow < deadline)
+        {
+            using var response = await client.GetAsync("/api/v1/sync/status");
+            response.EnsureSuccessStatusCode();
+            using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            if (document.RootElement.TryGetProperty("latestRun", out var latest)
+                && latest.ValueKind == JsonValueKind.Object
+                && latest.GetProperty("id").GetGuid() == runId
+                && latest.GetProperty("status").GetString() != "running")
+            {
+                return latest.Clone();
+            }
+
+            await Task.Delay(100);
+        }
+
+        throw new TimeoutException($"Sync run {runId} did not finish in time.");
+    }
 }

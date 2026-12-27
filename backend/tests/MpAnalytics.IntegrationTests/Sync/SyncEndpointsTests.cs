@@ -1,0 +1,342 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using MpAnalytics.Core.Accounts;
+using MpAnalytics.Core.Sync;
+using MpAnalytics.Infrastructure.Persistence;
+using MpAnalytics.IntegrationTests.Wb;
+
+namespace MpAnalytics.IntegrationTests.Sync;
+
+[Collection(ApiTestGroup.Name)]
+public sealed class SyncEndpointsTests(ApiFactory factory)
+{
+    [Fact]
+    public async Task PostSync_Full_RunsInMockModeAndStores30DaysOfWbData()
+    {
+        using var client = await WbTestApi.CreateAuthorizedClientAsync(factory);
+        await WbTestApi.EnsureWbTokenConfiguredAsync(client);
+        await WbTestApi.WaitForIdleAsync(client);
+
+        using var startResponse = await client.PostAsJsonAsync(
+            "/api/v1/sync",
+            new { type = "full" });
+
+        Assert.Equal(HttpStatusCode.Accepted, startResponse.StatusCode);
+        using var startBody = JsonDocument.Parse(await startResponse.Content.ReadAsStringAsync());
+        var runId = startBody.RootElement.GetProperty("runId").GetGuid();
+        Assert.Equal("full", startBody.RootElement.GetProperty("type").GetString());
+        Assert.Equal("running", startBody.RootElement.GetProperty("status").GetString());
+        Assert.True(startBody.RootElement.TryGetProperty("startedAt", out _));
+
+        var run = await WbTestApi.WaitForRunCompletionAsync(client, runId);
+        Assert.Equal("succeeded", run.GetProperty("status").GetString());
+        Assert.Equal("full", run.GetProperty("type").GetString());
+        Assert.Equal("manual", run.GetProperty("trigger").GetString());
+        Assert.Equal(JsonValueKind.Null, run.GetProperty("error").ValueKind);
+        Assert.True(run.TryGetProperty("finishedAt", out var finishedAt)
+            && finishedAt.ValueKind == JsonValueKind.String);
+        Assert.True(run.GetProperty("durationMs").GetInt64() >= 0);
+        var counts = run.GetProperty("counts");
+        Assert.Equal(12, counts.GetProperty("products").GetInt32());
+        Assert.Equal(12, counts.GetProperty("prices").GetInt32());
+        Assert.Equal(36, counts.GetProperty("stocks").GetInt32());
+        Assert.True(counts.GetProperty("orders").GetInt32() >= 0);
+        Assert.True(counts.GetProperty("sales").GetInt32() >= 0);
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var account = await db.Accounts.SingleAsync(candidate =>
+            candidate.Marketplace == Marketplace.Wb && candidate.Name == Account.DefaultName);
+        Assert.Equal(12, await db.Products.CountAsync(product =>
+            product.AccountId == account.Id && product.Marketplace == Marketplace.Wb));
+
+        var product = await db.Products.SingleAsync(candidate =>
+            candidate.AccountId == account.Id && candidate.ExternalId == "100001");
+        Assert.Equal("TSH-BASIC-01", product.VendorCode);
+        Assert.Equal("Футболка Oversize Basic", product.Title);
+        Assert.Equal("Vladawa", product.Brand);
+        Assert.Equal("Футболки", product.Category);
+        Assert.Contains("2000000000001", product.Barcodes);
+
+        var latestPriceAt = await db.PriceSnapshots
+            .Where(snapshot => snapshot.AccountId == account.Id)
+            .MaxAsync(snapshot => snapshot.CapturedAt);
+        var latestPrices = await db.PriceSnapshots
+            .Where(snapshot => snapshot.AccountId == account.Id && snapshot.CapturedAt == latestPriceAt)
+            .ToListAsync();
+        Assert.Equal(12, latestPrices.Count);
+        var firstPrice = Assert.Single(latestPrices, snapshot => snapshot.ProductId == product.Id);
+        Assert.Equal(1290m, firstPrice.Price);
+        Assert.Equal(10m, firstPrice.DiscountPercent);
+        Assert.Equal(1161m, firstPrice.FinalPrice);
+        Assert.Equal("RUB", firstPrice.Currency);
+
+        var latestStockAt = await db.StockSnapshots
+            .Where(snapshot => snapshot.AccountId == account.Id)
+            .MaxAsync(snapshot => snapshot.CapturedAt);
+        var latestStocks = await db.StockSnapshots
+            .Where(snapshot => snapshot.AccountId == account.Id && snapshot.CapturedAt == latestStockAt)
+            .ToListAsync();
+        Assert.Equal(36, latestStocks.Count);
+        Assert.Equal(3, latestStocks.Select(snapshot => snapshot.WarehouseName).Distinct().Count());
+        Assert.Contains(latestStocks, snapshot => snapshot.Quantity == 0);
+
+        var orderCount = await db.Orders.CountAsync(order => order.AccountId == account.Id);
+        var orderItemCount = await db.OrderItems.CountAsync(item => item.AccountId == account.Id);
+        Assert.True(orderCount > 100);
+        Assert.Equal(orderCount, orderItemCount);
+        var orders = await db.Orders.Where(order => order.AccountId == account.Id).ToListAsync();
+        Assert.True(orders.Max(order => order.OrderedAt) - orders.Min(order => order.OrderedAt) > TimeSpan.FromDays(25));
+        Assert.True(orders.Min(order => order.OrderedAt) >= DateTimeOffset.UtcNow.AddDays(-31));
+        Assert.True(await db.OrderItems.AnyAsync(item =>
+            item.AccountId == account.Id && item.IsCanceled && item.CanceledAt != null));
+
+        var sampleOrder = orders[0];
+        var sampleItems = await db.OrderItems
+            .Where(item => item.OrderId == sampleOrder.Id)
+            .ToListAsync();
+        Assert.NotEmpty(sampleItems);
+        Assert.Equal(sampleItems.Sum(item => item.TotalPrice), sampleOrder.TotalPrice);
+        Assert.Equal(sampleItems.Min(item => item.OrderedAt), sampleOrder.OrderedAt);
+        Assert.Equal(sampleItems.Max(item => item.LastChangeAt), sampleOrder.LastChangeAt);
+
+        Assert.True(await db.Sales.CountAsync(sale => sale.AccountId == account.Id) > 50);
+        var storno = await db.Sales.FirstAsync(sale =>
+            sale.AccountId == account.Id && sale.IsStorno);
+        Assert.StartsWith("R-", storno.ExternalId, StringComparison.Ordinal);
+        Assert.True(storno.ForPay < 0);
+        var sale = await db.Sales.FirstAsync(row =>
+            row.AccountId == account.Id && !row.IsStorno);
+        Assert.StartsWith("S-", sale.ExternalId, StringComparison.Ordinal);
+        Assert.True(sale.ForPay > 0);
+
+        var rawPayloads = await db.RawPayloads
+            .Where(payload => payload.SyncRunId == runId)
+            .ToListAsync();
+        Assert.NotEmpty(rawPayloads);
+        var endpoints = rawPayloads.Select(payload => payload.Endpoint).Distinct().ToArray();
+        Assert.Contains("wb.cards", endpoints);
+        Assert.Contains("wb.prices", endpoints);
+        Assert.Contains("wb.stocks", endpoints);
+        Assert.Contains("wb.orders", endpoints);
+        Assert.Contains("wb.sales", endpoints);
+        Assert.All(rawPayloads, payload =>
+        {
+            Assert.Equal(account.Id, payload.AccountId);
+            Assert.Equal(TimeSpan.FromDays(90), payload.ExpiresAt - payload.FetchedAt);
+            using var parsed = JsonDocument.Parse(payload.Payload);
+            Assert.True(parsed.RootElement.ValueKind is JsonValueKind.Object or JsonValueKind.Array);
+        });
+
+        using var statusResponse = await client.GetAsync("/api/v1/sync/status");
+        Assert.Equal(HttpStatusCode.OK, statusResponse.StatusCode);
+        var statusContent = await statusResponse.Content.ReadAsStringAsync();
+        Assert.DoesNotContain(WbTestApi.ValidMockToken, statusContent, StringComparison.Ordinal);
+        using var statusBody = JsonDocument.Parse(statusContent);
+        var status = statusBody.RootElement;
+        Assert.Equal(JsonValueKind.Null, status.GetProperty("activeRun").ValueKind);
+        Assert.Equal(runId, status.GetProperty("latestRun").GetProperty("id").GetGuid());
+        Assert.Equal(runId, status.GetProperty("lastSuccessfulFull").GetProperty("id").GetGuid());
+        Assert.True(status.GetProperty("account").GetProperty("hasCredentials").GetBoolean());
+        Assert.True(status.GetProperty("account").GetProperty("isActive").GetBoolean());
+        var freshness = status.GetProperty("freshness");
+        foreach (var property in freshness.EnumerateObject())
+        {
+            Assert.Equal(JsonValueKind.String, property.Value.ValueKind);
+        }
+    }
+
+    [Fact]
+    public async Task PostSync_SecondFullRun_IsIdempotent()
+    {
+        using var client = await WbTestApi.CreateAuthorizedClientAsync(factory);
+        await WbTestApi.EnsureWbTokenConfiguredAsync(client);
+        await WbTestApi.WaitForIdleAsync(client);
+
+        var firstRun = await WbTestApi.RunFullSyncAsync(client);
+        Assert.Equal("succeeded", firstRun.GetProperty("status").GetString());
+        var firstTotals = await LoadTotalsAsync();
+
+        var secondRun = await WbTestApi.RunFullSyncAsync(client);
+        Assert.Equal("succeeded", secondRun.GetProperty("status").GetString());
+        var secondCounts = secondRun.GetProperty("counts");
+        Assert.Equal(12, secondCounts.GetProperty("products").GetInt32());
+        Assert.Equal(12, secondCounts.GetProperty("prices").GetInt32());
+        Assert.Equal(36, secondCounts.GetProperty("stocks").GetInt32());
+        var secondTotals = await LoadTotalsAsync();
+
+        Assert.Equal(firstTotals.Products, secondTotals.Products);
+        Assert.Equal(firstTotals.Orders, secondTotals.Orders);
+        Assert.Equal(firstTotals.OrderItems, secondTotals.OrderItems);
+        Assert.Equal(firstTotals.Sales, secondTotals.Sales);
+        Assert.Equal(firstTotals.PriceSnapshots + 12, secondTotals.PriceSnapshots);
+        Assert.Equal(firstTotals.StockSnapshots + 36, secondTotals.StockSnapshots);
+        Assert.True(
+            firstRun.GetProperty("startedAt").GetDateTimeOffset()
+                < secondRun.GetProperty("startedAt").GetDateTimeOffset());
+        Assert.Equal(12, secondTotals.LatestPrices);
+        Assert.Equal(36, secondTotals.LatestStocks);
+    }
+
+    [Fact]
+    public async Task PostSync_OrdersStocks_SkipsCatalogAndPrices()
+    {
+        using var client = await WbTestApi.CreateAuthorizedClientAsync(factory);
+        await WbTestApi.EnsureWbTokenConfiguredAsync(client);
+        await WbTestApi.WaitForIdleAsync(client);
+
+        using var startResponse = await client.PostAsJsonAsync(
+            "/api/v1/sync",
+            new { type = "orders_stocks" });
+        Assert.Equal(HttpStatusCode.Accepted, startResponse.StatusCode);
+        using var startBody = JsonDocument.Parse(await startResponse.Content.ReadAsStringAsync());
+        Assert.Equal("orders_stocks", startBody.RootElement.GetProperty("type").GetString());
+        var runId = startBody.RootElement.GetProperty("runId").GetGuid();
+
+        var run = await WbTestApi.WaitForRunCompletionAsync(client, runId);
+        Assert.Equal("succeeded", run.GetProperty("status").GetString());
+        var counts = run.GetProperty("counts");
+        Assert.Equal(0, counts.GetProperty("products").GetInt32());
+        Assert.Equal(0, counts.GetProperty("prices").GetInt32());
+        Assert.Equal(36, counts.GetProperty("stocks").GetInt32());
+
+        using var statusResponse = await client.GetAsync("/api/v1/sync/status");
+        using var statusBody = JsonDocument.Parse(await statusResponse.Content.ReadAsStringAsync());
+        Assert.Equal(
+            runId,
+            statusBody.RootElement.GetProperty("lastSuccessfulOrdersStocks").GetProperty("id").GetGuid());
+    }
+
+    [Fact]
+    public async Task PostSync_WhenRunAlreadyActive_ReturnsConflictWithActiveRunId()
+    {
+        using var client = await WbTestApi.CreateAuthorizedClientAsync(factory);
+        await WbTestApi.EnsureWbTokenConfiguredAsync(client);
+        await WbTestApi.WaitForIdleAsync(client);
+
+        Guid activeRunId;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var accountRepository = scope.ServiceProvider.GetRequiredService<IAccountRepository>();
+            var syncRunRepository = scope.ServiceProvider.GetRequiredService<ISyncRunRepository>();
+            var account = await accountRepository.FindDefaultAsync(Marketplace.Wb, CancellationToken.None);
+            Assert.NotNull(account);
+            var activeRun = await syncRunRepository.TryStartAsync(
+                account.Id,
+                SyncRunType.Full,
+                SyncTrigger.Manual,
+                DateTimeOffset.UtcNow,
+                CancellationToken.None);
+            Assert.NotNull(activeRun);
+            activeRunId = activeRun.Id;
+
+            try
+            {
+                using var response = await client.PostAsJsonAsync(
+                    "/api/v1/sync",
+                    new { type = "full" });
+
+                Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+                Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+                using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+                Assert.Equal(409, body.RootElement.GetProperty("status").GetInt32());
+                Assert.Equal(activeRunId, body.RootElement.GetProperty("runId").GetGuid());
+            }
+            finally
+            {
+                activeRun.Fail("Test cleanup", SyncCounts.Zero, DateTimeOffset.UtcNow);
+                await syncRunRepository.SaveAsync(activeRun, CancellationToken.None);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task PostSync_WhenWbNotConfigured_ReturnsConflict()
+    {
+        using var client = await WbTestApi.CreateAuthorizedClientAsync(factory);
+        await WbTestApi.WaitForIdleAsync(client);
+        await WbTestApi.RemoveWbTokenAsync(client);
+        try
+        {
+            using var response = await client.PostAsJsonAsync(
+                "/api/v1/sync",
+                new { type = "full" });
+
+            Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+            Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        }
+        finally
+        {
+            await WbTestApi.EnsureWbTokenConfiguredAsync(client);
+        }
+    }
+
+    [Fact]
+    public async Task PostSync_UnknownType_ReturnsBadRequest()
+    {
+        using var client = await WbTestApi.CreateAuthorizedClientAsync(factory);
+
+        using var response = await client.PostAsJsonAsync(
+            "/api/v1/sync",
+            new { type = "bogus" });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+    }
+
+    [Fact]
+    public async Task SyncEndpoints_WithoutToken_ReturnUnauthorized()
+    {
+        using var client = factory.CreateClient();
+
+        using var postResponse = await client.PostAsJsonAsync(
+            "/api/v1/sync",
+            new { type = "full" });
+        using var statusResponse = await client.GetAsync("/api/v1/sync/status");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, postResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, statusResponse.StatusCode);
+        Assert.Equal(
+            "application/problem+json",
+            statusResponse.Content.Headers.ContentType?.MediaType);
+    }
+
+    private async Task<SyncTotals> LoadTotalsAsync()
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var account = await db.Accounts.SingleAsync(candidate =>
+            candidate.Marketplace == Marketplace.Wb && candidate.Name == Account.DefaultName);
+        var latestPriceAt = await db.PriceSnapshots
+            .Where(snapshot => snapshot.AccountId == account.Id)
+            .MaxAsync(snapshot => snapshot.CapturedAt);
+        var latestStockAt = await db.StockSnapshots
+            .Where(snapshot => snapshot.AccountId == account.Id)
+            .MaxAsync(snapshot => snapshot.CapturedAt);
+
+        return new SyncTotals(
+            await db.Products.CountAsync(product => product.AccountId == account.Id),
+            await db.PriceSnapshots.CountAsync(snapshot => snapshot.AccountId == account.Id),
+            await db.StockSnapshots.CountAsync(snapshot => snapshot.AccountId == account.Id),
+            await db.Orders.CountAsync(order => order.AccountId == account.Id),
+            await db.OrderItems.CountAsync(item => item.AccountId == account.Id),
+            await db.Sales.CountAsync(sale => sale.AccountId == account.Id),
+            await db.PriceSnapshots.CountAsync(snapshot =>
+                snapshot.AccountId == account.Id && snapshot.CapturedAt == latestPriceAt),
+            await db.StockSnapshots.CountAsync(snapshot =>
+                snapshot.AccountId == account.Id && snapshot.CapturedAt == latestStockAt));
+    }
+
+    private sealed record SyncTotals(
+        int Products,
+        int PriceSnapshots,
+        int StockSnapshots,
+        int Orders,
+        int OrderItems,
+        int Sales,
+        int LatestPrices,
+        int LatestStocks);
+}

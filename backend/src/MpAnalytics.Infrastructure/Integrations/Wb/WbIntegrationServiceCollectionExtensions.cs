@@ -3,9 +3,12 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using MpAnalytics.Core.Accounts;
+using MpAnalytics.Core.Raw;
+using MpAnalytics.Core.Sync;
 using MpAnalytics.Core.Wb;
 using MpAnalytics.Infrastructure.Persistence;
 using MpAnalytics.Infrastructure.Security;
+using MpAnalytics.Infrastructure.Sync;
 
 namespace MpAnalytics.Infrastructure.Integrations.Wb;
 
@@ -54,6 +57,32 @@ public static class WbIntegrationServiceCollectionExtensions
                 "Integrations:Wb rate limits must be positive.")
             .ValidateOnStart();
 
+        services.AddOptions<SyncOptions>()
+            .Bind(configuration.GetSection(SyncOptions.SectionName))
+            .Validate(
+                options => options.InitialBackfillDays is >= 1 and <= 365,
+                "Sync:InitialBackfillDays must be between 1 and 365.")
+            .Validate(
+                options => options.OverlapMinutes >= 0,
+                "Sync:OverlapMinutes must not be negative.")
+            .Validate(
+                options => options.RawRetentionDays >= 1,
+                "Sync:RawRetentionDays must be positive.")
+            .Validate(
+                options => options.Scheduling is not null
+                    && !string.IsNullOrWhiteSpace(options.Scheduling.TimeZone)
+                    && TimeZoneInfo.TryFindSystemTimeZoneById(
+                        options.Scheduling.TimeZone,
+                        out _),
+                "Sync:Scheduling:TimeZone must be a known time zone.")
+            .Validate(
+                options => options.Scheduling is not null
+                    && !string.IsNullOrWhiteSpace(options.Scheduling.FullSyncCron)
+                    && !string.IsNullOrWhiteSpace(options.Scheduling.OrdersStocksCron)
+                    && !string.IsNullOrWhiteSpace(options.Scheduling.RawCleanupCron),
+                "Sync:Scheduling cron expressions must not be empty.")
+            .ValidateOnStart();
+
         services.AddSingleton<ISecretProtector, AesGcmSecretProtector>();
         services.TryAddSingleton<TimeProvider>(TimeProvider.System);
         services.AddScoped<IAccountRepository, AccountRepository>();
@@ -70,6 +99,11 @@ public static class WbIntegrationServiceCollectionExtensions
                 ? provider.GetRequiredService<MockWbClient>()
                 : provider.GetRequiredService<LiveWbClient>());
         services.AddScoped<IWbTokenValidator>(provider => provider.GetRequiredService<IWbClient>());
+
+        services.AddScoped<ISyncRunRepository, SyncRunRepository>();
+        services.AddScoped<IRawPayloadRepository, RawPayloadRepository>();
+        services.AddScoped<ISyncStatusService, SyncStatusService>();
+        services.AddScoped<IWbSyncRunner, WbSyncRunner>();
 
         return services;
     }

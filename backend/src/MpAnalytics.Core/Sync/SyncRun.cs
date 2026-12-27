@@ -61,7 +61,7 @@ public sealed class SyncRun
         SyncRunType type,
         SyncTrigger trigger,
         DateTimeOffset now)
-        => new(Guid.CreateVersion7(), accountId, type, trigger, now);
+        => new(Guid.CreateVersion7(), accountId, type, trigger, TruncateToMicroseconds(now));
 
     public void Complete(SyncCounts counts, DateTimeOffset now)
     {
@@ -99,6 +99,14 @@ public sealed class SyncRun
         StocksSynced = counts.Stocks;
         OrdersSynced = counts.Orders;
         SalesSynced = counts.Sales;
+    }
+
+    private static DateTimeOffset TruncateToMicroseconds(DateTimeOffset value)
+    {
+        var remainder = value.UtcTicks % 10;
+        return remainder == 0
+            ? value
+            : new DateTimeOffset(value.UtcTicks - remainder, TimeSpan.Zero);
     }
 
     private static string Truncate(string errorMessage)

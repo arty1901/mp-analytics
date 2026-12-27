@@ -39,6 +39,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
                 ["Telegram:BotToken"] = TestConfiguration.BotToken,
                 ["Jwt:SigningKey"] = TestConfiguration.SigningKey,
                 ["Security:TokenEncryptionKey"] = TestConfiguration.TokenEncryptionKey,
+                ["Sync:Scheduling:Enabled"] = "false",
             });
         });
     }
