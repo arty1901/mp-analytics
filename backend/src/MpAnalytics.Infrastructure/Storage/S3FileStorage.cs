@@ -14,6 +14,8 @@ public sealed class S3FileStorage : IFileStorage, IDisposable
 
     private readonly StorageOptions options;
     private readonly AmazonS3Client client;
+    private readonly AmazonS3Client presignClient;
+    private readonly string presignEndpoint;
     private readonly TimeProvider timeProvider;
 
     public S3FileStorage(
@@ -25,16 +27,12 @@ public sealed class S3FileStorage : IFileStorage, IDisposable
 
         this.options = options.Value;
         this.timeProvider = timeProvider;
-        var configuration = new AmazonS3Config
-        {
-            ServiceURL = this.options.Endpoint,
-            ForcePathStyle = true,
-            UseHttp = this.options.Endpoint.StartsWith("http://", StringComparison.OrdinalIgnoreCase),
-            AuthenticationRegion = this.options.Region,
-        };
-        client = new AmazonS3Client(
-            new BasicAWSCredentials(this.options.AccessKey, this.options.SecretKey),
-            configuration);
+        presignEndpoint = string.IsNullOrWhiteSpace(this.options.PublicEndpoint)
+            ? this.options.Endpoint
+            : this.options.PublicEndpoint.Trim();
+        var credentials = new BasicAWSCredentials(this.options.AccessKey, this.options.SecretKey);
+        client = new AmazonS3Client(credentials, CreateClientConfig(this.options.Endpoint, this.options.Region));
+        presignClient = new AmazonS3Client(credentials, CreateClientConfig(presignEndpoint, this.options.Region));
     }
 
     public async Task EnsureBucketAsync(CancellationToken cancellationToken)
@@ -123,11 +121,11 @@ public sealed class S3FileStorage : IFileStorage, IDisposable
                 Key = key,
                 Verb = HttpVerb.GET,
                 Expires = timeProvider.GetUtcNow().UtcDateTime.Add(ttl),
-                Protocol = options.Endpoint.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+                Protocol = presignEndpoint.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
                     ? Protocol.HTTPS
                     : Protocol.HTTP,
             };
-            return client.GetPreSignedURL(request);
+            return presignClient.GetPreSignedURL(request);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -170,7 +168,20 @@ public sealed class S3FileStorage : IFileStorage, IDisposable
         }
     }
 
-    public void Dispose() => client.Dispose();
+    public void Dispose()
+    {
+        client.Dispose();
+        presignClient.Dispose();
+    }
+
+    private static AmazonS3Config CreateClientConfig(string endpoint, string region)
+        => new()
+        {
+            ServiceURL = endpoint,
+            ForcePathStyle = true,
+            UseHttp = endpoint.StartsWith("http://", StringComparison.OrdinalIgnoreCase),
+            AuthenticationRegion = region,
+        };
 
     private static bool IsAlreadyExists(AmazonS3Exception exception)
         => exception.ErrorCode is "BucketAlreadyOwnedByYou" or "BucketAlreadyExists"

@@ -17,6 +17,12 @@ public static class StorageServiceCollectionExtensions
                     && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps),
                 "Storage:Endpoint must be an absolute http(s) URL.")
             .Validate(
+                options => string.IsNullOrWhiteSpace(options.PublicEndpoint)
+                    || Uri.TryCreate(options.PublicEndpoint, UriKind.Absolute, out var publicUri)
+                        && (publicUri.Scheme == Uri.UriSchemeHttp
+                            || publicUri.Scheme == Uri.UriSchemeHttps),
+                "Storage:PublicEndpoint must be an absolute http(s) URL.")
+            .Validate(
                 options => !string.IsNullOrWhiteSpace(options.Bucket),
                 "Storage:Bucket is required.")
             .Validate(
