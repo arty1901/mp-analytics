@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using MpAnalytics.Api.Auth;
+using MpAnalytics.Api.Bot;
 using MpAnalytics.Api.Catalog;
 using MpAnalytics.Api.Costs;
 using MpAnalytics.Api.Dashboard;
@@ -10,10 +11,12 @@ using MpAnalytics.Api.Reports;
 using MpAnalytics.Api.Startup;
 using MpAnalytics.Api.Sync;
 using MpAnalytics.Api.Wb;
+using MpAnalytics.Core.Reports;
 using MpAnalytics.Infrastructure.Integrations;
 using MpAnalytics.Infrastructure.Persistence;
 using MpAnalytics.Infrastructure.Reports;
 using MpAnalytics.Infrastructure.Storage;
+using MpAnalytics.Infrastructure.Telegram;
 using MpAnalytics.Jobs.Sync;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -26,10 +29,14 @@ builder.Services.AddAppAuth(builder.Configuration, builder.Environment.IsDevelop
 builder.Services.AddIntegrations(builder.Configuration);
 builder.Services.AddStorage(builder.Configuration);
 builder.Services.AddReporting(builder.Configuration);
+builder.Services.AddTelegramBot();
 builder.Services.AddSingleton<SyncRunDispatcher>();
 builder.Services.AddHostedService<SyncBackgroundWorker>();
 builder.Services.AddSingleton<ReportJobDispatcher>();
+builder.Services.AddSingleton<IReportJobEnqueuer>(sp => sp.GetRequiredService<ReportJobDispatcher>());
 builder.Services.AddHostedService<ReportBackgroundWorker>();
+builder.Services.AddSingleton<TelegramUpdateDispatcher>();
+builder.Services.AddHostedService<TelegramUpdateWorker>();
 builder.Services.AddSyncJobs(builder.Configuration);
 
 builder.Services.AddDbContext<AppDbContext>((services, options) =>
@@ -70,6 +77,7 @@ api.MapCostEndpoints();
 api.MapDashboardEndpoints();
 api.MapMetricsEndpoints();
 api.MapReportEndpoints();
+app.MapTelegramWebhook();
 
 app.Run();
 

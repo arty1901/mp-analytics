@@ -13,4 +13,6 @@ internal static class TestConfiguration
     internal const string S3SecretKey = "integration-test-s3-secret";
 
     internal const string S3Bucket = "mp-analytics-test";
+
+    internal const string WebhookSecret = "integration-test-webhook-secret";
 }

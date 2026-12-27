@@ -15,7 +15,8 @@ public sealed class ReportServiceTests
         var repository = new FakeReportJobRepository();
         var storage = new FakeFileStorage();
         var time = new FixedTimeProvider(Now);
-        var service = new ReportService(repository, storage, new ReportOptions(), time);
+        var queue = new FakeReportJobEnqueuer();
+        var service = new ReportService(repository, storage, queue, new ReportOptions(), time);
         var requester = Guid.NewGuid();
 
         var result = await service.CreateAsync(
@@ -33,13 +34,15 @@ public sealed class ReportServiceTests
         Assert.Equal(99, job.NotifyChatId);
         Assert.Equal(ReportStatus.Queued, job.Status);
         Assert.Equal(Now, job.CreatedAt);
+        Assert.Equal([job.Id], queue.Enqueued);
     }
 
     [Fact]
     public async Task CreateAsync_RejectsUnknownType()
     {
         var repository = new FakeReportJobRepository();
-        var service = new ReportService(repository, new FakeFileStorage(), new ReportOptions(), new FixedTimeProvider(Now));
+        var queue = new FakeReportJobEnqueuer();
+        var service = new ReportService(repository, new FakeFileStorage(), queue, new ReportOptions(), new FixedTimeProvider(Now));
 
         var result = await service.CreateAsync(
             new ReportCreateRequest("csv", null, From, To, null, null),
@@ -48,6 +51,7 @@ public sealed class ReportServiceTests
         Assert.Equal(ReportCreateStatus.InvalidType, result.Status);
         Assert.Null(result.Job);
         Assert.Empty(repository.Jobs);
+        Assert.Empty(queue.Enqueued);
     }
 
     [Fact]
@@ -55,7 +59,7 @@ public sealed class ReportServiceTests
     {
         var repository = new FakeReportJobRepository();
         var options = new ReportOptions { MaxPeriodDays = 30 };
-        var service = new ReportService(repository, new FakeFileStorage(), options, new FixedTimeProvider(Now));
+        var service = new ReportService(repository, new FakeFileStorage(), new FakeReportJobEnqueuer(), options, new FixedTimeProvider(Now));
 
         var inverted = await service.CreateAsync(
             new ReportCreateRequest("summary", null, To, From, null, null),
@@ -73,7 +77,7 @@ public sealed class ReportServiceTests
     public async Task GetAndList_DelegatesToRepositoryAndClampsLimit()
     {
         var repository = new FakeReportJobRepository();
-        var service = new ReportService(repository, new FakeFileStorage(), new ReportOptions(), new FixedTimeProvider(Now));
+        var service = new ReportService(repository, new FakeFileStorage(), new FakeReportJobEnqueuer(), new ReportOptions(), new FixedTimeProvider(Now));
         var created = await service.CreateAsync(
             new ReportCreateRequest("summary", null, From, To, null, null),
             CancellationToken.None);
@@ -93,7 +97,7 @@ public sealed class ReportServiceTests
         var storage = new FakeFileStorage();
         var time = new FixedTimeProvider(Now);
         var options = new ReportOptions { DownloadUrlTtlHours = 24 };
-        var service = new ReportService(new FakeReportJobRepository(), storage, options, time);
+        var service = new ReportService(new FakeReportJobRepository(), storage, new FakeReportJobEnqueuer(), options, time);
 
         var queued = await CreateJobAsync(service);
         Assert.Null(service.GetDownloadUrl(queued));

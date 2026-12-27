@@ -6,6 +6,7 @@ namespace MpAnalytics.Core.Reports;
 public sealed class ReportService(
     IReportJobRepository repository,
     IFileStorage storage,
+    IReportJobEnqueuer queue,
     ReportOptions options,
     TimeProvider timeProvider)
 {
@@ -35,6 +36,7 @@ public sealed class ReportService(
             request.NotifyChatId,
             timeProvider.GetUtcNow());
         await repository.AddAsync(job, cancellationToken);
+        queue.TryEnqueue(job.Id);
         return new ReportCreateResult(ReportCreateStatus.Created, job);
     }
 

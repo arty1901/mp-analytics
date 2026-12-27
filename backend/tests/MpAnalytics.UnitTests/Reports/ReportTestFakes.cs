@@ -128,6 +128,17 @@ internal sealed class FakeFileStorage : IFileStorage
         => Task.CompletedTask;
 }
 
+internal sealed class FakeReportJobEnqueuer : IReportJobEnqueuer
+{
+    public List<Guid> Enqueued { get; } = [];
+
+    public bool TryEnqueue(Guid reportId)
+    {
+        Enqueued.Add(reportId);
+        return true;
+    }
+}
+
 internal sealed class FakeMetricsRepository : IMetricsRepository
 {
     public MetricsFacts Facts { get; set; } = new([], [], [], []);

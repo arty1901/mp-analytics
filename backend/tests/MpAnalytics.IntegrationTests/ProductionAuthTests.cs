@@ -20,6 +20,7 @@ public sealed class ProductionAuthTests
                     configuration.AddInMemoryCollection(new Dictionary<string, string?>
                     {
                         ["Telegram:BotToken"] = TestConfiguration.BotToken,
+                        ["Telegram:WebhookSecret"] = TestConfiguration.WebhookSecret,
                         ["Jwt:SigningKey"] = TestConfiguration.SigningKey,
                         ["Security:TokenEncryptionKey"] = TestConfiguration.TokenEncryptionKey,
                         ["Sync:Scheduling:Enabled"] = "false",

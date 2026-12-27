@@ -1,3 +1,4 @@
+using MpAnalytics.Core.Bot;
 using MpAnalytics.Core.Reports;
 
 namespace MpAnalytics.Api.Reports;
@@ -36,6 +37,12 @@ public sealed partial class ReportBackgroundWorker(
             {
                 case ReportExecutionStatus.Succeeded:
                     LogSucceeded(logger, reportId, result.Job?.SizeBytes ?? 0, durationMs);
+                    if (result.Job is { NotifyChatId: not null } job && result.Content is { } content)
+                    {
+                        var delivery = services.GetRequiredService<ReportDeliveryService>();
+                        var outcome = await delivery.DeliverAsync(job, content, cancellationToken);
+                        LogDelivery(outcome, logger, reportId, job.DeliveryError);
+                    }
                     break;
                 case ReportExecutionStatus.Failed:
                     var exceptionType = result.Failure?.GetType().Name ?? "none";
@@ -78,4 +85,39 @@ public sealed partial class ReportBackgroundWorker(
         ILogger logger,
         Guid reportId,
         string exceptionType);
+
+    private static void LogDelivery(
+        ReportDeliveryOutcome outcome,
+        ILogger targetLogger,
+        Guid reportId,
+        string? deliveryError)
+    {
+        switch (outcome)
+        {
+            case ReportDeliveryOutcome.DeliveredFile:
+                LogDeliveredFile(targetLogger, reportId);
+                break;
+            case ReportDeliveryOutcome.DeliveredLink:
+                LogDeliveredLink(targetLogger, reportId);
+                break;
+            case ReportDeliveryOutcome.Failed:
+                LogDeliveryFailed(targetLogger, reportId, deliveryError ?? ReportDeliveryService.DeliveryFailureMessage);
+                break;
+        }
+    }
+
+    [LoggerMessage(EventId = 2096, Level = LogLevel.Information,
+        Message = "Report {ReportId} delivered to chat as file")]
+    private static partial void LogDeliveredFile(ILogger logger, Guid reportId);
+
+    [LoggerMessage(EventId = 2097, Level = LogLevel.Information,
+        Message = "Report {ReportId} delivered to chat as link")]
+    private static partial void LogDeliveredLink(ILogger logger, Guid reportId);
+
+    [LoggerMessage(EventId = 2098, Level = LogLevel.Warning,
+        Message = "Report {ReportId} delivery failed: {Error}")]
+    private static partial void LogDeliveryFailed(
+        ILogger logger,
+        Guid reportId,
+        string error);
 }

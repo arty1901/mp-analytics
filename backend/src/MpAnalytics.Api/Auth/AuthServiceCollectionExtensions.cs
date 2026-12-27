@@ -23,6 +23,14 @@ public static class AuthServiceCollectionExtensions
             .Validate(
                 options => options.InitDataMaxAge > TimeSpan.Zero,
                 "Telegram:InitDataMaxAge must be positive.")
+            .Validate(
+                options => isDevelopment || !string.IsNullOrWhiteSpace(options.WebhookSecret),
+                "Telegram:WebhookSecret is required.")
+            .Validate(
+                options => string.IsNullOrWhiteSpace(options.ApiBaseUrl)
+                    || Uri.TryCreate(options.ApiBaseUrl, UriKind.Absolute, out var uri)
+                        && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps),
+                "Telegram:ApiBaseUrl must be an absolute http(s) URL.")
             .ValidateOnStart();
 
         services.AddOptions<JwtOptions>()

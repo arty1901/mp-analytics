@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Testcontainers.PostgreSql;
+using WireMock.Server;
 
 namespace MpAnalytics.IntegrationTests;
 
@@ -27,6 +28,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
     public string S3Endpoint => $"http://{silo.Hostname}:{silo.GetMappedPublicPort(9000)}";
 
+    public WireMockServer TelegramApi { get; } = WireMockServer.Start();
+
     public async Task InitializeAsync()
     {
         await Task.WhenAll(postgres.StartAsync(), silo.StartAsync());
@@ -42,6 +45,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         await base.DisposeAsync();
         await postgres.DisposeAsync();
         await silo.DisposeAsync();
+        TelegramApi.Stop();
+        TelegramApi.Dispose();
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -53,6 +58,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             {
                 ["ConnectionStrings:Postgres"] = ConnectionString,
                 ["Telegram:BotToken"] = TestConfiguration.BotToken,
+                ["Telegram:WebhookSecret"] = TestConfiguration.WebhookSecret,
+                ["Telegram:ApiBaseUrl"] = TelegramApi.Url,
                 ["Jwt:SigningKey"] = TestConfiguration.SigningKey,
                 ["Security:TokenEncryptionKey"] = TestConfiguration.TokenEncryptionKey,
                 ["Sync:Scheduling:Enabled"] = "false",

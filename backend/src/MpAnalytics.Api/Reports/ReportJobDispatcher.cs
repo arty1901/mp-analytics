@@ -1,8 +1,9 @@
 using System.Threading.Channels;
+using MpAnalytics.Core.Reports;
 
 namespace MpAnalytics.Api.Reports;
 
-public sealed class ReportJobDispatcher
+public sealed class ReportJobDispatcher : IReportJobEnqueuer
 {
     private readonly Channel<Guid> channel = Channel.CreateUnbounded<Guid>();
 

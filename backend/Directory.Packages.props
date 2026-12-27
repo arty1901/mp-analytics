@@ -21,6 +21,7 @@
     <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
     <PackageVersion Include="Quartz" Version="3.22.15" />
     <PackageVersion Include="Quartz.Extensions.Hosting" Version="3.22.15" />
+    <PackageVersion Include="Telegram.Bot" Version="22.10.5.2" />
     <PackageVersion Include="Testcontainers.PostgreSql" Version="4.17.0" />
     <PackageVersion Include="WireMock.Net" Version="2.39.0" />
     <PackageVersion Include="xunit" Version="2.9.3" />

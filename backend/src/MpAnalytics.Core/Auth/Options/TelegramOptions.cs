@@ -7,4 +7,8 @@ public sealed class TelegramOptions
     public string BotToken { get; set; } = string.Empty;
 
     public TimeSpan InitDataMaxAge { get; set; } = TimeSpan.FromHours(24);
+
+    public string WebhookSecret { get; set; } = string.Empty;
+
+    public string? ApiBaseUrl { get; set; }
 }

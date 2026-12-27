@@ -41,6 +41,7 @@ public static class ReportingServiceCollectionExtensions
         services.AddScoped(sp => new ReportService(
             sp.GetRequiredService<IReportJobRepository>(),
             sp.GetRequiredService<IFileStorage>(),
+            sp.GetRequiredService<IReportJobEnqueuer>(),
             sp.GetRequiredService<IOptions<ReportOptions>>().Value,
             sp.GetRequiredService<TimeProvider>()));
         services.AddScoped(sp => new ReportProcessor(

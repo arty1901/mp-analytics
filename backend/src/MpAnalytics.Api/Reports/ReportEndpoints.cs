@@ -33,7 +33,6 @@ public static partial class ReportEndpoints
         CreateReportRequest? request,
         ClaimsPrincipal principal,
         ReportService reportService,
-        ReportJobDispatcher dispatcher,
         TimeProvider timeProvider,
         ILogger<ReportLogCategory> logger,
         CancellationToken cancellationToken)
@@ -92,7 +91,6 @@ public static partial class ReportEndpoints
         {
             case ReportCreateStatus.Created:
                 var job = result.Job!;
-                dispatcher.TryEnqueue(job.Id);
                 var marketplaceValue = marketplace is { } selected
                     ? SyncResponseMapper.ToApiValue(selected)
                     : "all";
