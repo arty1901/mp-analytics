@@ -12,6 +12,7 @@ public sealed class WbRateLimiter(IOptions<WbOptions> options, TimeProvider time
         [WbRateLimitedMethod.Stocks] = new SemaphoreSlim(1, 1),
         [WbRateLimitedMethod.Orders] = new SemaphoreSlim(1, 1),
         [WbRateLimitedMethod.Sales] = new SemaphoreSlim(1, 1),
+        [WbRateLimitedMethod.Ads] = new SemaphoreSlim(1, 1),
     };
     private readonly Dictionary<WbRateLimitedMethod, DateTimeOffset> nextAllowedAt = [];
 
@@ -46,6 +47,7 @@ public sealed class WbRateLimiter(IOptions<WbOptions> options, TimeProvider time
             WbRateLimitedMethod.Stocks => optionsValue.StocksPerMinute,
             WbRateLimitedMethod.Orders => optionsValue.OrdersPerMinute,
             WbRateLimitedMethod.Sales => optionsValue.SalesPerMinute,
+            WbRateLimitedMethod.Ads => optionsValue.AdsPerMinute,
             _ => throw new InvalidOperationException($"Unknown WB rate-limited method '{method}'."),
         };
 

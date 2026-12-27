@@ -28,4 +28,10 @@ public interface IWbClient : IWbTokenValidator
         string token,
         DateTimeOffset dateFrom,
         CancellationToken cancellationToken);
+
+    Task<WbDataPage<WbAdStat>> GetAdStatsAsync(
+        string token,
+        DateTimeOffset fromDate,
+        DateTimeOffset toDate,
+        CancellationToken cancellationToken);
 }

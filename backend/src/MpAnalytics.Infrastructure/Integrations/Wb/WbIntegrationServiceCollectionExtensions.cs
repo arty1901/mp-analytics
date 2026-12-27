@@ -23,7 +23,8 @@ public static class WbIntegrationServiceCollectionExtensions
                 options => IsAbsoluteHttpUrl(options.ContentBaseUrl)
                     && IsAbsoluteHttpUrl(options.PricesBaseUrl)
                     && IsAbsoluteHttpUrl(options.StatisticsBaseUrl)
-                    && IsAbsoluteHttpUrl(options.CommonBaseUrl),
+                    && IsAbsoluteHttpUrl(options.CommonBaseUrl)
+                    && IsAbsoluteHttpUrl(options.AdvertBaseUrl),
                 "Integrations:Wb base URLs must be absolute http(s) URLs.")
             .Validate(
                 options => options.RequestTimeout > TimeSpan.Zero,
@@ -42,7 +43,8 @@ public static class WbIntegrationServiceCollectionExtensions
                     && options.PricesPerMinute > 0
                     && options.StocksPerMinute > 0
                     && options.OrdersPerMinute > 0
-                    && options.SalesPerMinute > 0,
+                    && options.SalesPerMinute > 0
+                    && options.AdsPerMinute > 0,
                 "Integrations:Wb rate limits must be positive.")
             .ValidateOnStart();
 

@@ -1,12 +1,14 @@
 using System.Globalization;
 using System.Text.Json;
+using MpAnalytics.Core.Metrics;
 using MpAnalytics.Core.Ozon;
 
 namespace MpAnalytics.Infrastructure.Integrations.Ozon;
 
-public sealed class MockOzonClient(TimeProvider timeProvider) : IOzonClient
+public sealed class MockOzonClient(TimeProvider timeProvider) : IOzonClient, IOzonStockHistoryProvider
 {
     public const int HistoryDays = 30;
+    public const int AdHistoryDays = 30;
 
     private static readonly MockProduct[] Products =
     [
@@ -22,6 +24,12 @@ public sealed class MockOzonClient(TimeProvider timeProvider) : IOzonClient
         new(300010, "BAG-CANVAS-01", "3000000000010", "Шоппер из хлопка", "Vladawa", "Шопперы", 490m, 0m),
         new(300011, "CAP-BASE-01", "3000000000011", "Кепка бейсболка", "Vladawa", "Кепки", 990m, 5m),
         new(300012, "OZON-EXCLUSIVE-01", "3000000000012", "Кружка Ozon Exclusive", "Vladawa Home", "Кружки", 750m, 0m),
+    ];
+
+    private static readonly MockAdCampaign[] AdCampaigns =
+    [
+        new(901, "Ozon Поиск: футболки и худи", [300001, 300002, 300004]),
+        new(902, "Ozon Трафареты: кружки", [300006, 300007, 300008]),
     ];
 
     private static readonly JsonSerializerOptions RawJsonOptions = new(JsonSerializerDefaults.Web);
@@ -272,6 +280,127 @@ public sealed class MockOzonClient(TimeProvider timeProvider) : IOzonClient
         return Task.FromResult(new OzonPostingsPage(page, hasMore, rawJson));
     }
 
+    public Task<OzonAdStatsPage> GetAdStatsAsync(
+        OzonCredentials credentials,
+        DateTimeOffset fromDate,
+        DateTimeOffset toDate,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(credentials.PerformanceApiKey))
+        {
+            return Task.FromResult(new OzonAdStatsPage([], """{"rows":[]}"""));
+        }
+
+        var today = MoscowTime.ToDate(timeProvider.GetUtcNow());
+        var firstAvailable = today.AddDays(-(AdHistoryDays - 1));
+        var requestedStart = MoscowTime.ToDate(fromDate);
+        var requestedEnd = MoscowTime.ToDate(toDate);
+        var start = requestedStart < firstAvailable ? firstAvailable : requestedStart;
+        var end = requestedEnd > today ? today : requestedEnd;
+        if (end < start)
+        {
+            return Task.FromResult(new OzonAdStatsPage([], """{"rows":[]}"""));
+        }
+
+        var items = new List<OzonAdStat>();
+        foreach (var campaign in AdCampaigns)
+        {
+            for (var date = start; date <= end; date = date.AddDays(1))
+            {
+                foreach (var productId in campaign.ProductIds)
+                {
+                    var product = Products.Single(candidate => candidate.ProductId == productId);
+                    items.Add(BuildAdStat(campaign, product, date));
+                }
+            }
+        }
+
+        var rawJson = JsonSerializer.Serialize(
+            new
+            {
+                campaigns = AdCampaigns.Select(campaign => new
+                {
+                    campaignId = campaign.CampaignId,
+                    name = campaign.Name,
+                }).ToArray(),
+                rows = items.Select(item => new
+                {
+                    campaignId = long.Parse(item.CampaignExternalId, CultureInfo.InvariantCulture),
+                    date = item.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                    sku = item.ProductExternalId,
+                    views = item.Impressions,
+                    clicks = item.Clicks,
+                    expense = item.Spend,
+                    sum = item.AttributedRevenue,
+                    orders = item.Orders,
+                }).ToArray(),
+            },
+            RawJsonOptions);
+        return Task.FromResult(new OzonAdStatsPage(items, rawJson));
+    }
+
+    public Task<IReadOnlyList<OzonStockHistoryDay>> GetStockHistoryAsync(
+        OzonCredentials credentials,
+        DateOnly fromDate,
+        DateOnly toDate,
+        CancellationToken cancellationToken)
+    {
+        var today = MoscowTime.ToDate(timeProvider.GetUtcNow());
+        var lastPastDay = today.AddDays(-1);
+        var end = toDate > lastPastDay ? lastPastDay : toDate;
+        if (end < fromDate)
+        {
+            return Task.FromResult<IReadOnlyList<OzonStockHistoryDay>>([]);
+        }
+
+        var days = new List<OzonStockHistoryDay>();
+        for (var date = fromDate; date <= end; date = date.AddDays(1))
+        {
+            var day = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            var items = Products
+                .SelectMany(product => new[]
+                {
+                    new OzonProductStock(
+                        product.ProductId,
+                        product.OfferId,
+                        "FBO",
+                        QuantityFor(product.ProductId, "fbo", day)),
+                    new OzonProductStock(
+                        product.ProductId,
+                        product.OfferId,
+                        "FBS",
+                        QuantityFor(product.ProductId, "fbs", day)),
+                })
+                .ToArray();
+            days.Add(new OzonStockHistoryDay(date, items));
+        }
+
+        return Task.FromResult<IReadOnlyList<OzonStockHistoryDay>>(days);
+    }
+
+    private static OzonAdStat BuildAdStat(MockAdCampaign campaign, MockProduct product, DateOnly date)
+    {
+        var rng = new DeterministicRng(Fnv1a(
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"ozon-mock-ads:{date:yyyy-MM-dd}:{campaign.CampaignId}:{product.ProductId}")));
+        var impressions = rng.Next(120, 1200);
+        var clicks = Math.Min(impressions, Math.Max(1, impressions / rng.Next(18, 42)));
+        var orders = rng.Next(0, 100) < 58 ? 0 : Math.Min(clicks, rng.Next(1, 5));
+        var spend = RoundMoney(clicks * (6m + rng.Next(0, 16)));
+        var revenue = RoundMoney(orders * product.FinalPrice);
+        return new OzonAdStat(
+            date,
+            campaign.CampaignId.ToString(CultureInfo.InvariantCulture),
+            campaign.Name,
+            product.ProductId.ToString(CultureInfo.InvariantCulture),
+            impressions,
+            clicks,
+            spend,
+            revenue,
+            orders);
+    }
+
     private static string SerializePostings(
         OzonPostingType type,
         IReadOnlyList<OzonPosting> postings,
@@ -479,6 +608,8 @@ public sealed class MockOzonClient(TimeProvider timeProvider) : IOzonClient
     }
 
     private sealed record MockPosting(OzonPostingType Type, OzonPosting Posting);
+
+    private sealed record MockAdCampaign(long CampaignId, string Name, long[] ProductIds);
 
     private struct DeterministicRng(ulong seed)
     {

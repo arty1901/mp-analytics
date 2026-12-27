@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using MpAnalytics.Core.Metrics;
 using MpAnalytics.Core.Ozon;
 using MpAnalytics.Infrastructure.Integrations.Common;
 
@@ -179,15 +180,85 @@ public sealed class LiveOzonClient(
         return OzonJsonParser.ParsePostings(body, limit);
     }
 
+    public async Task<OzonAdStatsPage> GetAdStatsAsync(
+        OzonCredentials credentials,
+        DateTimeOffset fromDate,
+        DateTimeOffset toDate,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(credentials.PerformanceApiKey))
+        {
+            return new OzonAdStatsPage([], """{"campaigns":null,"statistics":null}""");
+        }
+
+        var performanceKey = credentials.PerformanceApiKey;
+        var campaignsBody = await SendAsync(
+            HttpMethod.Post,
+            "/api/client/campaign",
+            credentials,
+            jsonBody: "{}",
+            OzonRateLimitedMethod.Ads,
+            cancellationToken,
+            baseUrl: Options.PerformanceBaseUrl,
+            apiKeyOverride: performanceKey);
+        var campaigns = OzonJsonParser.ParseAdCampaigns(campaignsBody);
+        var items = new List<OzonAdStat>();
+        string? statisticsBody = null;
+        var fromDateMoscow = MoscowTime.ToDate(fromDate);
+        var toDateMoscow = MoscowTime.ToDate(toDate);
+        if (campaigns.Count > 0 && toDateMoscow >= fromDateMoscow)
+        {
+            var campaignIds = new JsonArray();
+            foreach (var campaign in campaigns)
+            {
+                campaignIds.Add(campaign.CampaignId);
+            }
+
+            var requestBody = new JsonObject
+            {
+                ["campaignId"] = campaignIds,
+                ["dateFrom"] = fromDateMoscow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                ["dateTo"] = toDateMoscow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                ["groupBy"] = "DATE",
+            }.ToJsonString();
+            statisticsBody = await SendAsync(
+                HttpMethod.Post,
+                "/api/client/statistics",
+                credentials,
+                requestBody,
+                OzonRateLimitedMethod.Ads,
+                cancellationToken,
+                baseUrl: Options.PerformanceBaseUrl,
+                apiKeyOverride: performanceKey);
+            var campaignNames = campaigns.ToDictionary(
+                campaign => campaign.CampaignId.ToString(CultureInfo.InvariantCulture),
+                campaign => campaign.Name,
+                StringComparer.Ordinal);
+            items.AddRange(OzonJsonParser.ParseAdStats(statisticsBody, fromDateMoscow, campaignNames));
+        }
+
+        var rawJson = new JsonObject
+        {
+            ["campaigns"] = ParseRawNode(campaignsBody),
+            ["statistics"] = ParseRawNode(statisticsBody),
+        }.ToJsonString();
+        return new OzonAdStatsPage(items, rawJson);
+    }
+
+    private static JsonNode? ParseRawNode(string? body)
+        => string.IsNullOrWhiteSpace(body) ? null : JsonNode.Parse(body);
+
     private Task<string> SendAsync(
         HttpMethod method,
         string relativePath,
         OzonCredentials credentials,
         string? jsonBody,
         OzonRateLimitedMethod? rateLimitedMethod,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? baseUrl = null,
+        string? apiKeyOverride = null)
     {
-        var uri = BuildUri(Options.BaseUrl, relativePath);
+        var uri = BuildUri(baseUrl ?? Options.BaseUrl, relativePath);
         var executor = new ApiRequestExecutor(
             httpClient,
             timeProvider,
@@ -204,7 +275,7 @@ public sealed class LiveOzonClient(
             {
                 var request = new HttpRequestMessage(method, uri);
                 request.Headers.TryAddWithoutValidation("Client-Id", credentials.ClientId);
-                request.Headers.TryAddWithoutValidation("Api-Key", credentials.ApiKey);
+                request.Headers.TryAddWithoutValidation("Api-Key", apiKeyOverride ?? credentials.ApiKey);
                 request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
                 if (jsonBody is not null)
                 {

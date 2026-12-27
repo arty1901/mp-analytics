@@ -75,3 +75,16 @@ public sealed record WbSale(
     string? OrderType,
     string? Sticker,
     string? WarehouseName);
+
+public sealed record WbAdStat(
+    DateOnly Date,
+    string CampaignExternalId,
+    string? CampaignName,
+    string? ProductExternalId,
+    int Impressions,
+    int Clicks,
+    decimal Spend,
+    decimal AttributedRevenue,
+    int Orders);
+
+public sealed record WbStockHistoryDay(DateOnly Date, IReadOnlyList<WbStock> Items);

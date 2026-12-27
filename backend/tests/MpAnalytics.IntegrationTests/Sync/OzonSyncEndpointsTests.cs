@@ -25,7 +25,9 @@ public sealed class OzonSyncEndpointsTests(ApiFactory factory)
         using var client = await OzonTestApi.CreateAuthorizedClientAsync(factory);
         await WbTestApi.RunFullSyncAsync(client);
         await OzonTestApi.ResetOzonSyncRunsAsync(factory);
-        await OzonTestApi.EnsureOzonCredentialsConfiguredAsync(client);
+        await OzonTestApi.EnsureOzonCredentialsConfiguredAsync(
+            client,
+            performanceApiKey: OzonTestApi.ValidMockPerformanceApiKey);
         await OzonTestApi.WaitForIdleAsync(client);
 
         using var startResponse = await client.PostAsJsonAsync(
@@ -51,6 +53,7 @@ public sealed class OzonSyncEndpointsTests(ApiFactory factory)
         Assert.Equal(12, counts.GetProperty("products").GetInt32());
         Assert.Equal(12, counts.GetProperty("prices").GetInt32());
         Assert.Equal(24, counts.GetProperty("stocks").GetInt32());
+        Assert.Equal(180, counts.GetProperty("ads").GetInt32());
         var ordersSynced = counts.GetProperty("orders").GetInt32();
         var salesSynced = counts.GetProperty("sales").GetInt32();
         Assert.True(ordersSynced > 200, $"Orders synced: {ordersSynced}");
@@ -98,6 +101,26 @@ public sealed class OzonSyncEndpointsTests(ApiFactory factory)
             ["FBO", "FBS"],
             latestStocks.Select(snapshot => snapshot.WarehouseName).Distinct().Order(StringComparer.Ordinal));
         Assert.Contains(latestStocks, snapshot => snapshot.Quantity == 0);
+        var stockCapturedAt = await db.StockSnapshots
+            .Where(snapshot => snapshot.AccountId == account.Id)
+            .Select(snapshot => snapshot.CapturedAt)
+            .Distinct()
+            .ToListAsync();
+        var observedStockDays = stockCapturedAt
+            .Select(MpAnalytics.Core.Metrics.MoscowTime.ToDate)
+            .Distinct()
+            .ToList();
+        Assert.True(observedStockDays.Count >= 30, $"Observed stock days: {observedStockDays.Count}");
+        Assert.Contains(MpAnalytics.Core.Metrics.MoscowTime.Today(DateTimeOffset.UtcNow), observedStockDays);
+        Assert.Contains(MpAnalytics.Core.Metrics.MoscowTime.Today(DateTimeOffset.UtcNow).AddDays(-1), observedStockDays);
+        var adStats = await db.AdStats
+            .Where(stat => stat.AccountId == account.Id)
+            .ToListAsync();
+        Assert.Equal(180, adStats.Count);
+        Assert.Equal(30, adStats.Select(stat => stat.StatDate).Distinct().Count());
+        Assert.Equal(2, adStats.Select(stat => stat.CampaignExternalId).Distinct().Count());
+        Assert.All(adStats, stat => Assert.NotNull(stat.ProductId));
+        Assert.All(adStats, stat => Assert.False(string.IsNullOrWhiteSpace(stat.CampaignName)));
 
         var orders = await db.Orders.Where(order => order.AccountId == account.Id).ToListAsync();
         var orderItems = await db.OrderItems.Where(item => item.AccountId == account.Id).ToListAsync();
@@ -138,6 +161,7 @@ public sealed class OzonSyncEndpointsTests(ApiFactory factory)
         Assert.Contains("ozon.products", endpoints);
         Assert.Contains("ozon.product_info", endpoints);
         Assert.Contains("ozon.prices", endpoints);
+        Assert.Contains("ozon.ads", endpoints);
         Assert.Contains("ozon.stocks", endpoints);
         Assert.Contains("ozon.postings.fbo", endpoints);
         Assert.Contains("ozon.postings.fbs", endpoints);
@@ -205,6 +229,7 @@ public sealed class OzonSyncEndpointsTests(ApiFactory factory)
         Assert.Equal(12, secondCounts.GetProperty("products").GetInt32());
         Assert.Equal(12, secondCounts.GetProperty("prices").GetInt32());
         Assert.Equal(24, secondCounts.GetProperty("stocks").GetInt32());
+        Assert.Equal(180, secondCounts.GetProperty("ads").GetInt32());
         var secondTotals = await LoadTotalsAsync();
 
         Assert.Equal(firstTotals.Products, secondTotals.Products);
@@ -529,5 +554,12 @@ public sealed class OzonSyncEndpointsTests(ApiFactory factory)
             int limit,
             CancellationToken cancellationToken)
             => throw new OzonApiException(503, "Ozon API request failed with status 503.");
+
+        public Task<OzonAdStatsPage> GetAdStatsAsync(
+            OzonCredentials credentials,
+            DateTimeOffset from,
+            DateTimeOffset to,
+            CancellationToken cancellationToken)
+            => inner.GetAdStatsAsync(credentials, from, to, cancellationToken);
     }
 }

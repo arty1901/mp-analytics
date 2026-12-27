@@ -497,6 +497,146 @@ public sealed class LiveOzonClientTests
     }
 
     [Fact]
+    public async Task GetAdStatsAsync_UsesPerformanceKeyAndParsesCampaignAndSkuRows()
+    {
+        const string performanceKey = "performance-secret-key";
+        const string campaignsBody = """
+            {
+              "campaigns": [
+                { "campaignId": 901, "name": "Поиск" },
+                { "campaignId": 902, "title": "Каталог" }
+              ]
+            }
+            """;
+        const string statisticsBody = """
+            {
+              "rows": [
+                {
+                  "campaignId": 901,
+                  "date": "2026-12-26",
+                  "sku": "300001",
+                  "views": 1000,
+                  "clicks": 50,
+                  "expense": "1200.50",
+                  "sum": "4500.25",
+                  "orders": 3
+                },
+                {
+                  "campaignId": 902,
+                  "date": "2026-12-26",
+                  "views": 200,
+                  "clicks": 10,
+                  "moneySpent": 300,
+                  "revenue": 900.5,
+                  "orders": 1
+                }
+              ]
+            }
+            """;
+        using var server = WireMockServer.Start();
+        server
+            .Given(Request.Create()
+                .WithPath("/api/client/campaign")
+                .WithHeader("Client-Id", ClientId)
+                .WithHeader("Api-Key", performanceKey)
+                .UsingPost())
+            .RespondWith(Response.Create().WithStatusCode(200).WithBody(campaignsBody));
+        server
+            .Given(Request.Create()
+                .WithPath("/api/client/statistics")
+                .WithHeader("Client-Id", ClientId)
+                .WithHeader("Api-Key", performanceKey)
+                .UsingPost())
+            .RespondWith(Response.Create().WithStatusCode(200).WithBody(statisticsBody));
+        var rateLimiter = new RecordingRateLimiter();
+        var client = CreateClient(server, rateLimiter: rateLimiter);
+        var credentials = Credentials with { PerformanceApiKey = performanceKey };
+
+        var page = await client.GetAdStatsAsync(
+            credentials,
+            new DateTimeOffset(2026, 12, 26, 12, 0, 0, TimeSpan.FromHours(3)),
+            new DateTimeOffset(2026, 12, 26, 12, 0, 0, TimeSpan.FromHours(3)),
+            CancellationToken.None);
+
+        Assert.Equal(2, page.Items.Count);
+        var first = page.Items[0];
+        Assert.Equal(new DateOnly(2026, 12, 26), first.Date);
+        Assert.Equal("901", first.CampaignExternalId);
+        Assert.Equal("Поиск", first.CampaignName);
+        Assert.Equal("300001", first.ProductExternalId);
+        Assert.Equal(1000, first.Impressions);
+        Assert.Equal(50, first.Clicks);
+        Assert.Equal(1200.5m, first.Spend);
+        Assert.Equal(4500.25m, first.AttributedRevenue);
+        Assert.Equal(3, first.Orders);
+        var second = page.Items[1];
+        Assert.Equal("902", second.CampaignExternalId);
+        Assert.Equal("Каталог", second.CampaignName);
+        Assert.Null(second.ProductExternalId);
+        Assert.Equal(300m, second.Spend);
+        Assert.Equal(900.5m, second.AttributedRevenue);
+        Assert.Equal([OzonRateLimitedMethod.Ads, OzonRateLimitedMethod.Ads], rateLimiter.Calls);
+        using var raw = JsonDocument.Parse(page.RawJson);
+        Assert.Equal(JsonValueKind.Object, raw.RootElement.GetProperty("campaigns").ValueKind);
+        Assert.Equal(2, raw.RootElement.GetProperty("statistics").GetProperty("rows").GetArrayLength());
+        Assert.Equal(2, server.LogEntries.Count);
+        Assert.All(server.LogEntries, entry =>
+        {
+            Assert.Equal(performanceKey, entry.RequestMessage!.Headers!["Api-Key"]!.Single());
+            Assert.DoesNotContain(ApiKey, entry.RequestMessage.Headers["Api-Key"]!.Single(), StringComparison.Ordinal);
+        });
+
+        using var statsRequest = JsonDocument.Parse(
+            server.LogEntries.Single(entry => entry.RequestMessage!.Path == "/api/client/statistics")
+                .RequestMessage!.Body ?? string.Empty);
+        var statsBody = statsRequest.RootElement;
+        Assert.Equal([901L, 902L], statsBody.GetProperty("campaignId").EnumerateArray().Select(item => item.GetInt64()));
+        Assert.Equal("2026-12-26", statsBody.GetProperty("dateFrom").GetString());
+        Assert.Equal("2026-12-26", statsBody.GetProperty("dateTo").GetString());
+        Assert.Equal("DATE", statsBody.GetProperty("groupBy").GetString());
+    }
+
+    [Fact]
+    public async Task GetAdStatsAsync_WithoutPerformanceKey_ReturnsEmptyWithoutRequests()
+    {
+        using var server = WireMockServer.Start();
+        var client = CreateClient(server);
+
+        var page = await client.GetAdStatsAsync(
+            new OzonCredentials(ClientId, ApiKey),
+            new DateTimeOffset(2026, 12, 25, 0, 0, 0, TimeSpan.Zero),
+            new DateTimeOffset(2026, 12, 26, 0, 0, 0, TimeSpan.Zero),
+            CancellationToken.None);
+
+        Assert.Empty(page.Items);
+        Assert.Empty(server.LogEntries);
+        using var raw = JsonDocument.Parse(page.RawJson);
+        Assert.Equal(JsonValueKind.Object, raw.RootElement.ValueKind);
+    }
+
+    [Fact]
+    public async Task GetAdStatsAsync_Forbidden_ThrowsOzonApiExceptionWithoutKey()
+    {
+        const string performanceKey = "performance-secret-key";
+        using var server = WireMockServer.Start();
+        server
+            .Given(Request.Create().WithPath("/api/client/campaign").UsingPost())
+            .RespondWith(Response.Create().WithStatusCode(403));
+        var client = CreateClient(server);
+
+        var exception = await Assert.ThrowsAsync<OzonApiException>(
+            () => client.GetAdStatsAsync(
+                Credentials with { PerformanceApiKey = performanceKey },
+                new DateTimeOffset(2026, 12, 25, 0, 0, 0, TimeSpan.Zero),
+                new DateTimeOffset(2026, 12, 26, 0, 0, 0, TimeSpan.Zero),
+                CancellationToken.None));
+
+        Assert.Equal(403, exception.StatusCode);
+        Assert.DoesNotContain(performanceKey, exception.Message, StringComparison.Ordinal);
+        Assert.Single(server.LogEntries);
+    }
+
+    [Fact]
     public async Task GetStocksAsync_TooManyRequestsWithRetryAfter_RetriesAndSucceeds()
     {
         var handler = new SequenceHandler(
@@ -589,6 +729,7 @@ public sealed class LiveOzonClientTests
         {
             Mode = OzonOptions.LiveMode,
             BaseUrl = baseUrl,
+            PerformanceBaseUrl = baseUrl,
             MaxRetries = 2,
             RetryBaseDelay = TimeSpan.FromMilliseconds(10),
             RequestTimeout = TimeSpan.FromSeconds(5),

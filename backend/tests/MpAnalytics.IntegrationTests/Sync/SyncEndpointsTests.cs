@@ -49,6 +49,7 @@ public sealed class SyncEndpointsTests(ApiFactory factory)
         Assert.Equal(12, counts.GetProperty("products").GetInt32());
         Assert.Equal(12, counts.GetProperty("prices").GetInt32());
         Assert.Equal(36, counts.GetProperty("stocks").GetInt32());
+        Assert.Equal(270, counts.GetProperty("ads").GetInt32());
         Assert.True(counts.GetProperty("orders").GetInt32() >= 0);
         Assert.True(counts.GetProperty("sales").GetInt32() >= 0);
 
@@ -89,6 +90,26 @@ public sealed class SyncEndpointsTests(ApiFactory factory)
         Assert.Equal(36, latestStocks.Count);
         Assert.Equal(3, latestStocks.Select(snapshot => snapshot.WarehouseName).Distinct().Count());
         Assert.Contains(latestStocks, snapshot => snapshot.Quantity == 0);
+        var stockCapturedAt = await db.StockSnapshots
+            .Where(snapshot => snapshot.AccountId == account.Id)
+            .Select(snapshot => snapshot.CapturedAt)
+            .Distinct()
+            .ToListAsync();
+        var observedStockDays = stockCapturedAt
+            .Select(MpAnalytics.Core.Metrics.MoscowTime.ToDate)
+            .Distinct()
+            .ToList();
+        Assert.True(observedStockDays.Count >= 30, $"Observed stock days: {observedStockDays.Count}");
+        Assert.Contains(MpAnalytics.Core.Metrics.MoscowTime.Today(DateTimeOffset.UtcNow), observedStockDays);
+        Assert.Contains(MpAnalytics.Core.Metrics.MoscowTime.Today(DateTimeOffset.UtcNow).AddDays(-1), observedStockDays);
+        var wbAds = await db.AdStats
+            .Where(stat => stat.AccountId == account.Id)
+            .ToListAsync();
+        Assert.Equal(270, wbAds.Count);
+        Assert.Equal(30, wbAds.Select(stat => stat.StatDate).Distinct().Count());
+        Assert.Equal(3, wbAds.Select(stat => stat.CampaignExternalId).Distinct().Count());
+        Assert.All(wbAds, stat => Assert.NotNull(stat.ProductId));
+        Assert.All(wbAds, stat => Assert.False(string.IsNullOrWhiteSpace(stat.CampaignName)));
 
         var orderCount = await db.Orders.CountAsync(order => order.AccountId == account.Id);
         var orderItemCount = await db.OrderItems.CountAsync(item => item.AccountId == account.Id);
@@ -130,6 +151,7 @@ public sealed class SyncEndpointsTests(ApiFactory factory)
         var endpoints = rawPayloads.Select(payload => payload.Endpoint).Distinct().ToArray();
         Assert.Contains("wb.cards", endpoints);
         Assert.Contains("wb.prices", endpoints);
+        Assert.Contains("wb.ads", endpoints);
         Assert.Contains("wb.stocks", endpoints);
         Assert.Contains("wb.orders", endpoints);
         Assert.Contains("wb.sales", endpoints);
@@ -176,6 +198,7 @@ public sealed class SyncEndpointsTests(ApiFactory factory)
         Assert.Equal(12, secondCounts.GetProperty("products").GetInt32());
         Assert.Equal(12, secondCounts.GetProperty("prices").GetInt32());
         Assert.Equal(36, secondCounts.GetProperty("stocks").GetInt32());
+        Assert.Equal(270, secondCounts.GetProperty("ads").GetInt32());
         var secondTotals = await LoadTotalsAsync();
 
         Assert.Equal(firstTotals.Products, secondTotals.Products);
@@ -504,6 +527,13 @@ public sealed class SyncEndpointsTests(ApiFactory factory)
             DateTimeOffset dateFrom,
             CancellationToken cancellationToken)
             => inner.GetSalesAsync(token, dateFrom, cancellationToken);
+
+        public Task<WbDataPage<WbAdStat>> GetAdStatsAsync(
+            string token,
+            DateTimeOffset from,
+            DateTimeOffset to,
+            CancellationToken cancellationToken)
+            => inner.GetAdStatsAsync(token, from, to, cancellationToken);
     }
 
     private sealed record SyncTotals(

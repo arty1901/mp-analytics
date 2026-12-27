@@ -7,6 +7,7 @@ public enum OzonRateLimitedMethod
     Prices,
     Stocks,
     Postings,
+    Ads,
 }
 
 public interface IOzonRateLimiter

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using MpAnalytics.Core.Metrics;
 using MpAnalytics.Core.Ozon;
 using MpAnalytics.Core.Wb;
 using MpAnalytics.Infrastructure.Integrations.Ozon;
@@ -303,6 +304,88 @@ public sealed class MockOzonClientTests
         Assert.Equal(10, vendorCodeMatches);
         Assert.Equal(1, barcodeOnlyMatches);
         Assert.Equal(1, ozonProducts.Count - vendorCodeMatches - barcodeOnlyMatches);
+    }
+
+    [Fact]
+    public async Task GetAdStatsAsync_WithoutPerformanceKey_ReturnsEmpty()
+    {
+        var client = CreateClient();
+
+        var page = await client.GetAdStatsAsync(
+            Credentials,
+            Now.AddDays(-30),
+            Now,
+            CancellationToken.None);
+
+        Assert.Empty(page.Items);
+        using var raw = JsonDocument.Parse(page.RawJson);
+        Assert.Equal(JsonValueKind.Object, raw.RootElement.ValueKind);
+    }
+
+    [Fact]
+    public async Task GetAdStatsAsync_WithPerformanceKey_Returns30DaysAcross2CampaignsDeterministically()
+    {
+        var client = CreateClient();
+        var credentials = Credentials with { PerformanceApiKey = "performance-key" };
+
+        var page = await client.GetAdStatsAsync(
+            credentials,
+            Now.AddDays(-30),
+            Now,
+            CancellationToken.None);
+        var repeated = await client.GetAdStatsAsync(
+            credentials,
+            Now.AddDays(-30),
+            Now,
+            CancellationToken.None);
+
+        using var raw = JsonDocument.Parse(page.RawJson);
+        Assert.Equal(JsonValueKind.Object, raw.RootElement.ValueKind);
+        Assert.Equal(30, page.Items.Select(item => item.Date).Distinct().Count());
+        Assert.Equal(2, page.Items.Select(item => item.CampaignExternalId).Distinct().Count());
+        Assert.Contains(page.Items, item => item.CampaignName is not null);
+        Assert.Contains(page.Items, item => item.ProductExternalId is not null);
+        Assert.Contains(page.Items, item => item.Impressions > 0 && item.Clicks > 0 && item.Spend > 0);
+        Assert.Contains(page.Items, item => item.AttributedRevenue > 0 && item.Orders > 0);
+        Assert.All(page.Items, item =>
+        {
+            Assert.InRange(item.Date, MoscowTime.Today(Now).AddDays(-29), MoscowTime.Today(Now));
+            Assert.False(string.IsNullOrWhiteSpace(item.CampaignExternalId));
+            Assert.True(item.Impressions >= 0);
+            Assert.InRange(item.Clicks, 0, item.Impressions);
+            Assert.True(item.Spend >= 0);
+            Assert.True(item.AttributedRevenue >= 0);
+            Assert.True(item.Orders >= 0);
+        });
+        Assert.Equal(
+            page.Items.Select(item => (item.Date, item.CampaignExternalId, item.ProductExternalId, item.Impressions, item.Clicks, item.Spend, item.AttributedRevenue, item.Orders)),
+            repeated.Items.Select(item => (item.Date, item.CampaignExternalId, item.ProductExternalId, item.Impressions, item.Clicks, item.Spend, item.AttributedRevenue, item.Orders)));
+    }
+
+    [Fact]
+    public async Task GetStockHistoryAsync_ReturnsPastDaysExcludingTodayDeterministically()
+    {
+        var client = CreateClient();
+        var provider = Assert.IsAssignableFrom<IOzonStockHistoryProvider>(client);
+        var today = MoscowTime.Today(Now);
+        var from = today.AddDays(-3);
+
+        var history = await provider.GetStockHistoryAsync(Credentials, from, today, CancellationToken.None);
+        var repeated = await provider.GetStockHistoryAsync(Credentials, from, today, CancellationToken.None);
+
+        Assert.Equal(3, history.Count);
+        Assert.Equal(
+            [today.AddDays(-3), today.AddDays(-2), today.AddDays(-1)],
+            history.Select(day => day.Date));
+        Assert.All(history, day =>
+        {
+            Assert.Equal(24, day.Items.Count);
+            Assert.Equal(
+                ["FBO", "FBS"],
+                day.Items.Select(item => item.WarehouseName).Distinct().Order(StringComparer.Ordinal));
+            Assert.All(day.Items, item => Assert.True(item.Quantity >= 0));
+            Assert.Equal(day.Items, repeated.Single(other => other.Date == day.Date).Items);
+        });
     }
 
     private static MockOzonClient CreateClient() => new(new FixedTimeProvider(Now));

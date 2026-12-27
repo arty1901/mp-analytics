@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using MpAnalytics.Core.Metrics;
 using MpAnalytics.Core.Wb;
 using MpAnalytics.Infrastructure.Integrations.Common;
 
@@ -135,6 +136,62 @@ public sealed class LiveWbClient(
             cancellationToken);
         return new WbDataPage<WbSale>(WbJsonParser.ParseSales(body), body);
     }
+
+    public async Task<WbDataPage<WbAdStat>> GetAdStatsAsync(
+        string token,
+        DateTimeOffset fromDate,
+        DateTimeOffset toDate,
+        CancellationToken cancellationToken)
+    {
+        var campaignsBody = await SendAsync(
+            HttpMethod.Get,
+            BuildUri(Options.AdvertBaseUrl, "/adv/v1/promotion/count"),
+            token,
+            jsonBody: null,
+            WbRateLimitedMethod.Ads,
+            cancellationToken);
+        var campaignIds = WbJsonParser.ParseAdCampaignIds(campaignsBody);
+        var stats = new List<WbAdStat>();
+        var rawFullStats = new JsonArray();
+        var fromDateMoscow = MoscowTime.ToDate(fromDate);
+        var toDateMoscow = MoscowTime.ToDate(toDate);
+        if (campaignIds.Count > 0 && toDateMoscow >= fromDateMoscow)
+        {
+            var advertIds = string.Join(',', campaignIds.Select(id => id.ToString(CultureInfo.InvariantCulture)));
+            for (var date = fromDateMoscow; date <= toDateMoscow; date = date.AddDays(1))
+            {
+                var dateText = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                var body = await SendAsync(
+                    HttpMethod.Get,
+                    BuildUri(
+                        Options.AdvertBaseUrl,
+                        "/adv/v3/fullstats",
+                        string.Create(
+                            CultureInfo.InvariantCulture,
+                            $"dates={dateText}&advert_ids={advertIds}")),
+                    token,
+                    jsonBody: null,
+                    WbRateLimitedMethod.Ads,
+                    cancellationToken);
+                stats.AddRange(WbJsonParser.ParseAdStats(body, date));
+                rawFullStats.Add(new JsonObject
+                {
+                    ["date"] = dateText,
+                    ["response"] = ParseRawNode(body),
+                });
+            }
+        }
+
+        var rawJson = new JsonObject
+        {
+            ["campaigns"] = ParseRawNode(campaignsBody),
+            ["fullstats"] = rawFullStats,
+        }.ToJsonString();
+        return new WbDataPage<WbAdStat>(stats, rawJson);
+    }
+
+    private static JsonNode? ParseRawNode(string body)
+        => string.IsNullOrWhiteSpace(body) ? null : JsonNode.Parse(body);
 
     private Task<string> SendAsync(
         HttpMethod method,

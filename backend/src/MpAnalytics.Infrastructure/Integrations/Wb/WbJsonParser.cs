@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using MpAnalytics.Core.Metrics;
 using MpAnalytics.Core.Wb;
 
 namespace MpAnalytics.Infrastructure.Integrations.Wb;
@@ -212,6 +213,261 @@ internal static class WbJsonParser
         }
 
         return items;
+    }
+
+    public static IReadOnlyList<long> ParseAdCampaignIds(string body)
+    {
+        using var document = ParseDocument(body);
+        var root = document.RootElement;
+        var ids = new List<long>();
+        if (root.ValueKind == JsonValueKind.Array)
+        {
+            AddCampaignIds(root, ids);
+        }
+        else if (root.ValueKind == JsonValueKind.Object)
+        {
+            if (TryGetProperty(root, "adverts", out var adverts)
+                && adverts.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var group in adverts.EnumerateArray())
+                {
+                    if (TryGetProperty(group, "advert_list", out var advertList)
+                        && advertList.ValueKind == JsonValueKind.Array)
+                    {
+                        AddCampaignIds(advertList, ids);
+                    }
+                    else
+                    {
+                        AddCampaignId(group, ids);
+                    }
+                }
+            }
+            else
+            {
+                AddCampaignId(root, ids);
+            }
+        }
+
+        return ids;
+    }
+
+    public static IReadOnlyList<WbAdStat> ParseAdStats(string body, DateOnly fallbackDate)
+    {
+        if (string.IsNullOrWhiteSpace(body))
+        {
+            return [];
+        }
+
+        using var document = ParseDocument(body);
+        var root = document.RootElement;
+        IEnumerable<JsonElement> campaignElements;
+        if (root.ValueKind == JsonValueKind.Array)
+        {
+            campaignElements = root.EnumerateArray();
+        }
+        else if (root.ValueKind == JsonValueKind.Object
+            && TryGetProperty(root, "result", out var result)
+            && result.ValueKind == JsonValueKind.Array)
+        {
+            campaignElements = result.EnumerateArray();
+        }
+        else if (root.ValueKind == JsonValueKind.Object)
+        {
+            campaignElements = [root];
+        }
+        else
+        {
+            throw InvalidResponse();
+        }
+
+        var items = new List<WbAdStat>();
+        foreach (var campaign in campaignElements)
+        {
+            if (campaign.ValueKind != JsonValueKind.Object)
+            {
+                continue;
+            }
+
+            var campaignId = ReadText(campaign, "advertId", "advert_id")
+                ?? ReadText(campaign, "campaignId")
+                ?? ReadText(campaign, "id");
+            if (string.IsNullOrWhiteSpace(campaignId))
+            {
+                continue;
+            }
+
+            var campaignName = ReadString(campaign, "campaignName", "name");
+            if (TryGetProperty(campaign, "days", out var days) && days.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var day in days.EnumerateArray())
+                {
+                    if (day.ValueKind != JsonValueKind.Object)
+                    {
+                        continue;
+                    }
+
+                    var date = ReadDateOnly(day, "date") ?? fallbackDate;
+                    var rows = CollectAdRows(day);
+                    if (rows.Count == 0)
+                    {
+                        if (HasMetricFields(day))
+                        {
+                            items.Add(BuildAdStat(campaignId, campaignName, date, day));
+                        }
+
+                        continue;
+                    }
+
+                    foreach (var row in rows)
+                    {
+                        items.Add(BuildAdStat(campaignId, campaignName, date, row));
+                    }
+                }
+            }
+            else if (HasMetricFields(campaign))
+            {
+                items.Add(BuildAdStat(campaignId, campaignName, fallbackDate, campaign));
+            }
+        }
+
+        return items;
+    }
+
+    private static void AddCampaignIds(JsonElement array, List<long> ids)
+    {
+        foreach (var element in array.EnumerateArray())
+        {
+            AddCampaignId(element, ids);
+        }
+    }
+
+    private static void AddCampaignId(JsonElement element, List<long> ids)
+    {
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            return;
+        }
+
+        var id = ReadLong(element, "advertId", "advert_id");
+        if (id <= 0)
+        {
+            id = ReadLong(element, "campaignId", "id");
+        }
+
+        if (id > 0 && !ids.Contains(id))
+        {
+            ids.Add(id);
+        }
+    }
+
+    private static List<JsonElement> CollectAdRows(JsonElement day)
+    {
+        var rows = new List<JsonElement>();
+        if (TryGetProperty(day, "apps", out var apps) && apps.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var app in apps.EnumerateArray())
+            {
+                AddNestedRows(app, rows);
+            }
+        }
+
+        AddNestedRows(day, rows);
+        return rows;
+    }
+
+    private static void AddNestedRows(JsonElement container, List<JsonElement> rows)
+    {
+        if (container.ValueKind != JsonValueKind.Object)
+        {
+            return;
+        }
+
+        foreach (var propertyName in new[] { "nm", "items", "products", "skus" })
+        {
+            if (!TryGetProperty(container, propertyName, out var nested)
+                || nested.ValueKind != JsonValueKind.Array)
+            {
+                continue;
+            }
+
+            foreach (var row in nested.EnumerateArray())
+            {
+                if (row.ValueKind == JsonValueKind.Object)
+                {
+                    rows.Add(row);
+                }
+            }
+        }
+    }
+
+    private static bool HasMetricFields(JsonElement element)
+        => HasAnyProperty(element, "views", "impressions", "clicks", "spend", "orders", "sum");
+
+    private static WbAdStat BuildAdStat(
+        string campaignId,
+        string? campaignName,
+        DateOnly date,
+        JsonElement metrics)
+    {
+        var nmId = ReadLong(metrics, "nmId", "nmID");
+        if (nmId <= 0)
+        {
+            nmId = ReadLong(metrics, "productId", "itemId");
+        }
+
+        return new WbAdStat(
+            date,
+            campaignId,
+            campaignName,
+            nmId > 0 ? nmId.ToString(CultureInfo.InvariantCulture) : null,
+            ToCount(ReadLong(metrics, "views", "impressions")),
+            ToCount(ReadLong(metrics, "clicks")),
+            Math.Max(0m, ReadDecimal(metrics, "spend", "expense")),
+            Math.Max(0m, ReadDecimal(metrics, "sum", "revenue")),
+            ToCount(ReadLong(metrics, "orders")));
+    }
+
+    private static int ToCount(long value)
+        => value <= 0 ? 0 : value >= int.MaxValue ? int.MaxValue : (int)value;
+
+    private static bool HasAnyProperty(JsonElement element, params string[] names)
+    {
+        foreach (var name in names)
+        {
+            if (TryGetProperty(element, name, out _))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static DateOnly? ReadDateOnly(JsonElement element, string name)
+    {
+        var text = ReadText(element, name);
+        if (text is null)
+        {
+            return null;
+        }
+
+        if (DateOnly.TryParseExact(
+            text,
+            "yyyy-MM-dd",
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.None,
+            out var date))
+        {
+            return date;
+        }
+
+        return DateTimeOffset.TryParse(
+            text,
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
+            out var parsed)
+            ? MoscowTime.ToDate(parsed)
+            : null;
     }
 
     private static JsonDocument ParseDocument(string body)

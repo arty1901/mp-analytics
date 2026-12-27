@@ -10,6 +10,8 @@ public sealed class OzonOptions
 
     public string BaseUrl { get; set; } = "https://api-seller.ozon.ru";
 
+    public string PerformanceBaseUrl { get; set; } = "https://performance.ozon.ru";
+
     public TimeSpan RequestTimeout { get; set; } = TimeSpan.FromSeconds(30);
 
     public int MaxRetries { get; set; } = 3;
@@ -35,6 +37,8 @@ public sealed class OzonOptions
     public int StocksPerMinute { get; set; } = 60;
 
     public int PostingsPerMinute { get; set; } = 120;
+
+    public int AdsPerMinute { get; set; } = 60;
 
     public bool IsMock => string.Equals(Mode, MockMode, StringComparison.OrdinalIgnoreCase);
 }

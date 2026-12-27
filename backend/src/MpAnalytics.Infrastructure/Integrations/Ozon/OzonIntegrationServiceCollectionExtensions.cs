@@ -19,8 +19,9 @@ public static class OzonIntegrationServiceCollectionExtensions
                 options => IsSupportedMode(options.Mode),
                 "Integrations:Ozon:Mode must be either Mock or Live.")
             .Validate(
-                options => IsAbsoluteHttpUrl(options.BaseUrl),
-                "Integrations:Ozon:BaseUrl must be an absolute http(s) URL.")
+                options => IsAbsoluteHttpUrl(options.BaseUrl)
+                    && IsAbsoluteHttpUrl(options.PerformanceBaseUrl),
+                "Integrations:Ozon base URLs must be absolute http(s) URLs.")
             .Validate(
                 options => options.RequestTimeout > TimeSpan.Zero,
                 "Integrations:Ozon:RequestTimeout must be positive.")
@@ -42,7 +43,8 @@ public static class OzonIntegrationServiceCollectionExtensions
                     && options.ProductInfoPerMinute > 0
                     && options.PricesPerMinute > 0
                     && options.StocksPerMinute > 0
-                    && options.PostingsPerMinute > 0,
+                    && options.PostingsPerMinute > 0
+                    && options.AdsPerMinute > 0,
                 "Integrations:Ozon rate limits must be positive.")
             .ValidateOnStart();
 

@@ -12,6 +12,7 @@ public sealed class OzonRateLimiter(IOptions<OzonOptions> options, TimeProvider 
         [OzonRateLimitedMethod.Prices] = new SemaphoreSlim(1, 1),
         [OzonRateLimitedMethod.Stocks] = new SemaphoreSlim(1, 1),
         [OzonRateLimitedMethod.Postings] = new SemaphoreSlim(1, 1),
+        [OzonRateLimitedMethod.Ads] = new SemaphoreSlim(1, 1),
     };
     private readonly Dictionary<OzonRateLimitedMethod, DateTimeOffset> nextAllowedAt = [];
 
@@ -46,6 +47,7 @@ public sealed class OzonRateLimiter(IOptions<OzonOptions> options, TimeProvider 
             OzonRateLimitedMethod.Prices => optionsValue.PricesPerMinute,
             OzonRateLimitedMethod.Stocks => optionsValue.StocksPerMinute,
             OzonRateLimitedMethod.Postings => optionsValue.PostingsPerMinute,
+            OzonRateLimitedMethod.Ads => optionsValue.AdsPerMinute,
             _ => throw new InvalidOperationException($"Unknown Ozon rate-limited method '{method}'."),
         };
 

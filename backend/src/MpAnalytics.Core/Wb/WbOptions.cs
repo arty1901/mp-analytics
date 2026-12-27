@@ -16,6 +16,8 @@ public sealed class WbOptions
 
     public string CommonBaseUrl { get; set; } = "https://common-api.wildberries.ru";
 
+    public string AdvertBaseUrl { get; set; } = "https://advert-api.wildberries.ru";
+
     public TimeSpan RequestTimeout { get; set; } = TimeSpan.FromSeconds(30);
 
     public int MaxRetries { get; set; } = 3;
@@ -35,6 +37,8 @@ public sealed class WbOptions
     public int OrdersPerMinute { get; set; } = 1;
 
     public int SalesPerMinute { get; set; } = 1;
+
+    public int AdsPerMinute { get; set; } = 60;
 
     public bool IsMock => string.Equals(Mode, MockMode, StringComparison.OrdinalIgnoreCase);
 }

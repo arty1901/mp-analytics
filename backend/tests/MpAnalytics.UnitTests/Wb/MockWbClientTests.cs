@@ -1,4 +1,5 @@
 using System.Text.Json;
+using MpAnalytics.Core.Metrics;
 using MpAnalytics.Core.Wb;
 using MpAnalytics.Infrastructure.Integrations.Wb;
 
@@ -221,6 +222,72 @@ public sealed class MockWbClientTests
 
         Assert.All(incremental.Items, sale => Assert.True(sale.LastChangeAt >= incrementalFrom));
         Assert.True(incremental.Items.Count < sales.Items.Count);
+    }
+
+    [Fact]
+    public async Task GetAdStatsAsync_Returns30DaysAcross3CampaignsAndProductsDeterministically()
+    {
+        var client = CreateClient();
+
+        var page = await client.GetAdStatsAsync(Token, Now.AddDays(-30), Now, CancellationToken.None);
+        var repeated = await client.GetAdStatsAsync(Token, Now.AddDays(-30), Now, CancellationToken.None);
+
+        using var raw = JsonDocument.Parse(page.RawJson);
+        Assert.Equal(JsonValueKind.Array, raw.RootElement.ValueKind);
+        Assert.Equal(30, page.Items.Select(item => item.Date).Distinct().Count());
+        Assert.Equal(3, page.Items.Select(item => item.CampaignExternalId).Distinct().Count());
+        Assert.Contains(page.Items, item => item.CampaignName is not null);
+        Assert.Contains(page.Items, item => item.ProductExternalId is not null);
+        Assert.Contains(page.Items, item => item.Impressions > 0 && item.Clicks > 0 && item.Spend > 0);
+        Assert.Contains(page.Items, item => item.AttributedRevenue > 0 && item.Orders > 0);
+        Assert.All(page.Items, item =>
+        {
+            Assert.InRange(item.Date, MoscowTime.Today(Now).AddDays(-29), MoscowTime.Today(Now));
+            Assert.False(string.IsNullOrWhiteSpace(item.CampaignExternalId));
+            Assert.True(item.Impressions >= 0);
+            Assert.InRange(item.Clicks, 0, item.Impressions);
+            Assert.True(item.Spend >= 0);
+            Assert.True(item.AttributedRevenue >= 0);
+            Assert.True(item.Orders >= 0);
+        });
+        Assert.Equal(
+            page.Items.Select(item => (item.Date, item.CampaignExternalId, item.ProductExternalId, item.Impressions, item.Clicks, item.Spend, item.AttributedRevenue, item.Orders)),
+            repeated.Items.Select(item => (item.Date, item.CampaignExternalId, item.ProductExternalId, item.Impressions, item.Clicks, item.Spend, item.AttributedRevenue, item.Orders)));
+
+        var recentFrom = MoscowTime.Today(Now).AddDays(-6);
+        var recentTo = MoscowTime.Today(Now).AddDays(-1);
+        var recent = await client.GetAdStatsAsync(
+            Token,
+            MoscowTime.DayStartUtc(recentFrom),
+            MoscowTime.DayEndUtcExclusive(recentTo).AddMinutes(-1),
+            CancellationToken.None);
+
+        Assert.Equal(6, recent.Items.Select(item => item.Date).Distinct().Count());
+        Assert.All(recent.Items, item => Assert.InRange(item.Date, recentFrom, recentTo));
+    }
+
+    [Fact]
+    public async Task GetStockHistoryAsync_ReturnsPastDaysExcludingTodayDeterministically()
+    {
+        var client = CreateClient();
+        var provider = Assert.IsAssignableFrom<IWbStockHistoryProvider>(client);
+        var today = MoscowTime.Today(Now);
+        var from = today.AddDays(-3);
+
+        var history = await provider.GetStockHistoryAsync(Token, from, today, CancellationToken.None);
+        var repeated = await provider.GetStockHistoryAsync(Token, from, today, CancellationToken.None);
+
+        Assert.Equal(3, history.Count);
+        Assert.Equal(
+            [today.AddDays(-3), today.AddDays(-2), today.AddDays(-1)],
+            history.Select(day => day.Date));
+        Assert.All(history, day =>
+        {
+            Assert.Equal(36, day.Items.Count);
+            Assert.Equal(3, day.Items.Select(item => item.WarehouseName).Distinct().Count());
+            Assert.All(day.Items, item => Assert.True(item.Quantity >= 0));
+            Assert.Equal(day.Items, repeated.Single(other => other.Date == day.Date).Items);
+        });
     }
 
     private static MockWbClient CreateClient()

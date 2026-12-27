@@ -445,6 +445,185 @@ public sealed class LiveWbClientTests
     }
 
     [Fact]
+    public async Task GetAdStatsAsync_ListsCampaignsAndParsesFullStatsPerDate()
+    {
+        const string campaignsBody = """
+            {
+              "adverts": [
+                {
+                  "type": 9,
+                  "status": 9,
+                  "count": 2,
+                  "advert_list": [
+                    { "advertId": 501, "changeTime": "2026-12-20T10:00:00Z" },
+                    { "advertId": 502, "changeTime": "2026-12-20T10:00:00Z" }
+                  ]
+                }
+              ]
+            }
+            """;
+        const string firstDayBody = """
+            [
+              {
+                "advertId": 501,
+                "days": [
+                  {
+                    "date": "2026-12-25",
+                    "apps": [
+                      {
+                        "appType": 32,
+                        "nm": [
+                          { "nmId": 100001, "name": "Футболка", "views": 1000, "clicks": 50, "spend": 1200.5, "orders": 3, "sum": 4500.25 },
+                          { "nmId": 100002, "name": "Худи", "views": 500, "clicks": 20, "spend": 800, "orders": 1, "sum": 1500 }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "advertId": 502,
+                "days": [
+                  {
+                    "date": "2026-12-25",
+                    "apps": [
+                      {
+                        "appType": 32,
+                        "nm": [
+                          { "nmId": 100001, "views": 300, "clicks": 15, "spend": 400, "orders": 2, "sum": 2200 }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+            """;
+        const string secondDayBody = """
+            [
+              {
+                "advertId": 501,
+                "days": [
+                  {
+                    "date": "2026-12-26",
+                    "apps": [
+                      {
+                        "appType": 32,
+                        "nm": [
+                          { "nmId": 100003, "views": 250, "clicks": 10, "spend": 300, "orders": 1, "sum": 900 }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+            """;
+        using var server = WireMockServer.Start();
+        server
+            .Given(Request.Create()
+                .WithPath("/adv/v1/promotion/count")
+                .WithHeader("Authorization", Token)
+                .UsingGet())
+            .RespondWith(Response.Create().WithStatusCode(200).WithBody(campaignsBody));
+        server
+            .Given(Request.Create()
+                .WithPath("/adv/v3/fullstats")
+                .WithParam("dates", "2026-12-25")
+                .WithHeader("Authorization", Token)
+                .UsingGet())
+            .RespondWith(Response.Create().WithStatusCode(200).WithBody(firstDayBody));
+        server
+            .Given(Request.Create()
+                .WithPath("/adv/v3/fullstats")
+                .WithParam("dates", "2026-12-26")
+                .WithHeader("Authorization", Token)
+                .UsingGet())
+            .RespondWith(Response.Create().WithStatusCode(200).WithBody(secondDayBody));
+        var rateLimiter = new RecordingRateLimiter();
+        var client = CreateClient(server, rateLimiter: rateLimiter);
+
+        var page = await client.GetAdStatsAsync(
+            Token,
+            new DateTimeOffset(2026, 12, 25, 12, 0, 0, TimeSpan.FromHours(3)),
+            new DateTimeOffset(2026, 12, 26, 12, 0, 0, TimeSpan.FromHours(3)),
+            CancellationToken.None);
+
+        Assert.Equal(4, page.Items.Count);
+        var first = page.Items[0];
+        Assert.Equal(new DateOnly(2026, 12, 25), first.Date);
+        Assert.Equal("501", first.CampaignExternalId);
+        Assert.Equal("100001", first.ProductExternalId);
+        Assert.Equal(1000, first.Impressions);
+        Assert.Equal(50, first.Clicks);
+        Assert.Equal(1200.5m, first.Spend);
+        Assert.Equal(4500.25m, first.AttributedRevenue);
+        Assert.Equal(3, first.Orders);
+        Assert.Contains(page.Items, item => item.CampaignExternalId == "502" && item.Orders == 2);
+        Assert.Contains(page.Items, item => item.Date == new DateOnly(2026, 12, 26) && item.Spend == 300m);
+        Assert.Equal([WbRateLimitedMethod.Ads, WbRateLimitedMethod.Ads, WbRateLimitedMethod.Ads], rateLimiter.Calls);
+        using var raw = JsonDocument.Parse(page.RawJson);
+        Assert.Equal(2, raw.RootElement.GetProperty("fullstats").GetArrayLength());
+        Assert.Equal(JsonValueKind.Object, raw.RootElement.GetProperty("campaigns").ValueKind);
+        Assert.DoesNotContain(Token, page.RawJson, StringComparison.Ordinal);
+        Assert.Equal(3, server.LogEntries.Count);
+        var fullStatsRequests = server.LogEntries
+            .Where(entry => entry.RequestMessage!.Path == "/adv/v3/fullstats")
+            .ToArray();
+        Assert.Equal(2, fullStatsRequests.Length);
+        Assert.All(fullStatsRequests, entry =>
+        {
+            var url = entry.RequestMessage!.Url;
+            Assert.Contains("advert_ids=501", url, StringComparison.Ordinal);
+            Assert.Contains("502", url, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public async Task GetAdStatsAsync_NoCampaigns_SkipsFullStatsRequest()
+    {
+        using var server = WireMockServer.Start();
+        server
+            .Given(Request.Create().WithPath("/adv/v1/promotion/count").UsingGet())
+            .RespondWith(Response.Create().WithStatusCode(200).WithBody("""{"adverts":[]}"""));
+        var rateLimiter = new RecordingRateLimiter();
+        var client = CreateClient(server, rateLimiter: rateLimiter);
+
+        var page = await client.GetAdStatsAsync(
+            Token,
+            new DateTimeOffset(2026, 12, 25, 0, 0, 0, TimeSpan.Zero),
+            new DateTimeOffset(2026, 12, 26, 0, 0, 0, TimeSpan.Zero),
+            CancellationToken.None);
+
+        Assert.Empty(page.Items);
+        Assert.Single(server.LogEntries);
+        Assert.Equal([WbRateLimitedMethod.Ads], rateLimiter.Calls);
+        using var raw = JsonDocument.Parse(page.RawJson);
+        Assert.Equal(0, raw.RootElement.GetProperty("fullstats").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task GetAdStatsAsync_Forbidden_ThrowsWbApiExceptionWithStatus()
+    {
+        using var server = WireMockServer.Start();
+        server
+            .Given(Request.Create().WithPath("/adv/v1/promotion/count").UsingGet())
+            .RespondWith(Response.Create().WithStatusCode(403));
+        var client = CreateClient(server);
+
+        var exception = await Assert.ThrowsAsync<WbApiException>(
+            () => client.GetAdStatsAsync(
+                Token,
+                new DateTimeOffset(2026, 12, 25, 0, 0, 0, TimeSpan.Zero),
+                new DateTimeOffset(2026, 12, 26, 0, 0, 0, TimeSpan.Zero),
+                CancellationToken.None));
+
+        Assert.Equal(403, exception.StatusCode);
+        Assert.DoesNotContain(Token, exception.Message, StringComparison.Ordinal);
+        Assert.Single(server.LogEntries);
+    }
+
+    [Fact]
     public async Task GetStocksAsync_TooManyRequestsWithRetryAfter_RetriesAndSucceeds()
     {
         var handler = new SequenceHandler(
@@ -539,6 +718,7 @@ public sealed class LiveWbClientTests
             PricesBaseUrl = baseUrl,
             StatisticsBaseUrl = baseUrl,
             CommonBaseUrl = baseUrl,
+            AdvertBaseUrl = baseUrl,
             MaxRetries = 2,
             RetryBaseDelay = TimeSpan.FromMilliseconds(10),
             RequestTimeout = TimeSpan.FromSeconds(5),

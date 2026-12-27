@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using MpAnalytics.Core.Accounts;
+using MpAnalytics.Core.Ads;
 using MpAnalytics.Core.Catalog;
 using MpAnalytics.Core.Orders;
 using MpAnalytics.Core.Sales;
@@ -73,6 +74,17 @@ internal sealed record SaleSyncData(
     string? OrderType,
     string? Sticker,
     string? WarehouseName);
+
+internal sealed record AdStatSyncData(
+    DateOnly StatDate,
+    string CampaignExternalId,
+    string? CampaignName,
+    string? ProductExternalId,
+    int Impressions,
+    int Clicks,
+    decimal Spend,
+    decimal AttributedRevenue,
+    int Orders);
 
 internal sealed class SyncUpsertStore(AppDbContext dbContext)
 {
@@ -195,6 +207,156 @@ internal sealed class SyncUpsertStore(AppDbContext dbContext)
         IReadOnlyList<StockSyncData> stocks,
         DateTimeOffset now,
         CancellationToken cancellationToken)
+        => await UpsertStocksAtAsync(
+            account,
+            marketplace,
+            stocks,
+            run.StartedAt,
+            now,
+            cancellationToken);
+
+    public async Task<int> UpsertStockHistoryAsync(
+        Account account,
+        Marketplace marketplace,
+        IReadOnlyList<StockSyncData> stocks,
+        DateTimeOffset capturedAt,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+        => await UpsertStocksAtAsync(
+            account,
+            marketplace,
+            stocks,
+            capturedAt,
+            now,
+            cancellationToken);
+
+    public async Task<int> UpsertAdStatsAsync(
+        Account account,
+        Marketplace marketplace,
+        IReadOnlyList<AdStatSyncData> stats,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        if (stats.Count > 0)
+        {
+            var externalIds = stats
+                .Where(stat => !string.IsNullOrWhiteSpace(stat.ProductExternalId))
+                .Select(stat => stat.ProductExternalId!.Trim())
+                .Distinct(StringComparer.Ordinal)
+                .ToArray();
+            var existingProducts = new List<(string ExternalId, Guid Id)>();
+            if (externalIds.Length > 0)
+            {
+                var rows = await dbContext.Products
+                    .AsNoTracking()
+                    .Where(product => product.AccountId == account.Id
+                        && product.Marketplace == marketplace
+                        && externalIds.Contains(product.ExternalId))
+                    .Select(product => new { product.ExternalId, product.Id })
+                    .ToListAsync(cancellationToken);
+                existingProducts.AddRange(rows.Select(product => (product.ExternalId, product.Id)));
+            }
+
+            var productIdsByExternalId = existingProducts
+                .ToDictionary(product => product.ExternalId, product => product.Id, StringComparer.Ordinal);
+
+            var aggregated = new Dictionary<(DateOnly Date, string CampaignId, string ProductExternalId), AdStatAccumulator>();
+            foreach (var stat in stats)
+            {
+                var campaignId = stat.CampaignExternalId.Trim();
+                if (campaignId.Length == 0)
+                {
+                    continue;
+                }
+
+                var externalId = string.IsNullOrWhiteSpace(stat.ProductExternalId)
+                    ? null
+                    : stat.ProductExternalId.Trim();
+                Guid? productId = null;
+                var keyProductId = string.Empty;
+                if (externalId is not null && productIdsByExternalId.TryGetValue(externalId, out var matchedProductId))
+                {
+                    productId = matchedProductId;
+                    keyProductId = externalId;
+                }
+
+                var key = (stat.StatDate, campaignId, keyProductId);
+                if (!aggregated.TryGetValue(key, out var accumulator))
+                {
+                    accumulator = new AdStatAccumulator();
+                    aggregated[key] = accumulator;
+                }
+
+                accumulator.Add(
+                    stat.CampaignName,
+                    productId,
+                    stat.Impressions,
+                    stat.Clicks,
+                    stat.Spend,
+                    stat.AttributedRevenue,
+                    stat.Orders);
+            }
+
+            if (aggregated.Count > 0)
+            {
+                var dates = aggregated.Keys.Select(key => key.Date).Distinct().ToArray();
+                var campaignIds = aggregated.Keys.Select(key => key.CampaignId).Distinct(StringComparer.Ordinal).ToArray();
+                var existing = await dbContext.AdStats
+                    .Where(stat => stat.AccountId == account.Id
+                        && dates.Contains(stat.StatDate)
+                        && campaignIds.Contains(stat.CampaignExternalId))
+                    .ToListAsync(cancellationToken);
+                var byKey = existing.ToDictionary(stat => (stat.StatDate, stat.CampaignExternalId, stat.ProductExternalId));
+
+                foreach (var (key, accumulator) in aggregated)
+                {
+                    if (byKey.TryGetValue(key, out var stored))
+                    {
+                        stored.Update(
+                            accumulator.CampaignName ?? stored.CampaignName,
+                            accumulator.ProductId,
+                            accumulator.Impressions,
+                            accumulator.Clicks,
+                            accumulator.Spend,
+                            accumulator.AttributedRevenue,
+                            accumulator.Orders,
+                            now);
+                    }
+                    else
+                    {
+                        stored = AdStatDaily.Create(
+                            account.Id,
+                            marketplace,
+                            key.Date,
+                            key.CampaignId,
+                            accumulator.CampaignName,
+                            accumulator.ProductId,
+                            key.ProductExternalId.Length == 0 ? null : key.ProductExternalId,
+                            accumulator.Impressions,
+                            accumulator.Clicks,
+                            accumulator.Spend,
+                            accumulator.AttributedRevenue,
+                            accumulator.Orders,
+                            now);
+                        dbContext.AdStats.Add(stored);
+                        byKey[key] = stored;
+                    }
+                }
+            }
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+        dbContext.ChangeTracker.Clear();
+        return stats.Count;
+    }
+
+    private async Task<int> UpsertStocksAtAsync(
+        Account account,
+        Marketplace marketplace,
+        IReadOnlyList<StockSyncData> stocks,
+        DateTimeOffset capturedAt,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
     {
         if (stocks.Count > 0)
         {
@@ -204,7 +366,6 @@ internal sealed class SyncUpsertStore(AppDbContext dbContext)
                 stocks.Select(stock => new ProductRef(stock.ProductExternalId, stock.VendorCode, stock.Barcode)),
                 now,
                 cancellationToken);
-            var capturedAt = run.StartedAt;
             var productIds = products.Values.Select(product => product.Id).Distinct().ToArray();
             var existing = await dbContext.StockSnapshots
                 .Where(snapshot => snapshot.AccountId == account.Id
@@ -481,5 +642,40 @@ internal sealed class SyncUpsertStore(AppDbContext dbContext)
         }
 
         return result;
+    }
+
+    private sealed class AdStatAccumulator
+    {
+        public string? CampaignName { get; private set; }
+
+        public Guid? ProductId { get; private set; }
+
+        public int Impressions { get; private set; }
+
+        public int Clicks { get; private set; }
+
+        public decimal Spend { get; private set; }
+
+        public decimal AttributedRevenue { get; private set; }
+
+        public int Orders { get; private set; }
+
+        public void Add(
+            string? campaignName,
+            Guid? productId,
+            int impressions,
+            int clicks,
+            decimal spend,
+            decimal attributedRevenue,
+            int orders)
+        {
+            CampaignName ??= campaignName;
+            ProductId ??= productId;
+            Impressions += impressions;
+            Clicks += clicks;
+            Spend += spend;
+            AttributedRevenue += attributedRevenue;
+            Orders += orders;
+        }
     }
 }

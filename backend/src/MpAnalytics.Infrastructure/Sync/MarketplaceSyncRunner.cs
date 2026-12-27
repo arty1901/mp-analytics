@@ -191,6 +191,15 @@ internal abstract partial class MarketplaceSyncRunner(
             expiresAt));
     }
 
+    protected void LogAdsAccessDenied(Guid runId, int statusCode)
+        => LogAdsAccessDeniedCore(logger, DisplayName, runId, statusCode);
+
+    protected void LogAdsKeyMissing(Guid runId)
+        => LogAdsKeyMissingCore(logger, DisplayName, runId);
+
+    protected void LogStockHistoryBackfilled(Guid runId, int days, int snapshots)
+        => LogStockHistoryBackfilledCore(logger, DisplayName, runId, days, snapshots);
+
     private bool TryDecryptCredentials(Account account, out string credentialsJson)
     {
         credentialsJson = string.Empty;
@@ -306,4 +315,28 @@ internal abstract partial class MarketplaceSyncRunner(
         int suggested,
         int ambiguous,
         int dismissed);
+
+    [LoggerMessage(EventId = 2016, Level = LogLevel.Warning,
+        Message = "{Marketplace} ads sync skipped for run {RunId}: access denied (status {StatusCode})")]
+    private static partial void LogAdsAccessDeniedCore(
+        ILogger logger,
+        string marketplace,
+        Guid runId,
+        int statusCode);
+
+    [LoggerMessage(EventId = 2017, Level = LogLevel.Information,
+        Message = "{Marketplace} ads sync skipped for run {RunId}: performance API key is not configured")]
+    private static partial void LogAdsKeyMissingCore(
+        ILogger logger,
+        string marketplace,
+        Guid runId);
+
+    [LoggerMessage(EventId = 2018, Level = LogLevel.Information,
+        Message = "{Marketplace} stock history backfilled for run {RunId}: days={Days}, snapshots={Snapshots}")]
+    private static partial void LogStockHistoryBackfilledCore(
+        ILogger logger,
+        string marketplace,
+        Guid runId,
+        int days,
+        int snapshots);
 }

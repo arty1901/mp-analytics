@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using MpAnalytics.Core.Metrics;
 using MpAnalytics.Core.Ozon;
 
 namespace MpAnalytics.Infrastructure.Integrations.Ozon;
@@ -295,6 +296,162 @@ internal static class OzonJsonParser
         return new OzonPostingsPage(items, hasMore, body);
     }
 
+    public static IReadOnlyList<OzonAdCampaign> ParseAdCampaigns(string body)
+    {
+        using var document = ParseDocument(body);
+        var root = document.RootElement;
+        var campaigns = new List<OzonAdCampaign>();
+        foreach (var element in EnumerateArrays(root, "campaigns", "items"))
+        {
+            if (element.ValueKind != JsonValueKind.Object)
+            {
+                continue;
+            }
+
+            var campaignId = ReadLong(element, "campaignId", "campaign_id");
+            if (campaignId <= 0)
+            {
+                continue;
+            }
+
+            campaigns.Add(new OzonAdCampaign(
+                campaignId,
+                ReadString(element, "name", "title") ?? ReadString(element, "campaignName")));
+        }
+
+        return campaigns
+            .GroupBy(campaign => campaign.CampaignId)
+            .Select(group => group.First())
+            .ToList();
+    }
+
+    public static IReadOnlyList<OzonAdStat> ParseAdStats(
+        string body,
+        DateOnly fallbackDate,
+        IReadOnlyDictionary<string, string?> campaignNames)
+    {
+        if (string.IsNullOrWhiteSpace(body))
+        {
+            return [];
+        }
+
+        using var document = ParseDocument(body);
+        var root = document.RootElement;
+        var items = new List<OzonAdStat>();
+        foreach (var row in EnumerateStatRows(root))
+        {
+            if (row.ValueKind != JsonValueKind.Object)
+            {
+                continue;
+            }
+
+            var campaignId = ReadText(row, "campaignId", "campaign_id")
+                ?? ReadText(row, "campaignID");
+            if (string.IsNullOrWhiteSpace(campaignId))
+            {
+                continue;
+            }
+
+            var date = ReadDateOnly(row, "date") ?? ReadDateOnly(row, "statDate", "stat_date") ?? fallbackDate;
+            var campaignName = ReadString(row, "campaignName", "campaign_name");
+            if (campaignName is null)
+            {
+                campaignNames.TryGetValue(campaignId, out campaignName);
+            }
+
+            var productId = ReadText(row, "productId", "product_id")
+                ?? ReadText(row, "offerId", "offer_id")
+                ?? ReadText(row, "sku");
+            items.Add(new OzonAdStat(
+                date,
+                campaignId,
+                campaignName,
+                string.IsNullOrWhiteSpace(productId) ? null : productId.Trim(),
+                ToCount(ReadLong(row, "views", "impressions")),
+                ToCount(ReadLong(row, "clicks")),
+                Math.Max(0m, ReadDecimal(row, "expense", "moneySpent")),
+                Math.Max(0m, ReadDecimal(row, "sum", "revenue")),
+                ToCount(ReadLong(row, "orders"))));
+        }
+
+        return items;
+    }
+
+    private static JsonElement[] EnumerateArrays(JsonElement root, params string[] names)
+    {
+        if (root.ValueKind == JsonValueKind.Array)
+        {
+            return root.EnumerateArray().ToArray();
+        }
+
+        if (root.ValueKind != JsonValueKind.Object)
+        {
+            return [];
+        }
+
+        foreach (var name in names)
+        {
+            if (TryGetProperty(root, name, out var array) && array.ValueKind == JsonValueKind.Array)
+            {
+                return array.EnumerateArray().ToArray();
+            }
+        }
+
+        if (TryGetProperty(root, "result", out var result))
+        {
+            if (result.ValueKind == JsonValueKind.Array)
+            {
+                return result.EnumerateArray().ToArray();
+            }
+
+            if (result.ValueKind == JsonValueKind.Object)
+            {
+                foreach (var name in names)
+                {
+                    if (TryGetProperty(result, name, out var array) && array.ValueKind == JsonValueKind.Array)
+                    {
+                        return array.EnumerateArray().ToArray();
+                    }
+                }
+            }
+        }
+
+        return [];
+    }
+
+    private static JsonElement[] EnumerateStatRows(JsonElement root)
+        => EnumerateArrays(root, "rows", "statistics", "data", "items");
+
+    private static int ToCount(long value)
+        => value <= 0 ? 0 : value >= int.MaxValue ? int.MaxValue : (int)value;
+
+    private static DateOnly? ReadDateOnly(JsonElement element, string name, string? alternateName = null)
+    {
+        var text = ReadText(element, name, alternateName);
+        if (text is null)
+        {
+            return null;
+        }
+
+        if (DateOnly.TryParseExact(
+            text,
+            "yyyy-MM-dd",
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.None,
+            out var date))
+        {
+            return date;
+        }
+
+        return DateTimeOffset.TryParse(
+            text,
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
+            out var parsed)
+            ? MoscowTime.ToDate(parsed)
+            : null;
+    }
+
     private static JsonDocument ParseDocument(string body)
     {
         try
@@ -444,3 +601,5 @@ internal static class OzonJsonParser
             : null;
     }
 }
+
+internal sealed record OzonAdCampaign(long CampaignId, string? Name);

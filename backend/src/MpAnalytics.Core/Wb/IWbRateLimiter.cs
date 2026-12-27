@@ -7,6 +7,7 @@ public enum WbRateLimitedMethod
     Stocks,
     Orders,
     Sales,
+    Ads,
 }
 
 public interface IWbRateLimiter

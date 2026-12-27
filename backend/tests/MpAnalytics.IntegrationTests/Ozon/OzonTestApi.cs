@@ -63,7 +63,9 @@ internal static class OzonTestApi
 
     internal static async Task<JsonElement> RunFullSyncAsync(HttpClient client)
     {
-        await EnsureOzonCredentialsConfiguredAsync(client);
+        await EnsureOzonCredentialsConfiguredAsync(
+            client,
+            performanceApiKey: ValidMockPerformanceApiKey);
         await WaitForIdleAsync(client);
         using var startResponse = await client.PostAsJsonAsync(
             "/api/v1/sync",

@@ -68,3 +68,18 @@ public sealed record OzonPostingItem(
     string? Name,
     int Quantity,
     decimal Price);
+
+public sealed record OzonAdStat(
+    DateOnly Date,
+    string CampaignExternalId,
+    string? CampaignName,
+    string? ProductExternalId,
+    int Impressions,
+    int Clicks,
+    decimal Spend,
+    decimal AttributedRevenue,
+    int Orders);
+
+public sealed record OzonAdStatsPage(IReadOnlyList<OzonAdStat> Items, string RawJson);
+
+public sealed record OzonStockHistoryDay(DateOnly Date, IReadOnlyList<OzonProductStock> Items);

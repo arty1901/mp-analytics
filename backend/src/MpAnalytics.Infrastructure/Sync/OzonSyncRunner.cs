@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using MpAnalytics.Core.Accounts;
 using MpAnalytics.Core.Catalog;
+using MpAnalytics.Core.Metrics;
 using MpAnalytics.Core.Ozon;
 using MpAnalytics.Core.Sync;
 using MpAnalytics.Infrastructure.Persistence;
@@ -62,6 +63,11 @@ internal sealed class OzonSyncRunner(
             {
                 Prices = await SyncPricesAsync(run, account, credentials, now, cancellationToken),
             });
+            progress.Set(progress.Counts with
+            {
+                Ads = await SyncAdsAsync(run, account, credentials, now, cancellationToken),
+            });
+            await BackfillStockHistoryAsync(run, account, credentials, now, cancellationToken);
         }
 
         progress.Set(progress.Counts with
@@ -304,6 +310,103 @@ internal sealed class OzonSyncRunner(
         }
     }
 
+    private async Task<int> SyncAdsAsync(
+        SyncRun run,
+        Account account,
+        OzonCredentials credentials,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(credentials.PerformanceApiKey))
+        {
+            LogAdsKeyMissing(run.Id);
+            return 0;
+        }
+
+        var from = run.StartedAt - TimeSpan.FromDays(Options.InitialBackfillDays);
+        try
+        {
+            var page = await ozonClient.GetAdStatsAsync(credentials, from, now, cancellationToken);
+            StoreRawPayload(run, account, "ozon.ads", FormatDateKey(from), page.RawJson);
+            return await Store.UpsertAdStatsAsync(
+                account,
+                Marketplace.Ozon,
+                page.Items
+                    .Select(stat => new AdStatSyncData(
+                        stat.Date,
+                        stat.CampaignExternalId,
+                        stat.CampaignName,
+                        stat.ProductExternalId,
+                        stat.Impressions,
+                        stat.Clicks,
+                        stat.Spend,
+                        stat.AttributedRevenue,
+                        stat.Orders))
+                    .ToList(),
+                now,
+                cancellationToken);
+        }
+        catch (OzonApiException exception) when (exception.StatusCode is 401 or 403)
+        {
+            LogAdsAccessDenied(run.Id, exception.StatusCode ?? 0);
+            return 0;
+        }
+    }
+
+    private async Task BackfillStockHistoryAsync(
+        SyncRun run,
+        Account account,
+        OzonCredentials credentials,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        if (ozonClient is not IOzonStockHistoryProvider provider)
+        {
+            return;
+        }
+
+        var today = MoscowTime.ToDate(now);
+        var from = today.AddDays(-Options.InitialBackfillDays);
+        var to = today.AddDays(-1);
+        if (to < from)
+        {
+            return;
+        }
+
+        var history = await provider.GetStockHistoryAsync(credentials, from, to, cancellationToken);
+        var days = 0;
+        var snapshots = 0;
+        foreach (var day in history)
+        {
+            if (day.Date < from || day.Date > to || day.Items.Count == 0)
+            {
+                continue;
+            }
+
+            var capturedAt = MoscowTime.DayEndUtcExclusive(day.Date).AddSeconds(-1);
+            snapshots += await Store.UpsertStockHistoryAsync(
+                account,
+                Marketplace.Ozon,
+                day.Items
+                    .Select(stock => new StockSyncData(
+                        FormatId(stock.ProductId),
+                        stock.OfferId,
+                        Barcode: null,
+                        stock.WarehouseName,
+                        stock.Quantity))
+                    .ToList(),
+                capturedAt,
+                now,
+                cancellationToken);
+            days++;
+        }
+
+        if (days > 0)
+        {
+            LogStockHistoryBackfilled(run.Id, days, snapshots);
+        }
+    }
+
     private static IEnumerable<OrderSyncData> BuildOrderItems(
         OzonPostingType type,
         OzonPosting posting)
@@ -384,6 +487,11 @@ internal sealed class OzonSyncRunner(
 
     private static string FormatCursorKey(string? cursor)
         => $"cursor:{cursor ?? "start"}";
+
+    private static string FormatDateKey(DateTimeOffset value)
+        => string.Create(
+            CultureInfo.InvariantCulture,
+            $"dateFrom:{value.UtcDateTime:yyyy-MM-ddTHH:mm:ss}");
 
     private static string FormatId(long id)
         => id.ToString(CultureInfo.InvariantCulture);

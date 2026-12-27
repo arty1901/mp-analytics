@@ -1,12 +1,14 @@
 using System.Globalization;
 using System.Text.Json;
+using MpAnalytics.Core.Metrics;
 using MpAnalytics.Core.Wb;
 
 namespace MpAnalytics.Infrastructure.Integrations.Wb;
 
-public sealed class MockWbClient(TimeProvider timeProvider) : IWbClient
+public sealed class MockWbClient(TimeProvider timeProvider) : IWbClient, IWbStockHistoryProvider
 {
     public const int HistoryDays = 30;
+    public const int AdHistoryDays = 30;
 
     private static readonly MockProduct[] Products =
     [
@@ -22,6 +24,13 @@ public sealed class MockWbClient(TimeProvider timeProvider) : IWbClient
         new(100010, "BAG-CANVAS-01", "Шоппер из хлопка", "Vladawa", "Шопперы", "2000000000010", 490m, 0m),
         new(100011, "CAP-BASE-01", "Кепка бейсболка", "Vladawa", "Кепки", "2000000000011", 990m, 5m),
         new(100012, "CAP-WINTER-02", "Кепка утеплённая", "Vladawa", "Кепки", "2000000000012", 1290m, 20m),
+    ];
+
+    private static readonly MockAdCampaign[] AdCampaigns =
+    [
+        new(701001, "Поиск: футболки и худи", [100001, 100004, 100005]),
+        new(701002, "Каталог: кружки и термокружки", [100006, 100007, 100008]),
+        new(701003, "Авто: кепки и шопперы", [100010, 100011, 100012]),
     ];
 
     private static readonly string[] Warehouses = ["Коледино", "Казань", "Электросталь"];
@@ -260,6 +269,130 @@ public sealed class MockWbClient(TimeProvider timeProvider) : IWbClient
         return Task.FromResult(new WbDataPage<WbSale>(items, rawJson));
     }
 
+    public Task<WbDataPage<WbAdStat>> GetAdStatsAsync(
+        string token,
+        DateTimeOffset fromDate,
+        DateTimeOffset toDate,
+        CancellationToken cancellationToken)
+    {
+        var today = MoscowTime.ToDate(timeProvider.GetUtcNow());
+        var firstAvailable = today.AddDays(-(AdHistoryDays - 1));
+        var requestedStart = MoscowTime.ToDate(fromDate);
+        var requestedEnd = MoscowTime.ToDate(toDate);
+        var start = requestedStart < firstAvailable ? firstAvailable : requestedStart;
+        var end = requestedEnd > today ? today : requestedEnd;
+        if (end < start)
+        {
+            return Task.FromResult(new WbDataPage<WbAdStat>([], "[]"));
+        }
+
+        var dates = Enumerable
+            .Range(0, end.DayNumber - start.DayNumber + 1)
+            .Select(offset => start.AddDays(offset))
+            .ToArray();
+        var items = new List<WbAdStat>();
+        var rawCampaigns = new List<object>();
+
+        foreach (var campaign in AdCampaigns)
+        {
+            var campaignItems = new List<WbAdStat>();
+            var rawDays = new List<object>();
+            foreach (var date in dates)
+            {
+                var dayItems = campaign.ProductNmIds
+                    .Select(nmId => BuildAdStat(campaign, Products.Single(product => product.NmId == nmId), date))
+                    .ToList();
+                campaignItems.AddRange(dayItems);
+                rawDays.Add(new
+                {
+                    date = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                    apps = new[]
+                    {
+                        new
+                        {
+                            appType = 32,
+                            nm = dayItems.Select(item => new
+                            {
+                                nmId = long.Parse(item.ProductExternalId!, CultureInfo.InvariantCulture),
+                                views = item.Impressions,
+                                clicks = item.Clicks,
+                                spend = item.Spend,
+                                orders = item.Orders,
+                                sum = item.AttributedRevenue,
+                            }).ToArray(),
+                        },
+                    },
+                });
+            }
+
+            items.AddRange(campaignItems);
+            rawCampaigns.Add(new
+            {
+                advertId = campaign.CampaignId,
+                campaignName = campaign.Name,
+                days = rawDays,
+            });
+        }
+
+        var rawJson = JsonSerializer.Serialize(rawCampaigns, RawJsonOptions);
+        return Task.FromResult(new WbDataPage<WbAdStat>(items, rawJson));
+    }
+
+    public Task<IReadOnlyList<WbStockHistoryDay>> GetStockHistoryAsync(
+        string token,
+        DateOnly fromDate,
+        DateOnly toDate,
+        CancellationToken cancellationToken)
+    {
+        var today = MoscowTime.ToDate(timeProvider.GetUtcNow());
+        var lastPastDay = today.AddDays(-1);
+        var end = toDate > lastPastDay ? lastPastDay : toDate;
+        if (end < fromDate)
+        {
+            return Task.FromResult<IReadOnlyList<WbStockHistoryDay>>([]);
+        }
+
+        var days = new List<WbStockHistoryDay>();
+        for (var date = fromDate; date <= end; date = date.AddDays(1))
+        {
+            var day = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            var items = Products
+                .SelectMany(product => Warehouses.Select(warehouse => new WbStock(
+                    product.NmId,
+                    product.VendorCode,
+                    product.Barcode,
+                    warehouse,
+                    QuantityFor(product.NmId, warehouse, day))))
+                .ToArray();
+            days.Add(new WbStockHistoryDay(date, items));
+        }
+
+        return Task.FromResult<IReadOnlyList<WbStockHistoryDay>>(days);
+    }
+
+    private static WbAdStat BuildAdStat(MockAdCampaign campaign, MockProduct product, DateOnly date)
+    {
+        var rng = new DeterministicRng(Fnv1a(
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"wb-mock-ads:{date:yyyy-MM-dd}:{campaign.CampaignId}:{product.NmId}")));
+        var impressions = rng.Next(150, 1500);
+        var clicks = Math.Min(impressions, Math.Max(1, impressions / rng.Next(20, 45)));
+        var orders = rng.Next(0, 100) < 55 ? 0 : Math.Min(clicks, rng.Next(1, 5));
+        var spend = RoundMoney(clicks * (7m + rng.Next(0, 18)));
+        var revenue = RoundMoney(orders * product.FinalPrice);
+        return new WbAdStat(
+            date,
+            campaign.CampaignId.ToString(CultureInfo.InvariantCulture),
+            campaign.Name,
+            product.NmId.ToString(CultureInfo.InvariantCulture),
+            impressions,
+            clicks,
+            spend,
+            revenue,
+            orders);
+    }
+
     private static int QuantityFor(long nmId, string warehouse, string day)
     {
         var hash = Fnv1a($"{nmId}:{warehouse}:{day}");
@@ -437,6 +570,8 @@ public sealed class MockWbClient(TimeProvider timeProvider) : IWbClient
     }
 
     private sealed record MockHistory(List<WbOrder> Orders, List<WbSale> Sales);
+
+    private sealed record MockAdCampaign(long CampaignId, string Name, long[] ProductNmIds);
 
     private struct DeterministicRng(ulong seed)
     {

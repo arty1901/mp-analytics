@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using MpAnalytics.Core.Accounts;
 using MpAnalytics.Core.Catalog;
+using MpAnalytics.Core.Metrics;
 using MpAnalytics.Core.Sync;
 using MpAnalytics.Core.Wb;
 using MpAnalytics.Infrastructure.Persistence;
@@ -60,6 +61,11 @@ internal sealed class WbSyncRunner(
             {
                 Prices = await SyncPricesAsync(run, account, token, now, cancellationToken),
             });
+            progress.Set(progress.Counts with
+            {
+                Ads = await SyncAdsAsync(run, account, token, now, cancellationToken),
+            });
+            await BackfillStockHistoryAsync(run, account, token, now, cancellationToken);
         }
 
         progress.Set(progress.Counts with
@@ -263,6 +269,97 @@ internal sealed class WbSyncRunner(
                 .ToList(),
             now,
             cancellationToken);
+    }
+
+    private async Task<int> SyncAdsAsync(
+        SyncRun run,
+        Account account,
+        string token,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        var from = run.StartedAt - TimeSpan.FromDays(Options.InitialBackfillDays);
+        try
+        {
+            var page = await wbClient.GetAdStatsAsync(token, from, now, cancellationToken);
+            StoreRawPayload(run, account, "wb.ads", FormatDateKey(from), page.RawJson);
+            return await Store.UpsertAdStatsAsync(
+                account,
+                Marketplace.Wb,
+                page.Items
+                    .Select(stat => new AdStatSyncData(
+                        stat.Date,
+                        stat.CampaignExternalId,
+                        stat.CampaignName,
+                        stat.ProductExternalId,
+                        stat.Impressions,
+                        stat.Clicks,
+                        stat.Spend,
+                        stat.AttributedRevenue,
+                        stat.Orders))
+                    .ToList(),
+                now,
+                cancellationToken);
+        }
+        catch (WbApiException exception) when (exception.StatusCode is 401 or 403)
+        {
+            LogAdsAccessDenied(run.Id, exception.StatusCode ?? 0);
+            return 0;
+        }
+    }
+
+    private async Task BackfillStockHistoryAsync(
+        SyncRun run,
+        Account account,
+        string token,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        if (wbClient is not IWbStockHistoryProvider provider)
+        {
+            return;
+        }
+
+        var today = MoscowTime.ToDate(now);
+        var from = today.AddDays(-Options.InitialBackfillDays);
+        var to = today.AddDays(-1);
+        if (to < from)
+        {
+            return;
+        }
+
+        var history = await provider.GetStockHistoryAsync(token, from, to, cancellationToken);
+        var days = 0;
+        var snapshots = 0;
+        foreach (var day in history)
+        {
+            if (day.Date < from || day.Date > to || day.Items.Count == 0)
+            {
+                continue;
+            }
+
+            var capturedAt = MoscowTime.DayEndUtcExclusive(day.Date).AddSeconds(-1);
+            snapshots += await Store.UpsertStockHistoryAsync(
+                account,
+                Marketplace.Wb,
+                day.Items
+                    .Select(stock => new StockSyncData(
+                        FormatId(stock.NmId),
+                        stock.VendorCode,
+                        stock.Barcode,
+                        stock.WarehouseName,
+                        stock.Quantity))
+                    .ToList(),
+                capturedAt,
+                now,
+                cancellationToken);
+            days++;
+        }
+
+        if (days > 0)
+        {
+            LogStockHistoryBackfilled(run.Id, days, snapshots);
+        }
     }
 
     private static string FormatId(long nmId)

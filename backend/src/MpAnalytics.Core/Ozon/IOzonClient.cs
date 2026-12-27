@@ -33,4 +33,10 @@ public interface IOzonClient : IOzonCredentialsValidator
         int offset,
         int limit,
         CancellationToken cancellationToken);
+
+    Task<OzonAdStatsPage> GetAdStatsAsync(
+        OzonCredentials credentials,
+        DateTimeOffset fromDate,
+        DateTimeOffset toDate,
+        CancellationToken cancellationToken);
 }

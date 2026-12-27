@@ -134,6 +134,13 @@ public sealed class OzonPostingsPagingTests(ApiFactory factory)
             CancellationToken cancellationToken)
             => inner.GetStocksAsync(credentials, cursor, limit, cancellationToken);
 
+        public Task<OzonAdStatsPage> GetAdStatsAsync(
+            OzonCredentials credentials,
+            DateTimeOffset fromDate,
+            DateTimeOffset toDate,
+            CancellationToken cancellationToken)
+            => inner.GetAdStatsAsync(credentials, fromDate, toDate, cancellationToken);
+
         public async Task<OzonPostingsPage> GetPostingsAsync(
             OzonCredentials credentials,
             OzonPostingType type,
