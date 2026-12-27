@@ -29,5 +29,10 @@ public interface ISyncRunRepository
 
     Task<int> FailAbandonedAsync(DateTimeOffset now, CancellationToken cancellationToken);
 
+    Task<int> CountFailedSinceAsync(
+        MpAnalytics.Core.Accounts.Marketplace? marketplace,
+        DateTimeOffset since,
+        CancellationToken cancellationToken);
+
     Task SaveAsync(SyncRun run, CancellationToken cancellationToken);
 }

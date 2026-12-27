@@ -96,6 +96,23 @@ public sealed class SyncRunRepository(AppDbContext dbContext) : ISyncRunReposito
         return runningRuns.Count;
     }
 
+    public Task<int> CountFailedSinceAsync(
+        MpAnalytics.Core.Accounts.Marketplace? marketplace,
+        DateTimeOffset since,
+        CancellationToken cancellationToken)
+    {
+        var query = from run in dbContext.SyncRuns.AsNoTracking()
+                    join account in dbContext.Accounts.AsNoTracking() on run.AccountId equals account.Id
+                    where run.Status == SyncRunStatus.Failed && run.StartedAt >= since
+                    select new { run.Id, account.Marketplace };
+        if (marketplace is { } selectedMarketplace)
+        {
+            query = query.Where(row => row.Marketplace == selectedMarketplace);
+        }
+
+        return query.CountAsync(cancellationToken);
+    }
+
     public Task SaveAsync(SyncRun run, CancellationToken cancellationToken)
     {
         if (dbContext.Entry(run).State == EntityState.Detached)
