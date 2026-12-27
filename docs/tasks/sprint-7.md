@@ -4,7 +4,7 @@
 > implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for
 > tracking.
 
-**Статус:** в работе; ветка `feat/sprint-7-dashboards-alerts`.
+**Статус:** выполнено; ветка `feat/sprint-7-dashboards-alerts`.
 
 **Goal:** закрыть FR-6, FR-7.3, FR-7.7–7.10, FR-8, FR-10 (команды алертов,
 синхронизации и настроек), FR-12, FR-14 в объёме спринта 7: шесть новых
@@ -226,29 +226,29 @@ supplies,prices}`.
 
 ## Задачи
 
-- [ ] **Task 1. Общие модели синхронизации и контракты клиентов WB/Ozon.**
+- [x] **Task 1. Общие модели синхронизации и контракты клиентов WB/Ozon.**
   Добавить общие записи аналитики (`FunnelStat`, `ReviewStat`, `QuestionStat`,
   `SearchQueryStat`, `FinanceOperationStat`, `SupplyStat`,
   `CompetitorPriceStat`), методы в `IWbClient`/`IOzonClient`, расширить
   `SyncCounts`/`SyncRun` и тесты. Сначала падающие unit-тесты контрактов.
-- [ ] **Task 2. Core: расчёты шести дашбордов.**
+- [x] **Task 2. Core: расчёты шести дашбордов.**
   Чистые калькуляторы и сервисы с интерфейсами репозиториев: воронка, отзывы
   и вопросы, поиск, финансы/сверка/юнит-экономика, поставки, цены и
   конкуренты; валидация фильтров, периоды/сравнения, серии, сортировки,
   темы отзывов, статусы сверки и цен. Unit-тесты на граничные случаи
   (нулевые знаменатели, пустые данные, фильтры, сравнение периодов).
-- [ ] **Task 3. Core: алерты.**
+- [x] **Task 3. Core: алерты.**
   `AlertRule`, `AlertEvent`, валидация, `AlertService` (CRUD + `CheckAsync`
   с кулдауном, доставкой и журналом), расчёт всех типов правил через
   сервисы метрик, `ISyncRunRepository.CountFailedSinceAsync`. Unit-тесты:
   срабатывание/несрабатывание каждого типа, кулдаун, отключённые правила,
   получатели, ошибки доставки, валидация, пустые данные.
-- [ ] **Task 4. Core: импорт себестоимости.**
+- [x] **Task 4. Core: импорт себестоимости.**
   `CostImport`, `ICostImportRepository`, `ICostImportFileReader`,
   `CostImportService`: валидация файла/строк, upsert, частичный импорт,
   журнал, лимиты. Unit-тесты с fake reader/repository: успех, обновление,
   дубль в файле, ошибки строк, пустой файл, лимиты.
-- [ ] **Task 5. Infrastructure: EF-схема, репозитории и миграция.**
+- [x] **Task 5. Infrastructure: EF-схема, репозитории и миграция.**
   Сущности/конфигурации/`DbSet` для 10 таблиц и новых колонок `sync_runs`;
   `FunnelRepository`, `ReviewsRepository` (+ реализация
   `IReviewInsightsRepository` на реальных отзывах), `SearchRepository`,
@@ -256,7 +256,7 @@ supplies,prices}`.
   `AlertRepository`, `CostImportRepository`, `MetricsRepository`/
   `SyncStatusService` расширения; миграция `AddSprint7DashboardsAlerts`.
   Integration-тесты репозиториев и constraint/upsert-поведения на PostgreSQL.
-- [ ] **Task 6. Интеграции WB/Ozon и синхронизация.**
+- [x] **Task 6. Интеграции WB/Ozon и синхронизация.**
   Mock-генераторы (детерминированные, 30 дней, 12 товаров, разные сценарии
   отзывов/возвратов/штрафов/поставок/цен конкурентов), live-клиенты,
   JSON-парсеры, rate-limiter методы/опции, `SyncUpsertStore` для новых
@@ -264,40 +264,40 @@ supplies,prices}`.
   опциональных источников по 401/403/404, счётчики/свежесть. Unit-тесты
   mock/парсеров/rate-limiter, WireMock live-тесты, integration-тесты
   синхронизации (идемпотентность, повторный запуск, skip 403).
-- [ ] **Task 7. API дашбордов, алертов и импорта.**
+- [x] **Task 7. API дашбордов, алертов и импорта.**
   `DashboardEndpoints` + 6 endpoint'ов/контрактов/мапперов; `AlertEndpoints`
   (rules CRUD, check, events); `CostEndpoints` (`import`, `imports`,
   `import/template`); регистрация сервисов/репозиториев; логи событий
   2084–2099/2150+ без секретов; `MetricRegistry`/summary `notAvailable`
   обновление. Integration-тесты API (auth, фильтры, валидация, 400/404/409,
   права/allowlist, ответы).
-- [ ] **Task 8. Отчёты и XLSX.**
+- [x] **Task 8. Отчёты и XLSX.**
   Новые типы в `ReportJob`, `ReportService.NormalizeType`,
   `ReportProcessor`, `XlsxReportExporter` (KPI/серии/таблицы),
   контракты/UI-список типов; тесты документов/XLSX и интеграционные тесты
   отчётов для новых типов.
-- [ ] **Task 9. AI-инструменты, eval и бот.**
+- [x] **Task 9. AI-инструменты, eval и бот.**
   `AiToolCatalog`/`AiToolSession`: реальные `get_funnel` и
   `get_reviews_summary`, новые типы `generate_report`, `MockChatClient`/
   промпты/схемы/дайджест; DI AI-слоя (EF-репозиторий отзывов, сервис
   воронки); eval-набор и AI unit/integration-тесты; `TelegramBotService`:
   `/alerts`, `/sync`, `/settings`, `/costs` и обновлённый `/help`; тесты
   команд и доставки.
-- [ ] **Task 10. Jobs: Quartz-задача алертов.**
+- [x] **Task 10. Jobs: Quartz-задача алертов.**
   `AlertCheckJob`, `AlertsScheduling`/валидация конфигурации, регистрация в
   `AddSyncJobs`/hosted service, Dev-сид правил; unit/integration-тесты
   планировщика и идемпотентной проверки.
-- [ ] **Task 11. Frontend: дашборды и навигация.**
+- [x] **Task 11. Frontend: дашборды и навигация.**
   `DashboardFilters`/`app-dashboard-filters`, расширение `LineChart` при
   необходимости, 6 страниц + API-сервисы/модели + specs, хаб, маршруты,
   shell (start_param/back/подсветка), `AskAiButton`, Reports-типы,
   обновление существующих specs.
-- [ ] **Task 12. Frontend: себестоимость и алерты.**
+- [x] **Task 12. Frontend: себестоимость и алерты.**
   `CostsApi`/`CostsPage` (`/costs`) со скачиванием шаблона, загрузкой,
   ручной формой, историей, журналом; `AlertsApi` и секция алертов в
   Settings; ссылки навигации; глобальные стили; specs + адаптивность 375px,
   light/dark, доступность.
-- [ ] **Task 13. Документация, демо и финальная проверка.**
+- [x] **Task 13. Документация, демо и финальная проверка.**
   ADR 0011, `docs/metrics.md` (финансы/юнит-экономика/новые дашборды/
   алерты), `docs/ai.md`, `README.md` (Sprint 7, API, конфиг, ограничения),
   `CHANGELOG.md`, отметки в `docs/tasks/sprint-7.md`, `scripts/seed-demo.sh`

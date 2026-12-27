@@ -44,25 +44,16 @@
   `cogs_complete = units_without_cost == 0`; COGS и валовая прибыль считаются
   только по известным SKU и показываются с пометкой неполноты.
 
-## Финансовые метрики без данных (спринт 3)
+## Финансовые метрики (спринт 7)
 
-Финансовые отчёты маркетплейсов ещё не синхронизированы (FR-2.2, FR-3.2 —
-спринт 7), поэтому следующие метрики в реестре помечены `available = false` с
-примечанием «нет данных: финансы маркетплейсов не синхронизированы» и не
-вычисляются из предположений:
-
-| Код | Название | Плановая формула |
-|---|---|---|
-| `commission` | Комиссия МП | Σ комиссий из финансовых отчётов WB/Ozon |
-| `logistics` | Логистика | Σ логистики и обработки из финансовых отчётов |
-| `storage` | Хранение | Σ хранения из финансовых отчётов |
-| `acquiring` | Эквайринг | Σ эквайринга из финансовых отчётов |
-| `net_revenue` | Net revenue | `gmv_bought − commission − logistics − storage − acquiring − удержания/штрафы` |
-| `contribution_margin` | Contribution margin | `net_revenue − ads − cogs` (упаковка и прочие затраты включены в `total_unit_cost`) |
-
-Рекламные метрики `ads`, `drr`, `roas` в спринте 5 стали доступными: источник
-`ad_stats_daily` синхронизируется из WB Adv / Ozon Performance (раздел
-«Метрики дашбордов» ниже).
+После синхронизации `finance_operations` метрики `commission`, `logistics`,
+`storage`, `acquiring`, `net_revenue`, `contribution_margin` доступны в
+реестре (`available = true`) с примечанием «дашборд „Финансы“ и
+юнит-экономика». Сводка P&L намеренно остаётся валовой
+(`gross_profit = gmv_bought − cogs`), а удержания, сверка и contribution
+margin доступны в дашборде «Финансы» (формулы — ниже). Рекламные метрики
+`ads`, `drr`, `roas` стали доступными ещё в спринте 5: источник
+`ad_stats_daily` синхронизируется из WB Adv / Ozon Performance.
 
 ## Метрики дашбордов (спринт 5)
 
@@ -190,11 +181,187 @@
   с общими фильтрами, графиками, drill-down и экспортом XLSX; все метрики
   вычисляются только на backend.
 
+## Метрики дашбордов (спринт 7)
+
+Все шесть дашбордов используют МСК-периоды (включительно, максимум 366 дней)
+и сравнение с предыдущим периодом той же длины там, где оно предусмотрено.
+Деньги округляются до 2 знаков, проценты — до 2 знаков (`AwayFromZero`).
+Фильтры `marketplace`, `category`, `sku` нормализуются и применяются к
+выборке; для поставок доступен фильтр `warehouse`.
+
+### Воронка
+
+Источник — `funnel_daily` (день МСК, маркетплейс, товар, просмотры, корзина,
+заказы, выкупы). Показатели суммируются по выбранным дням и SKU:
+
+- `view_to_cart_percent = add_to_cart / views × 100`;
+- `cart_to_order_percent = orders / add_to_cart × 100`;
+- `order_to_buyout_percent = buyouts / orders × 100`;
+- `overall_conversion_percent = buyouts / views × 100`.
+
+При нулевом знаменателе процент — `null`. Таблица по SKU сортируется по
+убыванию просмотров, затем выкупов, затем артикула; серия — по каждому дню
+периода.
+
+### Отзывы и вопросы
+
+Источники — `reviews` и `questions` (даты создания/ответа в UTC, фильтрация
+периода по дате МСК; тексты очищаются `ReviewTextSanitizer`).
+
+- `average_rating` — средняя оценка 1–5, `null` без отзывов;
+  распределение считается по оценкам 1–5.
+- Позитивные — оценка 4–5★, негативные — 1–2★, нейтральные — 3★;
+  `positive_percent` и `negative_percent` — доли от числа отзывов.
+- `response_rate_percent = отзывы с responded_at / все отзывы × 100`;
+  `average_response_hours` — среднее (responded_at − created_at) в часах
+  среди отвеченных (отрицательные значения обрезаются до 0).
+- `question_answer_rate_percent = вопросы с answered_at / все вопросы × 100`.
+- Темы — детерминированные правила по ключевым словам очищенного текста;
+  для негативных тем знаменатель — число негативных отзывов, для
+  позитивных — позитивных; возвращается до 8 тем с ненулевым count.
+- Примеры — до 10 последних отзывов с непустым очищенным текстом.
+
+### Поиск
+
+Источник — `search_query_daily`; знаменатель доли заказов из поиска —
+уникальные заказы из `orders`/`order_items` за тот же период и фильтры.
+
+- `ctr_percent = clicks / impressions × 100`;
+- `click_to_order_percent = orders / clicks × 100`;
+- `order_share_percent = заказы из поисковых строк / все заказы × 100`;
+- `average_position` — средневзвешенная позиция по строкам с `position > 0`,
+  вес — `max(1, impressions)`, `null` без позиций;
+- `unique_queries` — число различных запросов (trim, без учёта регистра);
+- топ-запросы — до 20 строк, сортировка по заказам, выручке, кликам и
+  тексту запроса; таблица по SKU — по тем же агрегатам.
+
+### Финансы, сверка и юнит-экономика
+
+Источник операций — `finance_operations`; суммы хранятся положительными,
+тип операции нормализуется (`sale`, `commission`, `logistics`, `storage`,
+`acquiring`, `penalty`, `deduction`, `payout`, `other`). День операции — по
+дате МСК; расходы (COGS) и реклама берутся из `sales`, `cost_history` и
+`ad_stats_daily` за тот же период.
+
+- `revenue = Σ sale`; удержания — `commission`, `logistics`, `storage`,
+  `acquiring`, `penalties` (`penalty`), `deductions` (`deduction`),
+  `other_deductions` (`other`); `payouts = Σ payout`;
+- `total_deductions = commission + logistics + storage + acquiring + penalties
+  + deductions + other_deductions`;
+- `net_revenue = revenue − total_deductions`;
+- `cogs = Σ total_unit_cost × sales.quantity` по версии `cost_history` на
+  дату продажи МСК; `units_without_cost` — не-сторно единицы без версии;
+- `ads = Σ ad_stats_daily.spend`; `contribution_margin = net_revenue − cogs
+  − ads`; `contribution_margin_percent = contribution_margin / revenue × 100`
+  (`null` при `revenue <= 0`);
+- `gmv_ordered`, `gmv_bought`, `orders`, `buyouts`, `units_bought` — по тем же
+  правилам, что в сводке; в таблице по SKU
+  `contribution_per_unit = contribution_margin / units_bought` (`null` при
+  нулевых единицах), `sales_revenue = Σ sales.finished_price`.
+- **Сверка**: сравниваются `sales_gmv` (выкупленный GMV) и `finance_revenue`
+  (сумма операций продаж). Если операций продаж нет — статус `unavailable`,
+  `difference = sales_gmv`, `difference_percent = null`. Иначе
+  `difference = sales_gmv − finance_revenue`,
+  `difference_percent = |difference| / max(|sales_gmv|, |finance_revenue|) × 100`
+  и статус `matched`, если `|difference| <= max(1 ₽; |finance_revenue| × 1%)`,
+  иначе `mismatch`. `finance_orders_count` — число уникальных номеров заказов
+  в операциях продаж (если они заполнены). Сверка считается и для текущего,
+  и для предыдущего периода.
+- Таблица операций — до 50 последних операций выбранного периода/фильтров,
+  серия — по дням (revenue, total_deductions, net_revenue, cogs, ads,
+  contribution_margin, operations_count).
+
+### Поставки и приёмка
+
+Источник — `supplies`; период и серия определяются по `planned_at` в МСК.
+
+- `planned_units`, `accepted_units`, `rejected_units` — суммы;
+  `discrepancy_units = Σ max(0, planned_units − accepted_units)`;
+- `acceptance_rate_percent = accepted_units / planned_units × 100`;
+- `on_time_percent = принятые в срок / поставки с accepted_at × 100`, где
+  «в срок» — `accepted_at <= planned_at`;
+- `average_acceptance_days` — среднее
+  `max(0, accepted_at − (shipped_at ?? planned_at))` в днях среди принятых,
+  `null` без принятых;
+- статусы нормализуются (`planned`, `shipped`, `in_transit`, `accepted`,
+  `discrepancy`, `other`) с русскими подписями; разбивка по складам
+  (`Не указан` для пустого) и список поставок сортируются по дате плана.
+
+### Цены и конкуренты
+
+Источники — `prices_snapshot` (последний снимок товара в периоде) и
+`competitor_prices` (Ozon). Период фильтрует снимки по `captured_at` (МСК),
+цены конкурентов — по `observed_date`.
+
+- Для товара берутся последний снимок собственной цены (`final_price`,
+  скидка) и записи конкурентов за **последнюю** дату наблюдения в периоде;
+  конкуренты дедуплицируются по имени (последняя цена).
+- `competitor_min_price`, `competitor_average_price`, `competitor_max_price`,
+  `cheapest_competitor_name`, `competitor_count`;
+- `price_index_percent = own_price / competitor_average_price × 100` при
+  `own_price > 0` и средней цене конкурентов `> 0`, иначе `null`;
+- статус: `cheaper` — `own_price < средняя`, `more_expensive` —
+  `own_price > средняя`, `equal` — равна, `no_data` — нет цены конкурентов
+  (или собственной); итоги `cheaper_count`/`equal_count`/
+  `more_expensive_count` считаются по статусам.
+- Серия: в день с ценами конкурентов — средние собственная/конкурентная
+  цены и число товаров; иначе — средняя собственная цена по последним
+  снимкам дня и `null` для конкурентной. Для WB конкуренты недоступны:
+  `competitor_data_available = false`, список конкурентов пуст, UI показывает
+  пояснение и только собственные цены.
+
+### Условия срабатывания алертов
+
+Окно правила — последние `window_days` дней включая сегодня МСК; сравнение
+идёт с предыдущим периодом той же длины. Правило срабатывает при выполнении
+условия; после срабатывания действует кулдаун `cooldown_minutes` (0 — без
+кулдауна). Отключённые правила и правила в кулдауне пропускаются.
+
+| Тип | Условие |
+|---|---|
+| `oos` | есть SKU с `oos_days >= threshold` (1..366) в окне |
+| `sales_drop` | `previous.units_bought > 0`, падение `(previous − current) / previous × 100 >= threshold` % |
+| `revenue_drop` | `previous.gmv_bought > 0`, падение `(previous − current) / previous × 100 >= threshold` % |
+| `drr_high` | `drr_percent >= threshold` % (0..1000) |
+| `rating_low` | есть отзывы и `average_rating <= threshold` (0..5) |
+| `returns_growth` | `previous.returns > 0`, рост `(current − previous) / previous × 100 >= threshold` % |
+| `fine` | `penalties + deductions >= threshold` ₽ |
+| `sync_failure` | число неуспешных `sync_runs` с начала окна МСК `>= ceil(threshold)` (минимум 1) |
+| `price_low` | есть SKU с `own_price > 0` и `own_price < threshold` ₽ |
+
+Событие содержит `type`, `severity` (`critical` для `sync_failure` и `fine`,
+иначе `warning`), `title`, `message`, `trigger_value`, `threshold_value`,
+`entity_key`, `triggered_at`, `delivered_at`/`delivery_error`.
+
+## Реализация и отображение (спринт 7)
+
+- API (Bearer): `GET /api/v1/dashboard/{funnel,reviews,search,finance,
+  supplies,prices}`; фильтры `from`/`to`/`marketplace` плюс `category`/`sku`
+  (для поставок — `warehouse`); некорректные даты/период/длинные фильтры —
+  `400 ProblemDetails`.
+- `GET /api/v1/metrics` теперь возвращает все финансовые метрики с
+  `available = true` и примечанием о дашборде «Финансы»; `notAvailable` в
+  `GET /api/v1/dashboard/summary` пуст, а UI/бот дают пояснение о переходе в
+  «Финансы».
+- XLSX-отчёты: `POST /api/v1/reports` принимает типы `summary|assortment|
+  stocks|ads|funnel|reviews|search|finance|supplies|prices`; фильтры
+  `category|sku|warehouse` применяются к соответствующим дашбордам.
+- Mini App: хаб `/dashboards` (9 карточек) и lazy-экраны
+  `/dashboards/{funnel,reviews,search,finance,supplies,prices}` с общим
+  `app-dashboard-filters`, графиками, KPI, scroll-таблицами, drill-down,
+  экспортом XLSX и кнопкой «Спросить ИИ»; `/costs` и секция «Алерты» в
+  `/settings`; `start_param` и `BackButton` поддерживают новые маршруты.
+- Синхронизация новых источников выполняется полным запуском WB/Ozon;
+  счётчики и свежесть отдаются в `GET /api/v1/sync/status`. В Development
+  mock-данные покрывают 30 дней, а `Dev:SeedMockAlerts` создаёт три
+  демо-правила алертов.
+- `POST /api/v1/costs/import` и журнал `cost_imports`: частичный импорт
+  валидных строк, ошибки с номером строки, лимиты 2 МиБ и 5000 строк; см.
+  ADR 0011.
+
 ## Плановые метрики следующих спринтов
 
-Не входят в спринт 5 и появятся вместе с соответствующими источниками данных:
-воронка и конверсии (FR-7.3), рейтинг/тональность отзывов (FR-7.7),
-поисковые запросы (FR-7.8), сверка финансов (FR-7.9), return rate по
-доставленным (уточнится после синхронизации возвратов Ozon), финансовые
-метрики `commission`/`logistics`/`storage`/`acquiring`/`net_revenue`/
-`contribution_margin` (после синхронизации финансовых отчётов).
+Не входят в спринт 7 и появятся вместе с соответствующими источниками данных:
+return rate по доставленным (уточнится после синхронизации возвратов Ozon),
+юнит-экономика по логистическим тарифам и налогам сверх текущих удержаний,
+прогнозирование спроса и сценарное планирование.

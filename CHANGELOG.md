@@ -284,6 +284,69 @@
 - `scripts/seed-demo.sh`: шаг 7/7 — демо-вопрос `POST /api/v1/ai/ask`
   («Почему упала выручка?») с выводом инструментов, лимита, ответа и таблицы;
   README дополнен Sprint 6, endpoint, конфигурацией `Ai:*` и ограничениями.
+- Спринт 7 (дашборды, алерты, импорт себестоимости): план
+  `docs/tasks/sprint-7.md`, ADR 0011, обновлённые `docs/metrics.md`,
+  `docs/ai.md` и README.
+- Core: детерминированные сервисы и калькуляторы `FunnelMetricsService`,
+  `ReviewsMetricsService` (кроме рейтинга и тем, sanitizer до API/AI/лога),
+  `SearchMetricsService`, `FinanceMetricsService` (выручка, удержания,
+  `net_revenue`, сверка `matched`/`mismatch`/`unavailable`, COGS, реклама,
+  contribution margin и юнит-экономика по SKU), `SuppliesMetricsService`,
+  `PricesMetricsService` (Ozon-конкуренты, честное отсутствие данных WB);
+  unit-тесты граничных случаев и фильтров.
+- Core: `AlertRule`/`AlertEvent`/`AlertRuleTypes` (9 типов), `AlertService`
+  (валидация, кулдаун, оценка через метрики и `ISyncRunRepository`, доставка
+  получателям, сохранение `deliveryError`), `AlertCheckRunner`/`AlertCheckGate`
+  и `CostImport`/`CostImportService`/`ICostImportRepository`/
+  `ICostImportFileReader` (частичный импорт, upsert `(sku, effective_from)`,
+  последняя строка побеждает, журнал, лимиты 2 МиБ/5000 строк/200 ошибок);
+  unit-тесты.
+- Infrastructure: миграция `AddSprint7DashboardsAlerts` (таблицы
+  `funnel_daily`, `reviews`, `questions`, `search_query_daily`,
+  `finance_operations`, `supplies`, `competitor_prices`, `alert_rules`,
+  `alerts`, `cost_imports`, новые колонки `sync_runs`, уникальные и
+  поисковые индексы), EF-репозитории новых дашбордов, алертов и импорта,
+  `ReviewInsightsRepository` поверх синхронизированных отзывов,
+  `CostImportFileReader` (XLSX ClosedXML, CSV/1С с `;`/`,`/таб, BOM,
+  UTF-8/Windows-1251) и XLSX-шаблон; интеграционные тесты на PostgreSQL.
+- Интеграции WB/Ozon: mock- и live-источники воронки, отзывов, вопросов,
+  поисковых запросов, финансовых операций, поставок и цен конкурентов Ozon;
+  идемпотентный upsert, raw-слой, пропуск опциональных источников при
+  401/403/404, счётчики и свежесть новых источников в `/api/v1/sync/status`;
+  WireMock-тесты live-контрактов и интеграционные тесты синхронизации.
+- API: `GET /api/v1/dashboard/{funnel,reviews,search,finance,supplies,prices}`,
+  `/api/v1/alerts/rules` (CRUD), `POST /api/v1/alerts/check`,
+  `GET /api/v1/alerts/events`, `POST /api/v1/costs/import`,
+  `GET /api/v1/costs/imports`, `GET /api/v1/costs/import/template`;
+  `MetricRegistry` с доступными финансовыми метриками и ссылкой на дашборд,
+  пустой `notAvailable` сводки и пояснение в `SummaryTextFormatter`; лимит
+  тела запроса `RateLimiting:MaxRequestBodyBytes` увеличен до 4 МиБ;
+  `ProblemDetails` 400/404/409 и логи без секретов/ПДн.
+- Отчёты: 10 типов (`summary`, `assortment`, `stocks`, `ads`, `funnel`,
+  `reviews`, `search`, `finance`, `supplies`, `prices`), KPI/серии/таблицы
+  новых дашбордов в документах и XLSX-листах; фильтры `category`/`sku`/
+  `warehouse`; тесты экспортёра и отчётов.
+- AI и бот: `get_funnel` на реальном `FunnelMetricsService`,
+  `get_reviews_summary` на EF-отзывах, 10 типов в `generate_report`,
+  обновлённые промпты/схемы/`MockChatClient`, факты воронки и отзывов в
+  недельном дайджесте, eval-набор из 28 вопросов (28/28); команды бота
+  `/alerts`, `/sync`, `/settings`, `/costs`, обновлённый `/help`.
+- Jobs: `AlertCheckJob` с `[DisallowConcurrentExecution]`, секция
+  `Alerts:Scheduling` (`Enabled`, `Cron=0 */15 * * * ?`, валидация с
+  `Sync:Scheduling:TimeZone`), регистрация в расписании (9 задач),
+  идемпотентный Dev-сид трёх правил (`Dev:SeedMockAlerts`).
+- Mini App: общий `app-dashboard-filters`, расширение `LineChart` и
+  `ChartValueFormat`, шесть новых страниц `/dashboards/funnel|reviews|search|
+  finance|supplies|prices` (KPI, графики, таблицы, drill-down, экспорт XLSX,
+  «Спросить ИИ»), хаб из 9 карточек, маршруты/`start_param`/`BackButton`;
+  страница `/costs` (импорт с ошибками, шаблон, ручная форма, история,
+  журнал); секция «Алерты» в `/settings`; новые типы и фильтры отчётов,
+  обновлённые «Сводка» и «Настройки»; глобальные стили, 375px, light/dark,
+  доступность; Vitest-спеки API, страниц, фильтров, shell и отчётов.
+- `scripts/seed-demo.sh`: 9 шагов — синхронизация WB/Ozon с новыми
+  счётчиками, каталог, P&L и все девять дашбордов, XLSX-отчёт, вопрос ИИ,
+  импорт демо-CSV себестоимости с частичными ошибками, проверка алертов и
+  постановка `/help` в webhook бота.
 
 ### Fixed
 
@@ -327,6 +390,14 @@
   кэш и fallback не превращают ошибку провайдера в 5xx; системные промпты
   защищают от prompt-injection и запрещают модели считать числа; ключ
   `Ai:ApiKey` обязателен только в Production/Live и задаётся окружением.
+- Спринт 7: тексты отзывов и вопросов очищаются `ReviewTextSanitizer` до
+  сохранения/отдачи в API, AI и логи, ПДн авторов не синхронизируются; логи
+  дашбордов, алертов и импорта (события 2084–2089, 2150–2153, 2160–2161,
+  2071) не содержат секретов, chat ID, Telegram ID, JWT и текстов отзывов;
+  `POST /api/v1/costs/import` проверяет base64, имя файла, лимиты 2 МиБ/5000
+  строк и хранит до 200 ошибок, тело запроса ограничено 4 МиБ; при сбое
+  доставки алерта сохраняется безопасный `deliveryError`, получатели не
+  логируются; входящие файлы через Telegram-бота не принимаются.
 
 ### Changed
 
