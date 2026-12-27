@@ -1,4 +1,4 @@
-import { PercentPipe, formatPercent, formatSignedPercent } from './percent.pipe';
+import { PercentPipe, SignedPercentPipe, formatPercent, formatSignedPercent } from './percent.pipe';
 
 describe('percent formatting', () => {
   it('formats percentages with a comma', () => {
@@ -15,7 +15,8 @@ describe('percent formatting', () => {
     expect(formatSignedPercent(null)).toBe('—');
   });
 
-  it('works through the pipe', () => {
+  it('works through the pipes', () => {
     expect(new PercentPipe().transform(48.96)).toBe('48,96%');
+    expect(new SignedPercentPipe().transform(12.34)).toBe('+12,3%');
   });
 });

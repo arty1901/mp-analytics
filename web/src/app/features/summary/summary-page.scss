@@ -3,17 +3,139 @@
 }
 
 .summary {
-  box-sizing: border-box;
-  max-width: 720px;
-  margin: 0 auto;
-  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
 }
 
 h1 {
-  margin: 0 0 16px;
+  margin: 0;
   font: var(--mat-sys-headline-medium);
 }
 
-mat-card {
+.summary-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.marketplace-filter {
+  align-self: flex-start;
+}
+
+.summary-period {
+  margin: 0;
+  color: var(--app-hint);
+  font: var(--mat-sys-body-small);
+}
+
+.summary-loading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--app-hint);
+  font: var(--mat-sys-body-medium);
+}
+
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+}
+
+.kpi-card {
   border-radius: 16px;
+  background: var(--app-card-bg);
+}
+
+.kpi-card mat-card-content {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.kpi-label {
+  color: var(--app-hint);
+  font: var(--mat-sys-label-medium);
+}
+
+.kpi-value {
+  font: var(--mat-sys-title-large);
+  font-weight: 700;
+}
+
+.kpi-change {
+  color: var(--app-hint);
+  font: var(--mat-sys-body-small);
+}
+
+.summary-warning {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, #e58e26 16%, transparent);
+  color: var(--app-text);
+  font: var(--mat-sys-body-small);
+}
+
+.summary-section {
+  border-radius: 16px;
+  background: var(--app-card-bg);
+}
+
+.summary-section mat-card-content {
+  padding-top: 8px;
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+.summary-table {
+  width: 100%;
+  border-collapse: collapse;
+  font: var(--mat-sys-body-small);
+  white-space: nowrap;
+}
+
+.summary-table th,
+.summary-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--app-border);
+  text-align: right;
+}
+
+.summary-table th:first-child,
+.summary-table td:first-child {
+  text-align: left;
+}
+
+.summary-table th {
+  color: var(--app-hint);
+  font: var(--mat-sys-label-small);
+}
+
+.summary-unavailable ul {
+  margin: 8px 0 0;
+  padding-left: 20px;
+  columns: 2;
+  font: var(--mat-sys-body-small);
+}
+
+.summary-error-text {
+  margin: 0;
+  color: var(--app-error);
+  font: var(--mat-sys-body-small);
+}
+
+.summary-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+  padding-bottom: 8px;
+}
+
+.summary-error mat-card-content p {
+  margin: 0;
 }

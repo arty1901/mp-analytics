@@ -1,84 +1,53 @@
+import { TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
-import { ChartFactory } from './chart-factory';
+import {
+  CHART_CONSTRUCTOR,
+  ChartFactory,
+  type ChartInstanceLike,
+  type LineChartDatasetInput,
+} from './chart-factory';
 
-interface FakeChartData {
-  labels: unknown;
-  datasets: Record<string, unknown>[];
-}
-
-interface FakeChartInstance {
-  canvas: unknown;
-  config: { type: string; data: FakeChartData; options: Record<string, unknown> };
-  data: FakeChartData;
+interface FakeChartConfig {
+  type: string;
+  data: { labels: unknown; datasets: Record<string, unknown>[] };
   options: Record<string, unknown>;
-  destroy: ReturnType<typeof vi.fn>;
-  update: ReturnType<typeof vi.fn>;
 }
 
-const chartMocks = vi.hoisted(() => {
-  const instances: FakeChartInstance[] = [];
-  const register = vi.fn();
+class FakeChart implements ChartInstanceLike {
+  readonly destroy = vi.fn();
+  readonly update = vi.fn();
+  readonly data: FakeChartConfig['data'];
 
-  class FakeChart {
-    data: FakeChartData;
-    options: Record<string, unknown>;
-    destroy = vi.fn();
-    update = vi.fn();
-
-    constructor(
-      canvas: unknown,
-      config: { type: string; data: FakeChartData; options: Record<string, unknown> },
-    ) {
-      this.data = config.data;
-      this.options = config.options;
-      instances.push({
-        canvas,
-        config,
-        data: this.data,
-        options: this.options,
-        destroy: this.destroy,
-        update: this.update,
-      });
-    }
-
-    static register = register;
+  constructor(
+    readonly canvas: HTMLCanvasElement,
+    readonly config: FakeChartConfig,
+  ) {
+    this.data = config.data;
+    FakeChart.instances.push(this);
   }
 
-  return { instances, register, FakeChart };
-});
-
-vi.mock('chart.js', () => ({
-  Chart: chartMocks.FakeChart,
-  LineController: {},
-  LineElement: {},
-  PointElement: {},
-  LinearScale: {},
-  CategoryScale: {},
-  Tooltip: {},
-  Legend: {},
-  Filler: {},
-}));
+  static readonly instances: FakeChart[] = [];
+}
 
 describe('ChartFactory', () => {
   beforeEach(() => {
-    chartMocks.instances.length = 0;
-    chartMocks.register.mockClear();
+    FakeChart.instances.length = 0;
   });
 
-  it('registers Chart.js components and builds line chart configuration', () => {
-    const factory = new ChartFactory();
-    expect(chartMocks.register).toHaveBeenCalledTimes(1);
-
-    const canvas = document.createElement('canvas');
-    const chart = factory.create(canvas, {
-      labels: ['27.12'],
-      datasets: [{ label: 'GMV', data: [100], color: '#ff0000' }],
+  it('builds line chart configuration and wraps the chart instance', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: CHART_CONSTRUCTOR, useValue: FakeChart }],
     });
+    const factory = TestBed.inject(ChartFactory);
+    const canvas = document.createElement('canvas');
+    const datasets: LineChartDatasetInput[] = [{ label: 'GMV', data: [100], color: '#ff0000' }];
 
-    expect(chartMocks.instances).toHaveLength(1);
-    const instance = chartMocks.instances[0]!;
+    const chart = factory.create(canvas, { labels: ['27.12'], datasets });
+
+    const instance = FakeChart.instances[0]!;
     expect(instance.canvas).toBe(canvas);
     expect(instance.config.type).toBe('line');
+    expect(instance.config.data.labels).toEqual(['27.12']);
     expect(instance.config.data.datasets[0]).toMatchObject({
       label: 'GMV',
       data: [100],

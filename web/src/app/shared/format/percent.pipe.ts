@@ -28,3 +28,10 @@ export class PercentPipe implements PipeTransform {
     return formatPercent(value);
   }
 }
+
+@Pipe({ name: 'appSignedPercent' })
+export class SignedPercentPipe implements PipeTransform {
+  transform(value: number | null | undefined): string {
+    return formatSignedPercent(value);
+  }
+}

@@ -1,12 +1,269 @@
 <section class="summary">
   <h1>Сводка</h1>
-  <mat-card appearance="outlined">
-    <mat-card-header>
-      <mat-card-title>Данные появятся позже</mat-card-title>
-      <mat-card-subtitle>Спринт 0 — только каркас приложения</mat-card-subtitle>
-    </mat-card-header>
-    <mat-card-content>
-      <p>Раздел «Сводка» будет наполняться в следующих спринтах.</p>
-    </mat-card-content>
-  </mat-card>
+
+  <div class="summary-filters">
+    <app-period-selector [(period)]="period" />
+    <mat-button-toggle-group
+      class="marketplace-filter"
+      [value]="marketplace()"
+      (change)="onMarketplaceChange($event)"
+      aria-label="Маркетплейс"
+    >
+      <mat-button-toggle value="">Все</mat-button-toggle>
+      <mat-button-toggle value="wb">WB</mat-button-toggle>
+      <mat-button-toggle value="ozon">Ozon</mat-button-toggle>
+    </mat-button-toggle-group>
+  </div>
+
+  @if (error()) {
+    <mat-card appearance="outlined" class="summary-error" role="alert">
+      <mat-card-content>
+        <p>{{ error() }}</p>
+      </mat-card-content>
+      <mat-card-actions>
+        <button mat-stroked-button type="button" (click)="reload()">Повторить</button>
+      </mat-card-actions>
+    </mat-card>
+  }
+
+  @if (loading()) {
+    <div class="summary-loading" aria-live="polite">
+      <mat-spinner diameter="28" />
+      <span>Загружаем сводку…</span>
+    </div>
+  }
+
+  @if (summary(); as data) {
+    <p class="summary-period">
+      Период: {{ data.from | appMskDate }} – {{ data.to | appMskDate }} · предыдущий:
+      {{ data.previousFrom | appMskDate }} – {{ data.previousTo | appMskDate }}
+    </p>
+
+    <div class="kpi-grid">
+      <mat-card appearance="outlined" class="kpi-card">
+        <mat-card-content>
+          <span class="kpi-label">GMV заказанный</span>
+          <span class="kpi-value">{{ data.current.gmvOrdered | appMoney }}</span>
+        </mat-card-content>
+      </mat-card>
+
+      <mat-card appearance="outlined" class="kpi-card">
+        <mat-card-content>
+          <span class="kpi-label">GMV выкупленный</span>
+          <span class="kpi-value">{{ data.current.gmvBought | appMoney }}</span>
+          @if (gmvBoughtChange() !== null) {
+            <span class="kpi-change"
+              >{{ gmvBoughtChange() | appSignedPercent }} к прошлому периоду</span
+            >
+          }
+        </mat-card-content>
+      </mat-card>
+
+      <mat-card appearance="outlined" class="kpi-card">
+        <mat-card-content>
+          <span class="kpi-label">Валовая прибыль</span>
+          <span class="kpi-value">{{ data.current.grossProfit | appMoney }}</span>
+          <span class="kpi-change">
+            маржа {{ data.current.grossMarginPercent | appPercent }}
+            @if (grossProfitChange() !== null) {
+              · {{ grossProfitChange() | appSignedPercent }}
+            }
+          </span>
+        </mat-card-content>
+      </mat-card>
+
+      <mat-card appearance="outlined" class="kpi-card">
+        <mat-card-content>
+          <span class="kpi-label">Заказы</span>
+          <span class="kpi-value">{{ data.current.orders }}</span>
+          <span class="kpi-change">
+            выкупы {{ data.current.buyouts }} · отмены {{ data.current.cancellations }} · возвраты
+            {{ data.current.returns }}
+          </span>
+        </mat-card-content>
+      </mat-card>
+
+      <mat-card appearance="outlined" class="kpi-card">
+        <mat-card-content>
+          <span class="kpi-label">Средний чек</span>
+          <span class="kpi-value">{{ data.current.averageCheck | appMoney }}</span>
+        </mat-card-content>
+      </mat-card>
+
+      <mat-card appearance="outlined" class="kpi-card">
+        <mat-card-content>
+          <span class="kpi-label">COGS</span>
+          <span class="kpi-value">{{ data.current.cogs | appMoney }}</span>
+          <span class="kpi-change"
+            >единиц без себестоимости: {{ data.current.unitsWithoutCost }}</span
+          >
+        </mat-card-content>
+      </mat-card>
+    </div>
+
+    @if (data.current.unitsWithoutCost > 0) {
+      <p class="summary-warning" role="alert">
+        COGS неполная — {{ data.current.unitsWithoutCost }} ед. без себестоимости
+      </p>
+    }
+
+    <mat-card appearance="outlined" class="summary-section">
+      <mat-card-header>
+        <mat-card-title>Динамика по дням</mat-card-title>
+      </mat-card-header>
+      <mat-card-content>
+        <app-line-chart
+          [labels]="chartLabels()"
+          [datasets]="chartDatasets()"
+          ariaLabel="Динамика GMV и валовой прибыли по дням"
+        />
+      </mat-card-content>
+    </mat-card>
+
+    @if (data.byMarketplace.length > 0) {
+      <mat-card appearance="outlined" class="summary-section">
+        <mat-card-header>
+          <mat-card-title>По маркетплейсам</mat-card-title>
+        </mat-card-header>
+        <mat-card-content class="table-scroll">
+          <table class="summary-table">
+            <thead>
+              <tr>
+                <th>Маркетплейс</th>
+                <th>GMV заказанный</th>
+                <th>GMV выкупленный</th>
+                <th>Заказы</th>
+                <th>Выкупы</th>
+                <th>COGS</th>
+                <th>Валовая прибыль</th>
+                <th>Маржа</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of data.byMarketplace; track row.marketplace) {
+                <tr>
+                  <td>{{ marketplaceLabel(row.marketplace) }}</td>
+                  <td>{{ row.metrics.gmvOrdered | appMoney }}</td>
+                  <td>{{ row.metrics.gmvBought | appMoney }}</td>
+                  <td>{{ row.metrics.orders }}</td>
+                  <td>{{ row.metrics.buyouts }}</td>
+                  <td>{{ row.metrics.cogs | appMoney }}</td>
+                  <td>{{ row.metrics.grossProfit | appMoney }}</td>
+                  <td>{{ row.metrics.grossMarginPercent | appPercent }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </mat-card-content>
+      </mat-card>
+    }
+
+    @if (topSkus().length > 0) {
+      <mat-card appearance="outlined" class="summary-section">
+        <mat-card-header>
+          <mat-card-title>Топ SKU</mat-card-title>
+        </mat-card-header>
+        <mat-card-content class="table-scroll">
+          <table class="summary-table">
+            <thead>
+              <tr>
+                <th>Маркетплейс</th>
+                <th>SKU</th>
+                <th>Название</th>
+                <th>Заказано</th>
+                <th>Выкуплено</th>
+                <th>GMV выкупленный</th>
+                <th>COGS</th>
+                <th>Прибыль</th>
+                <th>Маржа</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of topSkus(); track row.productId) {
+                <tr>
+                  <td>{{ marketplaceLabel(row.marketplace) }}</td>
+                  <td>{{ row.vendorCode ?? '—' }}</td>
+                  <td>{{ row.title ?? '—' }}</td>
+                  <td>{{ row.metrics.unitsOrdered }}</td>
+                  <td>{{ row.metrics.unitsBought }}</td>
+                  <td>{{ row.metrics.gmvBought | appMoney }}</td>
+                  <td>{{ row.metrics.cogs | appMoney }}</td>
+                  <td>{{ row.metrics.grossProfit | appMoney }}</td>
+                  <td>{{ row.metrics.grossMarginPercent | appPercent }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </mat-card-content>
+      </mat-card>
+    }
+
+    @if (data.byCategory.length > 0) {
+      <mat-card appearance="outlined" class="summary-section">
+        <mat-card-header>
+          <mat-card-title>По категориям</mat-card-title>
+        </mat-card-header>
+        <mat-card-content class="table-scroll">
+          <table class="summary-table">
+            <thead>
+              <tr>
+                <th>Категория</th>
+                <th>GMV заказанный</th>
+                <th>GMV выкупленный</th>
+                <th>Заказы</th>
+                <th>Выкупы</th>
+                <th>COGS</th>
+                <th>Валовая прибыль</th>
+                <th>Маржа</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of data.byCategory; track row.category) {
+                <tr>
+                  <td>{{ row.category }}</td>
+                  <td>{{ row.metrics.gmvOrdered | appMoney }}</td>
+                  <td>{{ row.metrics.gmvBought | appMoney }}</td>
+                  <td>{{ row.metrics.orders }}</td>
+                  <td>{{ row.metrics.buyouts }}</td>
+                  <td>{{ row.metrics.cogs | appMoney }}</td>
+                  <td>{{ row.metrics.grossProfit | appMoney }}</td>
+                  <td>{{ row.metrics.grossMarginPercent | appPercent }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </mat-card-content>
+      </mat-card>
+    }
+
+    @if (data.notAvailable.length > 0) {
+      <mat-card appearance="outlined" class="summary-section summary-unavailable">
+        <mat-card-header>
+          <mat-card-title>Недоступные метрики</mat-card-title>
+        </mat-card-header>
+        <mat-card-content>
+          <p>Финансы и реклама маркетплейсов не синхронизированы — нет данных.</p>
+          <ul>
+            @for (metric of data.notAvailable; track metric.code) {
+              <li>{{ metric.title }}</li>
+            }
+          </ul>
+        </mat-card-content>
+      </mat-card>
+    }
+
+    <div class="summary-actions">
+      <button
+        mat-flat-button
+        type="button"
+        [disabled]="exporting() || !data"
+        (click)="exportReport()"
+      >
+        {{ exporting() ? 'Создаём отчёт…' : 'Скачать XLSX' }}
+      </button>
+      @if (exportError()) {
+        <p class="summary-error-text" role="alert">{{ exportError() }}</p>
+      }
+    </div>
+  }
 </section>

@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Injectable, InjectionToken, inject } from '@angular/core';
 import {
   CategoryScale,
   Chart,
@@ -30,8 +30,26 @@ export interface ChartLike {
   setData(labels: string[], datasets: LineChartDatasetInput[]): void;
 }
 
+export interface ChartInstanceLike {
+  data: { labels: unknown; datasets: unknown[] };
+  destroy(): void;
+  update(): void;
+}
+
+export type ChartConstructor = new (
+  canvas: HTMLCanvasElement,
+  config: ChartConfiguration<'line'>,
+) => ChartInstanceLike;
+
+export const CHART_CONSTRUCTOR = new InjectionToken<ChartConstructor>('CHART_CONSTRUCTOR', {
+  providedIn: 'root',
+  factory: () => Chart as unknown as ChartConstructor,
+});
+
 @Injectable({ providedIn: 'root' })
 export class ChartFactory {
+  private readonly chartConstructor = inject(CHART_CONSTRUCTOR);
+
   constructor() {
     Chart.register(
       LineController,
@@ -65,7 +83,7 @@ export class ChartFactory {
         },
       },
     };
-    const chart = new Chart(canvas, chartConfig);
+    const chart = new this.chartConstructor(canvas, chartConfig);
     return {
       destroy: () => chart.destroy(),
       update: () => chart.update(),
