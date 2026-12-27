@@ -9,7 +9,7 @@ if ! curl -fsS "${API_URL%/}/health" >/dev/null 2>&1; then
   exit 1
 fi
 
-echo "1/6 Dev-авторизация..."
+echo "1/7 Dev-авторизация..."
 TOKEN="$(curl -fsS -X POST "${BASE}/auth/dev" \
   | python3 -c 'import json, sys; print(json.load(sys.stdin)["accessToken"])')"
 export BASE TOKEN
@@ -18,7 +18,7 @@ run_sync() {
   local marketplace="$1"
   local label="$2"
 
-  echo "2/6 Запуск полной синхронизации ${label} (mock-режим в Development)..."
+  echo "2/7 Запуск полной синхронизации ${label} (mock-режим в Development)..."
   local run_id
   run_id="$(curl -fsS -X POST "${BASE}/sync" \
     -H "Authorization: Bearer ${TOKEN}" \
@@ -27,7 +27,7 @@ run_sync() {
     | python3 -c 'import json, sys; print(json.load(sys.stdin)["runId"])')"
   echo "    runId: ${run_id}"
 
-  echo "3/6 Ожидание завершения ${label}..."
+  echo "3/7 Ожидание завершения ${label}..."
   MARKETPLACE="${marketplace}" RUN_ID="${run_id}" python3 - <<'PY'
 import json
 import os
@@ -80,7 +80,7 @@ PY
 run_sync wb "Wildberries"
 run_sync ozon "Ozon"
 
-echo "4/6 Итоги единого каталога..."
+echo "4/7 Итоги единого каталога..."
 python3 - <<'PY'
 import json
 import os
@@ -109,7 +109,7 @@ print(
 )
 PY
 
-echo "5/6 Дашборды и P&L за 30 дней..."
+echo "5/7 Дашборды и P&L за 30 дней..."
 python3 - <<'PY'
 import json
 import os
@@ -179,7 +179,7 @@ print(
 )
 PY
 
-echo "6/6 Создание XLSX-отчёта и ожидание результата..."
+echo "6/7 Создание XLSX-отчёта и ожидание результата..."
 python3 - <<'PY'
 import json
 import os
@@ -227,4 +227,33 @@ while time.time() < deadline:
 print()
 print("Таймаут ожидания отчёта", file=sys.stderr)
 sys.exit(1)
+PY
+
+echo "7/7 Демо-вопрос ИИ-ассистенту (/ai/ask)..."
+python3 - <<'PY'
+import json
+import os
+import urllib.request
+
+base = os.environ["BASE"]
+token = os.environ["TOKEN"]
+request = urllib.request.Request(
+    f"{base}/ai/ask",
+    data=json.dumps({"question": "Почему упала выручка?"}).encode(),
+    headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+    method="POST",
+)
+with urllib.request.urlopen(request, timeout=60) as response:
+    result = json.load(response)
+
+usage = result["usage"]
+print(
+    f"    инструменты: {', '.join(result['tools'])}; "
+    f"cached={result['cached']}; fallback={result['fallback']}"
+)
+print(f"    вопросы сегодня: {usage['questionsToday']} из {usage['dailyLimit']}")
+print(f"    ответ: {result['answer']}")
+table = result.get("table")
+if table:
+    print(f"    таблица: {table['title']} ({len(table['rows'])} строк)")
 PY

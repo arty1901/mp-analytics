@@ -80,6 +80,23 @@ mock-история остатков за прошедшие дни; XLSX-отч
 Метрики `ads`, `drr`, `roas` стали доступными; финансовые метрики остаются
 недоступными до синхронизации финансовых отчётов (спринт 7).
 
+Спринт 6: ИИ-слой v1 ([docs/ai.md](docs/ai.md), ADR 0010) — провайдер
+DeepSeek через `Microsoft.Extensions.AI` (`IChatClient`) и детерминированный
+`MockChatClient` без ключа; 8 инструментов tool calling (`get_kpi`,
+`get_sales_by_sku`, `get_stock_health`, `get_ads_efficiency`,
+`explain_variance`, `get_reviews_summary`, `get_funnel`, `generate_report`),
+которые считают числа через Core и возвращают готовую таблицу; оркестратор
+`AiAssistant` с атомарным дневным лимитом 50 вопросов (МСК) в `ai_usage`,
+in-memory кэшем, таймаутом 30 с, tool loop, fallback на детерминированную
+KPI-сводку, журналом `ai_messages` и учётом токенов; миграция `AddAiV1`;
+API `POST /api/v1/ai/ask`; Telegram-бот — `/ask <вопрос>` и свободный текст,
+недельный дайджест с ИИ-комментарием; Mini App — экран `/ai` с контекстом
+экрана, историей, таблицами и кнопкой «Спросить ИИ» на аналитических экранах,
+пятая вкладка «ИИ», `start_param=ai`; eval-набор из 24 вопросов (числа
+совпадают с детерминированным слоем на 100%) и WireMock-контракт DeepSeek.
+Отзывы в Mock-режиме синтетические, в Live — `available=false` до спринта 7;
+воронка честно недоступна до спринта 7.
+
 ## Стек
 
 | Слой | Технологии |
@@ -103,7 +120,7 @@ backend/
   src/MpAnalytics.Api/            хост, REST API, auth, webhook бота, health, OpenAPI
   src/MpAnalytics.Core/           домен, initData, allowlist, метрики, отчёты, бот
   src/MpAnalytics.Infrastructure/ EF Core, PostgreSQL, S3, XLSX, Telegram, миграции
-  src/MpAnalytics.Ai/             задел под ИИ-слой
+  src/MpAnalytics.Ai/             DeepSeek/Mock IChatClient, tool calling, промпты, guardrails
   src/MpAnalytics.Jobs/           Quartz-расписание синхронизации, дайджеста, отчётов
   src/MpAnalytics.Contracts/      DTO
   tests/MpAnalytics.UnitTests/
@@ -181,6 +198,16 @@ Development) — WB- и Ozon-аккаунты с mock-кредами, если �
   — P&L-сводка за период МСК (по умолчанию последние 30 дней, максимум 366):
   текущий и предыдущий периоды, разбивка по маркетплейсам, дням, SKU и
   категориям, список недоступных метрик (Bearer);
+- `POST http://localhost:5080/api/v1/ai/ask` (Bearer) — вопрос ИИ-ассистенту:
+  `{ "question": "Почему упала выручка?", "context": "summary",
+  "from": "2026-12-01", "to": "2026-12-07", "marketplace": "wb" }`
+  (обязателен только `question`; по умолчанию — последние 7 дней МСК и все
+  маркетплейсы). Ответ: `answer`, `table` (готовая таблица backend'а),
+  `tools[]`, `usage{promptTokens, completionTokens, totalTokens,
+  questionsToday, dailyLimit}`, `cached`, `fallback`, `from`, `to`,
+  `marketplace`, `generatedAt`. `400 ProblemDetails` — валидация, `429` —
+  дневной лимит вопросов; при сбое провайдера возвращается fallback (`200`)
+  без 5xx. Инструменты и guardrails — [docs/ai.md](docs/ai.md);
 - `GET /api/v1/dashboard/assortment` — ABC/XYZ, новинки, dead stock и вклад по
   SKU (`from`, `to`, `marketplace`, `category`, `sku`); `GET
   /api/v1/dashboard/stocks` — остатки, days of cover, оборачиваемость, OOS-дни
@@ -223,8 +250,11 @@ curl -H "Authorization: Bearer <accessToken>" http://localhost:5080/api/v1/me
 и краткие итоги дашбордов ассортимента, стоков и рекламы за последние 30 дней,
 затем создаёт XLSX-отчёт через `POST /api/v1/reports`, дожидаясь его
 `succeeded` и печатая имя файла, размер и presigned-ссылку для скачивания.
-В PostgreSQL появятся WB-данные (12 товаров, 3 склада) и Ozon-данные (12
-товаров, 24 остатка FBO/FBS, отправления и продажи за 30 дней), рекламная
+Скрипт также задаёт демо-вопрос `POST /api/v1/ai/ask` («Почему упала
+выручка?») и печатает инструменты, остаток дневного лимита, ответ и число
+строк таблицы; в PostgreSQL появятся WB-данные (12 товаров, 3 склада) и
+Ozon-данные (12 товаров, 24 остатка FBO/FBS, отправления и продажи за 30
+дней), рекламная
 статистика WB (3 кампании) и Ozon (2 кампании, при наличии
 `PerformanceApiKey`) и mock-история остатков за прошедшие 29 дней, записи
 `sync_runs`, `raw_payloads`, 11 предложенных привязок каталога (10 по
@@ -279,10 +309,12 @@ npm start
 Angular dev server — `http://localhost:4200`, запросы `/api` и `/health`
 проксируются на `http://localhost:5080` (`web/proxy.conf.json`). Вне
 Telegram приложение показывает заглушку «Откройте приложение через
-Telegram»; внутри Telegram — вкладки «Сводка», «Дашборды», «Отчёты» и
-«Настройки» с входом по `initData`. «Дашборды» открывают хаб с экранами
+Telegram»; внутри Telegram — вкладки «Сводка», «Дашборды», «Отчёты»,
+«Настройки» и «ИИ» с входом по `initData`. «Дашборды» открывают хаб с экранами
 «Ассортимент», «Стоки» и «Реклама» (фильтры, графики, таблицы, drill-down,
-экспорт XLSX). JWT и `initData` хранятся только в памяти: после перезагрузки
+экспорт XLSX). «ИИ» (`/ai`) — чат с контекстом экрана, подсказками и
+таблицами; кнопка «Спросить ИИ» есть на «Сводке», дашбордах и «Отчётах».
+JWT и `initData` хранятся только в памяти: после перезагрузки
 страницы вход выполняется заново.
 
 ### Демонстрация Mini App локально (без Telegram)
@@ -315,7 +347,7 @@ echo "http://localhost:4200/?tgInitData=${ENCODED}#/summary"
 ```
 
 Откройте напечатанный URL. Дополнительные query-параметры harness:
-`tgTheme=dark` — тёмная тема, `tgStartParam=summary|dashboards|assortment|stocks|ads|reports|settings` —
+`tgTheme=dark` — тёмная тема, `tgStartParam=summary|dashboards|assortment|stocks|ads|reports|ai|settings` —
 deep-link (например, `...&tgTheme=dark&tgStartParam=assortment#/summary`). Скрипт
 имитирует `ready`/`expand`, `themeChanged` (`window.__setTelegramTheme`),
 `BackButton` (`window.__telegramBackShown`). Это только локальный dev-стенд:
@@ -364,10 +396,20 @@ Backend читает стандартные .NET-конфиги; секреты 
 | `Jwt:SigningKey` | Ключ подписи JWT (не менее 32 байт). В Production обязателен и задаётся только через секреты. В Development при отсутствии генерируется эфемерный ключ. |
 | `Jwt:Issuer`, `Jwt:Audience`, `Jwt:Lifetime` | Параметры JWT; по умолчанию `mp-analytics`, `mp-analytics-api`, 1 час. |
 | `Dev:AllowlistUsername` | Имя dev-пользователя, создаваемого в Development (по умолчанию `dev`). |
+| `Ai:Enabled` | Feature flag ИИ (по умолчанию `true`); `false` — детерминированный fallback без лимита и провайдера. |
+| `Ai:Mode` | `Mock` (Development, без ключа и сети) или `Live` (DeepSeek, базовый `appsettings.json`). |
+| `Ai:BaseUrl` | OpenAI-совместимый endpoint DeepSeek (по умолчанию `https://api.deepseek.com/v1`); абсолютный HTTP(S)-URL. |
+| `Ai:ApiKey` | Ключ DeepSeek; в Production обязателен при `Ai:Enabled=true` и `Ai:Mode=Live`, задаётся только через окружение и не логируется. |
+| `Ai:Model` | Модель провайдера (по умолчанию `deepseek-flash`). |
+| `Ai:TimeoutSeconds` | Таймаут запроса провайдера (по умолчанию 30 с). |
+| `Ai:DailyQuestionLimit` | Дневной лимит вопросов на пользователя МСК (по умолчанию 50, 1..1000); хранится атомарно в `ai_usage`. |
+| `Ai:CacheTtlMinutes` | TTL in-memory кэша ответов (по умолчанию 15 минут). |
+| `Ai:MaxQuestionLength` | Максимальная длина вопроса (по умолчанию 1000, 1..4000). |
+| `Ai:MaxToolIterations` | Максимум итераций tool loop (по умолчанию 4, 1..8). |
 
 Переменные окружения: `ConnectionStrings__Postgres`, `Telegram__BotToken`,
 `Jwt__SigningKey`, `Security__TokenEncryptionKey`, `Integrations__Wb__Mode`,
-`Integrations__Ozon__Mode` и другие ключи через `__`. Значения из `.env` используются только Docker Compose
+`Integrations__Ozon__Mode`, `Ai__Mode`, `Ai__ApiKey` и другие ключи через `__`. Значения из `.env` используются только Docker Compose
 и не подставляются в .NET-конфигурацию.
 
 В Production запуск без `Telegram:BotToken`, `Telegram:WebhookSecret`,
@@ -414,7 +456,7 @@ npm run build
 проверки и валидирует `compose.yaml`. Сборка Docker-образов появится вместе с
 deploy-артефактами.
 
-## Ограничения спринта 5
+## Ограничения спринта 6
 
 - Финансовые отчёты маркетплейсов не синхронизированы: метрики `commission`,
   `logistics`, `storage`, `acquiring`, `net_revenue`, `contribution_margin`
@@ -423,12 +465,23 @@ deploy-артефактами.
   признаком полноты COGS. Рекламные метрики `ads`, `drr`, `roas` доступны
   через синхронизацию `ad_stats_daily`, но без рекламных данных возвращают
   нули/`null`.
+- ИИ-слой: live-контракт DeepSeek (`/chat/completions`, tool calling, usage)
+  проверен WireMock-тестами и не проверялся реальным ключом; в
+  Development/CI используется детерминированный `MockChatClient`, а eval из 24
+  вопросов проверяет выбор инструмента и точность чисел относительно
+  детерминированного слоя (семантику live-модели нужно оценить отдельно).
+  Кэш ответов in-memory на инстанс API; дневной лимит и токены атомарны в
+  PostgreSQL. `get_funnel` возвращает `available=false` до спринта 7;
+  `get_reviews_summary` в Production/Live — `available=false` до синхронизации
+  отзывов, в Development/Mock используется синтетический источник (30
+  отзывов, контакты очищаются sanitizer'ом). Streaming и параллельный вызов
+  инструментов не реализованы.
 - Mini App содержит «Сводку», «Дашборды» (ассортимент, стоки, реклама),
-  «Отчёты» и «Настройки». Остальные дашборды (отзывы, поиск, финансы,
-  поставки, цены) — спринт 7; AI-чат и «Спросить ИИ» — спринт 6; UI
-  allowlist, расписаний, порогов алертов, лимитов ИИ и шаблонов — после
-  появления API; UI себестоимости (импорт XLSX/1С, ручной ввод) — спринт 7.
-  В «Настройках» это отмечено пояснением, без фиктивных контролов.
+  «Отчёты», «Настройки» и «ИИ» (`/ai`). Остальные дашборды (отзывы, поиск,
+  финансы, поставки, цены) — спринт 7; UI allowlist, расписаний, порогов
+  алертов, лимитов ИИ и шаблонов — после появления API; UI себестоимости
+  (импорт XLSX/1С, ручной ввод) — спринт 7. В «Настройках» это отмечено
+  пояснением, без фиктивных контролов.
 - Сессия Mini App хранится только в памяти: перезагрузка страницы повторно
   авторизует по `initData` (пока он валиден, 24 часа). Реальный
   Telegram-клиент/устройство и публичный HTTPS-туннель не проверялись —
@@ -451,8 +504,9 @@ deploy-артефактами.
   дням.
 - Бот доступен только пользователям `allowed_users` с активной записью и
   привязанным `telegram_user_id`; команды — `/start`, `/help`,
-  `/summary [дней]`, `/report [дней]` (1..90 дней, по умолчанию 7/30). Файл
-  больше 20 МиБ отправляется presigned-ссылкой. Регистрация вебхука
+  `/summary [дней]`, `/report [дней]` (1..90 дней, по умолчанию 7/30),
+  `/ask <вопрос>` и любой свободный текст (→ ИИ-ассистент, период 7 дней МСК).
+  Файл больше 20 МиБ отправляется presigned-ссылкой. Регистрация вебхука
   (`setWebhook`/`deleteWebhook`) и публичный туннель выполняются вручную/при
   деплое; реальный Bot API не проверялся — контракт зафиксирован WireMock.
 - S3: один бакет, без IAM-ролей, мультибакетности и CDN; lifecycle-правило
@@ -470,7 +524,9 @@ deploy-артефактами.
 - [docs/tasks/sprint-3.md](docs/tasks/sprint-3.md) — план спринта 3;
 - [docs/tasks/sprint-4.md](docs/tasks/sprint-4.md) — план спринта 4;
 - [docs/tasks/sprint-5.md](docs/tasks/sprint-5.md) — план спринта 5;
+- [docs/tasks/sprint-6.md](docs/tasks/sprint-6.md) — план спринта 6;
 - [docs/metrics.md](docs/metrics.md) — реестр метрик и правила COGS;
-- [docs/adr/](docs/adr/) — принятые архитектурные решения (0001–0009);
+- [docs/ai.md](docs/ai.md) — ИИ-слой v1: инструменты, guardrails, конфиг и eval;
+- [docs/adr/](docs/adr/) — принятые архитектурные решения (0001–0010);
 - [AGENTS.md](AGENTS.md) — правила работы для AI-агентов;
 - [CHANGELOG.md](CHANGELOG.md) — история изменений.

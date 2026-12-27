@@ -4,7 +4,8 @@
 > implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for
 > tracking.
 
-**Статус:** в работе; ветка `feat/sprint-6-ai-v1`.
+**Статус:** выполнен; ветка `feat/sprint-6-ai-v1`. Итог — в `CHANGELOG.md`,
+документация — `docs/ai.md`, решения — в ADR 0010.
 
 **Goal:** работающий ИИ-слой v1 по FR-13.1–13.9: NLQ на русском через
 детерминированный tool calling, объяснение отклонений, авто-инсайты к
@@ -263,11 +264,11 @@ FR-13.1–13.9, NFR-2/10; ADR 0006, 0007, 0009; `docs/metrics.md`.
   AI-инсайты недельного дайджеста в `TelegramDigestService` (один вызов на
   рассылку, fallback, ошибки получателей); unit/интеграционные тесты бота и
   дайджеста.
-- [ ] 6. Mini App: `AiApi` + модели, `AiChatPage` (`/ai`), `AskAiButton` на
+- [x] 6. Mini App: `AiApi` + модели, `AiChatPage` (`/ai`), `AskAiButton` на
   аналитических экранах, пятая вкладка «ИИ», `start_param=ai`, BackButton,
   стили/доступность; Vitest-спеки (страница, API, shell, кнопка), lint/
   format/test/build.
-- [ ] 7. Документация и демонстрация: `docs/ai.md` (инструменты, guardrails,
+- [x] 7. Документация и демонстрация: `docs/ai.md` (инструменты, guardrails,
   конфиг, eval), ADR 0010, README (Sprint 6, endpoints, config, ограничения),
   CHANGELOG, `seed-demo.sh` (демо-вопрос `/ai/ask`), чекбоксы плана;
   полная проверка backend/frontend и браузерная проверка AI-чата в

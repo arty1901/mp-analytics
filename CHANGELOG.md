@@ -225,6 +225,65 @@
   «Сводке» уточнено сообщение о несинхронизированных финансах.
 - `scripts/seed-demo.sh` печатает счётчик рекламы и краткие итоги дашбордов
   ассортимента, стоков и рекламы за 30 дней.
+- Спринт 6 (ИИ-слой v1): план `docs/tasks/sprint-6.md`, документация
+  `docs/ai.md`, ADR 0010.
+- AI-домен и расчёты в Core: `AiOptions`, `AiAskCommand/Result/Answer/Table`,
+  `AiMessage`, `AiUsageRecord`, `IAiAssistant`, `IWeeklyInsightsGenerator`,
+  `IAiUsageRepository`, `IAiMessageRepository`, `IReviewInsightsRepository`,
+  `VarianceAnalysisService`/`VarianceAnalysisCalculator` (декомпозиция
+  отклонений GMV/прибыли/заказов по SKU, категориям, МП, рекламе и OOS),
+  `ReviewInsightsService`/`ReviewInsightsCalculator`/`ReviewTextSanitizer`
+  (очистка URL/email/телефонов/`@`-упоминаний, ≤ 300 символов); unit-тесты
+  variance, sanitizer, рейтингов и edge-кейсов.
+- Персистенция AI: миграция `AddAiV1` (`ai_messages` с индексами
+  `(user_id, created_at)`/`(created_at)` и `ai_usage` с уникальным
+  `(user_id, usage_date)`), `AiRepository` с атомарным
+  `TryConsumeQuestionAsync` (`INSERT ... ON CONFLICT ... WHERE question_count
+  < limit RETURNING`) и `AddTokensAsync`; интеграционные тесты индексов,
+  лимита, журнала и токенов.
+- `MpAnalytics.Ai`: пакеты `Microsoft.Extensions.AI` 11.1.0 и
+  `Microsoft.Extensions.AI.OpenAI` 11.1.0 (централизованные версии), `AddAi`
+  с валидацией опций, live-адаптер DeepSeek (OpenAI-совместимый
+  `/chat/completions`), детерминированный `MockChatClient`, версионируемые
+  embedded-промпты `nlq-system.md`/`weekly-insights.md` с guardrails,
+  `AiToolCatalog`/`AiToolSession` и 8 инструментов (`get_kpi`,
+  `get_sales_by_sku`, `get_stock_health`, `get_ads_efficiency`,
+  `explain_variance`, `get_reviews_summary`, `get_funnel`,
+  `generate_report`) с JSON-контрактом `{available, summary, data, table?}`;
+  `AiAssistant` (tool loop до `MaxToolIterations`, таймаут 30 с,
+  `AiAnswerCache` на 500 записей с TTL, fallback `SummaryTextFormatter` +
+  KPI-таблица, журнал `ai_messages`, токены `ai_usage`, логи событий
+  2130–2135 без вопроса/ответа/секретов); mock/empty репозитории отзывов;
+  unit-тесты и WireMock-контракт DeepSeek (endpoint, Authorization, system
+  prompt, tools, tool-сообщение, usage).
+- API: контракты `MpAnalytics.Contracts/Ai`, `POST /api/v1/ai/ask` (Bearer,
+  валидация `ProblemDetails` 400, дневной лимит 429, fallback `200` без 5xx,
+  логи 2140–2141), конфигурация `Ai:*` в `appsettings*.json`; интеграционные
+  тесты API (401/400, mock-ответ/журнал/токены, период и МП по умолчанию,
+  кэш, 429, disabled-fallback, WireMock live-контур, 500 провайдера); eval-набор
+  из 24 русскоязычных вопросов (`AiEvalTests`, 24/24 совпадение чисел с
+  детерминированным слоем).
+- Telegram-бот и дайджест: команда `/ask <вопрос>` и свободный текст идут в
+  `IAiAssistant` (`Context="telegram"`, 7 дней МСК, `NotifyChatId`), `/ask`
+  без текста — подсказка, `/help` дополнен `/ask`, ответ форматируется
+  `AiTextFormatter` с детерминированной таблицей, лимит/ошибки — понятные
+  сообщения; недельный дайджест получает один ИИ-комментарий на рассылку
+  (детерминированные факты variance + реклама + стоки, fallback при сбое,
+  изоляция ошибок получателей, журнал `user_id=null`,
+  `context=weekly_digest`); unit/интеграционные тесты бота и дайджеста.
+- Mini App: `AiApi` и модели `AskAiRequest/Response`, `AiTable`, lazy-маршрут
+  `/ai` (`AiChatPage` с приветствием, подсказками, контекстом из
+  query-параметров, историей сессии, Enter/Shift+Enter, загрузкой, ошибкой с
+  «Повторить», доступной таблицей с `caption`/`scope`/`tabular-nums`,
+  метаданными `cached`/`fallback`/инструментов/остатка лимита, отменой
+  запроса и защитой от двойной отправки), `AskAiButton` на «Сводке»,
+  дашбордах ассортимента/стоков/рекламы и «Отчётах», пятая вкладка «ИИ»
+  (5 колонок, компактные подписи на 375px), `start_param=ai`, скрытый
+  `BackButton` на `/ai`, глобальные стили чата/кнопки для светлой и тёмной
+  тем; Vitest-спеки страницы, API, кнопки, shell и страниц (141 тест).
+- `scripts/seed-demo.sh`: шаг 7/7 — демо-вопрос `POST /api/v1/ai/ask`
+  («Почему упала выручка?») с выводом инструментов, лимита, ответа и таблицы;
+  README дополнен Sprint 6, endpoint, конфигурацией `Ai:*` и ограничениями.
 
 ### Fixed
 
@@ -260,6 +319,14 @@
   `initData` 16 КиБ до разбора/HMAC, `429`/`503` при перегрузке очередей;
   Telegram-бот игнорирует не-приватные чаты; зависшие работы восстанавливаются
   во всех окружениях; presigned-ссылки списка отчётов не генерируются.
+- ИИ-слой: в LLM и application-логи не уходят `initData`, JWT, токены,
+  Telegram ID/username, chat id и контакты; `ReviewTextSanitizer` очищает
+  примеры отзывов (URL, email, телефоны, `@`-упоминания, ≤ 300 символов, ≤ 100
+  фрагментов); логи 2130–2135/2140–2141 не содержат вопрос/ответ/ключ
+  DeepSeek; дневной лимит 50 вопросов атомарен в PostgreSQL; таймаут 30 с,
+  кэш и fallback не превращают ошибку провайдера в 5xx; системные промпты
+  защищают от prompt-injection и запрещают модели считать числа; ключ
+  `Ai:ApiKey` обязателен только в Production/Live и задаётся окружением.
 
 ### Changed
 
