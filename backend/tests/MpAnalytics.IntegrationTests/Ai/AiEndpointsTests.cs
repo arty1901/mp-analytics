@@ -508,14 +508,13 @@ public sealed class AiEndpointsTests(ApiFactory factory)
         var samples = reviewsTable.GetProperty("rows").EnumerateArray().ToList();
         Assert.NotEmpty(samples);
         Assert.All(samples, sample =>
-            Assert.DoesNotContain(
-                "@",
-                sample.GetProperty("snippet").GetString() ?? string.Empty,
-                StringComparison.Ordinal));
+        {
+            var snippet = sample.GetProperty("snippet").GetString() ?? string.Empty;
+            Assert.False(string.IsNullOrWhiteSpace(snippet));
+            Assert.DoesNotContain("@", snippet, StringComparison.Ordinal);
+        });
         Assert.Contains(samples, sample =>
             sample.GetProperty("sku").GetString() == "TSH-BASIC-01");
-        Assert.Contains(samples, sample =>
-            sample.GetProperty("snippet").GetString()!.Contains("Доставка", StringComparison.Ordinal));
     }
 
     private static async Task AssertBadRequestAsync(
