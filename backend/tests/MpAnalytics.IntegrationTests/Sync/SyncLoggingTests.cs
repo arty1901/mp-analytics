@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using MpAnalytics.IntegrationTests.Wb;
 
@@ -17,7 +18,14 @@ public sealed class SyncLoggingTests(ApiFactory factory)
         const string token = "secret-token-that-must-not-leak";
         var capture = new CapturingLoggerProvider();
         using var loggingFactory = factory.WithWebHostBuilder(builder =>
-            builder.ConfigureLogging(logging => logging.AddProvider(capture)));
+        {
+            builder.ConfigureAppConfiguration((_, configuration) =>
+                configuration.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["Sync:Scheduling:Enabled"] = "false",
+                }));
+            builder.ConfigureLogging(logging => logging.AddProvider(capture));
+        });
         using var client = loggingFactory.CreateClient();
         var accessToken = await WbTestApi.SignInAsDevAsync(client);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);

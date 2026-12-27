@@ -11,4 +11,9 @@
     <ProjectReference Include="..\MpAnalytics.Infrastructure\MpAnalytics.Infrastructure.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <PackageReference Include="Quartz" />
+    <PackageReference Include="Quartz.Extensions.Hosting" />
+  </ItemGroup>
+
 </Project>

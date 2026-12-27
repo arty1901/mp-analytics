@@ -1,0 +1,85 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using MpAnalytics.Core.Sync;
+using Quartz;
+
+namespace MpAnalytics.Jobs.Sync;
+
+public sealed partial class SyncSchedulerHostedService(
+    IServiceProvider services,
+    IOptions<SyncOptions> syncOptions,
+    ILogger<SyncSchedulerHostedService> logger) : IHostedService
+{
+    private const string FullSyncJobKey = "wb-full-sync";
+    private const string OrdersStocksSyncJobKey = "wb-orders-stocks-sync";
+    private const string RawPayloadCleanupJobKey = "raw-payload-cleanup";
+
+    private IScheduler? scheduler;
+
+    public async Task StartAsync(CancellationToken cancellationToken)
+    {
+        var scheduling = syncOptions.Value.Scheduling;
+        if (!scheduling.Enabled)
+        {
+            return;
+        }
+
+        SyncScheduling.Validate(scheduling);
+        var timeZone = TimeZoneInfo.FindSystemTimeZoneById(scheduling.TimeZone);
+        var schedulerFactory = services.GetRequiredService<ISchedulerFactory>();
+        scheduler = await schedulerFactory.GetScheduler(cancellationToken);
+
+        await ScheduleJobAsync<WbFullSyncJob>(
+            FullSyncJobKey,
+            scheduling.FullSyncCron,
+            timeZone,
+            cancellationToken);
+        await ScheduleJobAsync<WbOrdersStocksSyncJob>(
+            OrdersStocksSyncJobKey,
+            scheduling.OrdersStocksCron,
+            timeZone,
+            cancellationToken);
+        await ScheduleJobAsync<RawPayloadCleanupJob>(
+            RawPayloadCleanupJobKey,
+            scheduling.RawCleanupCron,
+            timeZone,
+            cancellationToken);
+
+        await scheduler.Start(cancellationToken);
+        LogSchedulerStarted(logger, scheduling.TimeZone);
+    }
+
+    public async Task StopAsync(CancellationToken cancellationToken)
+    {
+        if (scheduler is null)
+        {
+            return;
+        }
+
+        await scheduler.Shutdown(waitForJobsToComplete: true, cancellationToken);
+    }
+
+    private async Task ScheduleJobAsync<TJob>(
+        string key,
+        string cron,
+        TimeZoneInfo timeZone,
+        CancellationToken cancellationToken)
+        where TJob : IJob
+    {
+        var job = JobBuilder.Create<TJob>()
+            .WithIdentity(key)
+            .Build();
+        var trigger = TriggerBuilder.Create()
+            .WithIdentity($"{key}-trigger")
+            .ForJob(job)
+            .WithCronSchedule(cron, schedule => schedule.InTimeZone(timeZone))
+            .Build();
+        await scheduler!.ScheduleJob(job, trigger, cancellationToken);
+    }
+
+    [LoggerMessage(EventId = 2045, Level = LogLevel.Information,
+        Message = "WB sync scheduler started with time zone {TimeZone}")]
+    private static partial void LogSchedulerStarted(ILogger logger, string timeZone);
+}

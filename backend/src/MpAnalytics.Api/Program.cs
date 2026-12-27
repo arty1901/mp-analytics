@@ -6,6 +6,7 @@ using MpAnalytics.Api.Sync;
 using MpAnalytics.Api.Wb;
 using MpAnalytics.Infrastructure.Integrations.Wb;
 using MpAnalytics.Infrastructure.Persistence;
+using MpAnalytics.Jobs.Sync;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -17,6 +18,7 @@ builder.Services.AddAppAuth(builder.Configuration, builder.Environment.IsDevelop
 builder.Services.AddWbIntegration(builder.Configuration);
 builder.Services.AddSingleton<SyncRunDispatcher>();
 builder.Services.AddHostedService<SyncBackgroundWorker>();
+builder.Services.AddSyncJobs(builder.Configuration);
 
 builder.Services.AddDbContext<AppDbContext>((services, options) =>
 {

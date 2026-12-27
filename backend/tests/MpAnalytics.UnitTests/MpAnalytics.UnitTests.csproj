@@ -22,6 +22,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\MpAnalytics.Core\MpAnalytics.Core.csproj" />
     <ProjectReference Include="..\..\src\MpAnalytics.Infrastructure\MpAnalytics.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\MpAnalytics.Jobs\MpAnalytics.Jobs.csproj" />
   </ItemGroup>
 
 </Project>

@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using MpAnalytics.Core.Accounts;
@@ -126,6 +127,11 @@ public sealed class WbTokenEndpointsTests(ApiFactory factory)
 
         using var rejectingFactory = factory.WithWebHostBuilder(builder =>
         {
+            builder.ConfigureAppConfiguration((_, configuration) =>
+                configuration.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["Sync:Scheduling:Enabled"] = "false",
+                }));
             builder.ConfigureTestServices(services =>
             {
                 services.RemoveAll<IWbTokenValidator>();
@@ -154,6 +160,11 @@ public sealed class WbTokenEndpointsTests(ApiFactory factory)
 
         using var unavailableFactory = factory.WithWebHostBuilder(builder =>
         {
+            builder.ConfigureAppConfiguration((_, configuration) =>
+                configuration.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["Sync:Scheduling:Enabled"] = "false",
+                }));
             builder.ConfigureTestServices(services =>
             {
                 services.RemoveAll<IWbTokenValidator>();

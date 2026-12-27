@@ -10,10 +10,10 @@ public sealed class SyncOptions
 
     public int RawRetentionDays { get; set; } = 90;
 
-    public SchedulingOptions Scheduling { get; set; } = new();
+    public SyncSchedulingOptions Scheduling { get; set; } = new();
 }
 
-public sealed class SchedulingOptions
+public sealed class SyncSchedulingOptions
 {
     public bool Enabled { get; set; } = true;
 
