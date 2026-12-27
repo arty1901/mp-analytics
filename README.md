@@ -59,9 +59,11 @@ deep-link через `start_param`; экран «Сводка» (пресеты 
 метрики, экспорт XLSX), «Отчёты» (создание summary-отчёта, polling, история,
 presigned-скачивание) и «Настройки» (токен WB, креды Ozon, статус и ручной
 запуск синхронизации WB/Ozon). Вне Telegram — заглушка «Откройте приложение
-через Telegram». Новых API и миграций нет; единственная новая npm-зависимость
-— `chart.js`. Следующий шаг — спринт 5 (дашборды ассортимента, стоков и
-рекламы).
+через Telegram». Единственная новая npm-зависимость — `chart.js`. По итогам
+ревью добавлены миграция индексов `AddMetricsAndSyncIndexes`, rate limiting и
+лимиты запросов, оптимизация статуса/сводки/памяти синхронизации и правки
+frontend (ADR 0008). Следующий шаг — спринт 5 (дашборды ассортимента, стоков
+и рекламы).
 
 ## Стек
 
@@ -168,9 +170,10 @@ Development) — WB- и Ozon-аккаунты с mock-кредами, если �
   `available`, формулами и примечаниями (Bearer);
 - `/api/v1/reports` (Bearer): `POST /` (`{ "type": "summary",
   "marketplace": "wb"|"ozon", "dateFrom": "yyyy-MM-dd", "dateTo": "yyyy-MM-dd" }`,
-  обязателен только `type`, ответ 202 + `Location`), `GET /` (последние 50),
-  `GET /{id}` (статус, `fileName`, `sizeBytes`, `downloadUrl` — presigned на
-  24 часа только для `succeeded` и неистёкших, `deliveredAt`, `error`);
+  обязателен только `type`, ответ 202 + `Location`), `GET /` (последние 50,
+  `downloadUrl = null`), `GET /{id}` (статус, `fileName`, `sizeBytes`,
+  `downloadUrl` — presigned на 24 часа только для `succeeded` и неистёкших,
+  `deliveredAt`, `error`);
 - `POST http://localhost:5080/telegram/webhook` — вебхук Telegram Bot API без
   JWT; заголовок `X-Telegram-Bot-Api-Secret-Token` должен совпадать с
   `Telegram:WebhookSecret` (иначе 401).
@@ -310,7 +313,12 @@ Backend читает стандартные .NET-конфиги; секреты 
 | `Sync:InitialBackfillDays` | Глубина первого backfill заказов/продаж (по умолчанию 30 дней). |
 | `Sync:OverlapMinutes` | Перекрытие окна инкрементальной синхронизации (по умолчанию 10 минут). |
 | `Sync:RawRetentionDays` | TTL записей `raw_payloads` (по умолчанию 90 дней). |
-| `Sync:Scheduling:*` | `Enabled` (отключает все 8 Quartz-задач), `TimeZone` (`Europe/Moscow`, используется и для задач отчётов), `FullSyncCron` (`0 0 3 * * ?` — ежедневно 03:00 МСК), `OrdersStocksCron` (`0 0/30 9-21 * * ?` — каждые 30 минут 09:00–21:00 МСК), `RawCleanupCron` (`0 30 3 * * ?`). |
+| `Sync:SnapshotRetentionDays` | Срок хранения снимков `prices_snapshot`/`stocks_snapshot` (по умолчанию 90 дней); старые снимки удаляются пакетно при очистке. |
+| `Sync:Scheduling:*` | `Enabled` (отключает все 8 Quartz-задач), `TimeZone` (`Europe/Moscow`, используется и для задач отчётов), `FullSyncCron` (`0 0 3 * * ?` — ежедневно 03:00 МСК), `OrdersStocksCron` (`0 0/30 9-21 * * ?` — каждые 30 минут 09:00–21:00 МСК), `RawCleanupCron` (`0 30 3 * * ?` — очистка raw и старых снимков). |
+| `RateLimiting:AuthPermitLimit`, `AuthWindowSeconds` | Лимит запросов `POST /api/v1/auth/telegram` с одного IP (по умолчанию 20 за 60 с; в Development — 100000). |
+| `RateLimiting:WebhookPermitLimit`, `WebhookWindowSeconds` | Лимит запросов `POST /telegram/webhook` с одного IP (по умолчанию 300 за 60 с; в Development — 100000). |
+| `RateLimiting:ApiPermitLimit`, `ApiWindowSeconds` | Глобальный лимит API по JWT-пользователю или IP (по умолчанию 600 за 60 с; в Development — 1000000); `/health` исключён. |
+| `RateLimiting:MaxRequestBodyBytes` | Максимальный размер тела запроса (по умолчанию 1 МиБ; превышение — `413 ProblemDetails`). |
 | `Dev:SeedMockWbAccount` | В Development создавать WB-аккаунт с mock-токеном при старте (в Development — `true`). |
 | `Dev:SeedMockOzonAccount` | В Development создавать Ozon-аккаунт с mock-кредами при старте (в Development — `true`). |
 | `Telegram:InitDataMaxAge` | Максимальный возраст `initData`. Формат .NET `TimeSpan`; 24 часа = `1.00:00:00`. |
@@ -336,8 +344,9 @@ Backend читает стандартные .NET-конфиги; секреты 
 `Jwt:SigningKey`, `Security:TokenEncryptionKey` или `Storage:AccessKey` /
 `Storage:SecretKey` завершается ошибкой валидации опций. Миграции в
 Development применяются автоматически; в Production их нужно запускать явно.
-В Development при рестарте «зависшие» `sync_runs` со статусом `running` и
-`report_jobs` со статусом `queued`/`running` помечаются `failed`.
+При старте API во всех окружениях «зависшие» `sync_runs` со статусом
+`running` и `report_jobs` со статусом `queued`/`running` помечаются `failed`
+до запуска фоновых воркеров.
 
 ## Миграции
 
@@ -421,6 +430,6 @@ deploy-артефактами.
 - [docs/tasks/sprint-3.md](docs/tasks/sprint-3.md) — план спринта 3;
 - [docs/tasks/sprint-4.md](docs/tasks/sprint-4.md) — план спринта 4;
 - [docs/metrics.md](docs/metrics.md) — реестр метрик и правила COGS;
-- [docs/adr/](docs/adr/) — принятые архитектурные решения (0001–0007);
+- [docs/adr/](docs/adr/) — принятые архитектурные решения (0001–0008);
 - [AGENTS.md](AGENTS.md) — правила работы для AI-агентов;
 - [CHANGELOG.md](CHANGELOG.md) — история изменений.
