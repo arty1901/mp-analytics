@@ -88,5 +88,6 @@ internal static class SyncResponseMapper
                 run.PricesSynced,
                 run.StocksSynced,
                 run.OrdersSynced,
-                run.SalesSynced));
+                run.SalesSynced,
+                run.AdsSynced));
 }

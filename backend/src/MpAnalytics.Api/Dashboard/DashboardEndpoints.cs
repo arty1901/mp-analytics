@@ -7,12 +7,26 @@ namespace MpAnalytics.Api.Dashboard;
 
 public static partial class DashboardEndpoints
 {
+    private const int CategoryMaxLength = 256;
+    private const int SkuMaxLength = 128;
+    private const int WarehouseMaxLength = 256;
+    private const int CampaignMaxLength = 128;
+
     public static RouteGroupBuilder MapDashboardEndpoints(this RouteGroupBuilder group)
     {
         var dashboard = group.MapGroup("/dashboard").RequireAuthorization();
 
         dashboard.MapGet("/summary", GetSummaryAsync)
             .WithName("GetDashboardSummary")
+            .WithTags("Dashboard");
+        dashboard.MapGet("/assortment", GetAssortmentAsync)
+            .WithName("GetDashboardAssortment")
+            .WithTags("Dashboard");
+        dashboard.MapGet("/stocks", GetStocksAsync)
+            .WithName("GetDashboardStocks")
+            .WithTags("Dashboard");
+        dashboard.MapGet("/ads", GetAdsAsync)
+            .WithName("GetDashboardAds")
             .WithTags("Dashboard");
 
         return group;
@@ -27,14 +41,146 @@ public static partial class DashboardEndpoints
         ILogger<DashboardLogCategory> logger,
         CancellationToken cancellationToken)
     {
+        var filters = ParseCommonFilters(from, to, marketplace, timeProvider);
+        if (filters.Error is not null)
+        {
+            return filters.Error;
+        }
+
+        var result = await metricsService.GetSummaryAsync(
+            new MetricsQuery(filters.From, filters.To, filters.Marketplace),
+            cancellationToken);
+        var marketplaceValue = MarketplaceLogValue(filters.Marketplace);
+        LogSummaryCalculated(logger, filters.From, filters.To, marketplaceValue);
+        return Results.Ok(DashboardResponseMapper.ToResponse(result));
+    }
+
+    private static async Task<IResult> GetAssortmentAsync(
+        string? from,
+        string? to,
+        string? marketplace,
+        string? category,
+        string? sku,
+        AssortmentMetricsService metricsService,
+        TimeProvider timeProvider,
+        ILogger<DashboardLogCategory> logger,
+        CancellationToken cancellationToken)
+    {
+        var filters = ParseCommonFilters(from, to, marketplace, timeProvider);
+        if (filters.Error is not null)
+        {
+            return filters.Error;
+        }
+
+        if (!TryNormalizeFilter(category, CategoryMaxLength, out var categoryFilter, out var filterError)
+            || !TryNormalizeFilter(sku, SkuMaxLength, out var skuFilter, out filterError))
+        {
+            return filterError!;
+        }
+
+        var result = await metricsService.GetAsync(
+            new AssortmentQuery(
+                filters.From,
+                filters.To,
+                filters.Marketplace,
+                categoryFilter,
+                skuFilter),
+            cancellationToken);
+        var marketplaceValue = MarketplaceLogValue(filters.Marketplace);
+        LogAssortmentCalculated(logger, filters.From, filters.To, marketplaceValue);
+        return Results.Ok(DashboardAnalyticsResponseMapper.ToResponse(result));
+    }
+
+    private static async Task<IResult> GetStocksAsync(
+        string? from,
+        string? to,
+        string? marketplace,
+        string? category,
+        string? sku,
+        string? warehouse,
+        StocksMetricsService metricsService,
+        TimeProvider timeProvider,
+        ILogger<DashboardLogCategory> logger,
+        CancellationToken cancellationToken)
+    {
+        var filters = ParseCommonFilters(from, to, marketplace, timeProvider);
+        if (filters.Error is not null)
+        {
+            return filters.Error;
+        }
+
+        if (!TryNormalizeFilter(category, CategoryMaxLength, out var categoryFilter, out var filterError)
+            || !TryNormalizeFilter(sku, SkuMaxLength, out var skuFilter, out filterError)
+            || !TryNormalizeFilter(warehouse, WarehouseMaxLength, out var warehouseFilter, out filterError))
+        {
+            return filterError!;
+        }
+
+        var result = await metricsService.GetAsync(
+            new StocksQuery(
+                filters.From,
+                filters.To,
+                filters.Marketplace,
+                categoryFilter,
+                skuFilter,
+                warehouseFilter),
+            cancellationToken);
+        var marketplaceValue = MarketplaceLogValue(filters.Marketplace);
+        LogStocksCalculated(logger, filters.From, filters.To, marketplaceValue);
+        return Results.Ok(DashboardAnalyticsResponseMapper.ToResponse(result));
+    }
+
+    private static async Task<IResult> GetAdsAsync(
+        string? from,
+        string? to,
+        string? marketplace,
+        string? category,
+        string? sku,
+        string? campaign,
+        AdsMetricsService metricsService,
+        TimeProvider timeProvider,
+        ILogger<DashboardLogCategory> logger,
+        CancellationToken cancellationToken)
+    {
+        var filters = ParseCommonFilters(from, to, marketplace, timeProvider);
+        if (filters.Error is not null)
+        {
+            return filters.Error;
+        }
+
+        if (!TryNormalizeFilter(category, CategoryMaxLength, out var categoryFilter, out var filterError)
+            || !TryNormalizeFilter(sku, SkuMaxLength, out var skuFilter, out filterError)
+            || !TryNormalizeFilter(campaign, CampaignMaxLength, out var campaignFilter, out filterError))
+        {
+            return filterError!;
+        }
+
+        var result = await metricsService.GetAsync(
+            new AdsQuery(
+                filters.From,
+                filters.To,
+                filters.Marketplace,
+                categoryFilter,
+                skuFilter,
+                campaignFilter),
+            cancellationToken);
+        var marketplaceValue = MarketplaceLogValue(filters.Marketplace);
+        LogAdsCalculated(logger, filters.From, filters.To, marketplaceValue);
+        return Results.Ok(DashboardAnalyticsResponseMapper.ToResponse(result));
+    }
+
+    private static CommonFilters ParseCommonFilters(
+        string? from,
+        string? to,
+        string? marketplace,
+        TimeProvider timeProvider)
+    {
         Marketplace? marketplaceFilter = null;
         if (!string.IsNullOrWhiteSpace(marketplace))
         {
             if (!SyncResponseMapper.TryParseMarketplace(marketplace, out var parsedMarketplace))
             {
-                return Results.Problem(
-                    statusCode: StatusCodes.Status400BadRequest,
-                    title: "Неизвестный маркетплейс");
+                return CommonFilters.Failed(BadRequest("Неизвестный маркетплейс"));
             }
 
             marketplaceFilter = parsedMarketplace;
@@ -48,9 +194,7 @@ public static partial class DashboardEndpoints
         }
         else if (!MetricsValidation.TryParseDate(to, out toDate))
         {
-            return Results.Problem(
-                statusCode: StatusCodes.Status400BadRequest,
-                title: "Некорректная дата");
+            return CommonFilters.Failed(BadRequest("Некорректная дата"));
         }
 
         DateOnly fromDate;
@@ -60,32 +204,85 @@ public static partial class DashboardEndpoints
         }
         else if (!MetricsValidation.TryParseDate(from, out fromDate))
         {
-            return Results.Problem(
-                statusCode: StatusCodes.Status400BadRequest,
-                title: "Некорректная дата");
+            return CommonFilters.Failed(BadRequest("Некорректная дата"));
         }
 
         var periodError = MetricsValidation.ValidatePeriod(fromDate, toDate);
         if (periodError is not null)
         {
-            return Results.Problem(
-                statusCode: StatusCodes.Status400BadRequest,
-                title: periodError);
+            return CommonFilters.Failed(BadRequest(periodError));
         }
 
-        var result = await metricsService.GetSummaryAsync(
-            new MetricsQuery(fromDate, toDate, marketplaceFilter),
-            cancellationToken);
-        var marketplaceValue = marketplaceFilter is { } filter
-            ? SyncResponseMapper.ToApiValue(filter)
-            : "all";
-        LogSummaryCalculated(logger, fromDate, toDate, marketplaceValue);
-        return Results.Ok(DashboardResponseMapper.ToResponse(result));
+        return new CommonFilters(fromDate, toDate, marketplaceFilter, null);
+    }
+
+    private static bool TryNormalizeFilter(
+        string? value,
+        int maxLength,
+        out string? normalized,
+        out IResult? error)
+    {
+        normalized = null;
+        error = null;
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return true;
+        }
+
+        var trimmed = value.Trim();
+        if (trimmed.Length > maxLength)
+        {
+            error = BadRequest("Слишком длинное значение фильтра");
+            return false;
+        }
+
+        normalized = trimmed;
+        return true;
+    }
+
+    private static IResult BadRequest(string title)
+        => Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: title);
+
+    private static string MarketplaceLogValue(Marketplace? marketplace)
+        => marketplace is { } value ? SyncResponseMapper.ToApiValue(value) : "all";
+
+    private sealed record CommonFilters(
+        DateOnly From,
+        DateOnly To,
+        Marketplace? Marketplace,
+        IResult? Error)
+    {
+        public static CommonFilters Failed(IResult error)
+            => new(default, default, null, error);
     }
 
     [LoggerMessage(EventId = 2080, Level = LogLevel.Information,
         Message = "Summary calculated: from={From}, to={To}, marketplace={Marketplace}")]
     private static partial void LogSummaryCalculated(
+        ILogger logger,
+        DateOnly from,
+        DateOnly to,
+        string marketplace);
+
+    [LoggerMessage(EventId = 2081, Level = LogLevel.Information,
+        Message = "Assortment dashboard calculated: from={From}, to={To}, marketplace={Marketplace}")]
+    private static partial void LogAssortmentCalculated(
+        ILogger logger,
+        DateOnly from,
+        DateOnly to,
+        string marketplace);
+
+    [LoggerMessage(EventId = 2082, Level = LogLevel.Information,
+        Message = "Stocks dashboard calculated: from={From}, to={To}, marketplace={Marketplace}")]
+    private static partial void LogStocksCalculated(
+        ILogger logger,
+        DateOnly from,
+        DateOnly to,
+        string marketplace);
+
+    [LoggerMessage(EventId = 2083, Level = LogLevel.Information,
+        Message = "Ads dashboard calculated: from={From}, to={To}, marketplace={Marketplace}")]
+    private static partial void LogAdsCalculated(
         ILogger logger,
         DateOnly from,
         DateOnly to,

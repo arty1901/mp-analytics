@@ -57,6 +57,19 @@ public static class IntegrationsServiceCollectionExtensions
                 "Sync:Scheduling cron expressions must not be empty.")
             .ValidateOnStart();
 
+        services.AddOptions<AssortmentOptions>()
+            .Bind(configuration.GetSection(AssortmentOptions.SectionName))
+            .Validate(
+                options => options.AbcThresholdA > 0m
+                    && options.AbcThresholdA < options.AbcThresholdB
+                    && options.AbcThresholdB <= 100m,
+                "Metrics:Assortment ABC thresholds must satisfy 0 < A < B <= 100.")
+            .Validate(
+                options => options.XyzThresholdX > 0m
+                    && options.XyzThresholdX < options.XyzThresholdY,
+                "Metrics:Assortment XYZ thresholds must satisfy 0 < X < Y.")
+            .ValidateOnStart();
+
         services.AddSingleton<ISecretProtector, AesGcmSecretProtector>();
         services.TryAddSingleton<TimeProvider>(TimeProvider.System);
         services.AddScoped<IAccountRepository, AccountRepository>();
@@ -70,6 +83,14 @@ public static class IntegrationsServiceCollectionExtensions
         services.AddScoped<CostHistoryService>();
         services.AddScoped<IMetricsRepository, MetricsRepository>();
         services.AddScoped<SummaryMetricsService>();
+        services.AddScoped<IAssortmentRepository, AssortmentRepository>();
+        services.AddScoped<IStocksRepository, StocksRepository>();
+        services.AddScoped<IAdsRepository, AdsRepository>();
+        services.AddScoped(sp => new AssortmentMetricsService(
+            sp.GetRequiredService<IAssortmentRepository>(),
+            sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<AssortmentOptions>>().Value));
+        services.AddScoped<StocksMetricsService>();
+        services.AddScoped<AdsMetricsService>();
         services.AddScoped<SyncUpsertStore>();
 
         services.AddWbIntegration(configuration);

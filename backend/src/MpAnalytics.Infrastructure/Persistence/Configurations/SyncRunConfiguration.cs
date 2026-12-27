@@ -68,6 +68,10 @@ public sealed class SyncRunConfiguration : IEntityTypeConfiguration<SyncRun>
             .HasColumnName("sales_synced")
             .HasDefaultValue(0)
             .IsRequired();
+        builder.Property(run => run.AdsSynced)
+            .HasColumnName("ads_synced")
+            .HasDefaultValue(0)
+            .IsRequired();
 
         builder.HasOne<Account>()
             .WithMany()

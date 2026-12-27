@@ -64,7 +64,9 @@ public sealed class SummaryTextFormatterTests
         Assert.Contains("Внимание: COGS неполная — 2 ед. без себестоимости", text);
         Assert.Contains("WB: заказано 700 000,00 ₽, выкуплено 600 000,00 ₽, прибыль 350 000,00 ₽", text);
         Assert.Contains("Ozon: заказано 534 567,50 ₽, выкуплено 400 000,00 ₽, прибыль 250 000,00 ₽", text);
-        Assert.Contains("Комиссия, логистика и реклама не синхронизированы — нет данных.", text);
+        Assert.Contains(
+            "Комиссия, логистика, хранение и эквайринг не синхронизированы — нет данных.",
+            text);
     }
 
     [Fact]

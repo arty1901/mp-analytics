@@ -31,6 +31,18 @@ public sealed class ReportJobConfiguration : IEntityTypeConfiguration<ReportJob>
             .HasColumnName("period_to")
             .HasColumnType("date")
             .IsRequired();
+        builder.Property(job => job.Category)
+            .HasColumnName("category")
+            .HasMaxLength(ReportJob.MaxCategoryLength);
+        builder.Property(job => job.Sku)
+            .HasColumnName("sku")
+            .HasMaxLength(ReportJob.MaxSkuLength);
+        builder.Property(job => job.Warehouse)
+            .HasColumnName("warehouse")
+            .HasMaxLength(ReportJob.MaxWarehouseLength);
+        builder.Property(job => job.Campaign)
+            .HasColumnName("campaign")
+            .HasMaxLength(ReportJob.MaxCampaignLength);
         builder.Property(job => job.Status)
             .HasColumnName("status")
             .HasMaxLength(16)

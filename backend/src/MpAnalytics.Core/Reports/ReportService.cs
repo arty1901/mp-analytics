@@ -27,6 +27,14 @@ public sealed class ReportService(
             return new ReportCreateResult(ReportCreateStatus.InvalidPeriod, null);
         }
 
+        if (ExceedsLength(request.Category, ReportJob.MaxCategoryLength)
+            || ExceedsLength(request.Sku, ReportJob.MaxSkuLength)
+            || ExceedsLength(request.Warehouse, ReportJob.MaxWarehouseLength)
+            || ExceedsLength(request.Campaign, ReportJob.MaxCampaignLength))
+        {
+            return new ReportCreateResult(ReportCreateStatus.InvalidFilter, null);
+        }
+
         var job = ReportJob.Create(
             type,
             request.Marketplace,
@@ -34,7 +42,11 @@ public sealed class ReportService(
             request.PeriodTo,
             request.RequestedBy,
             request.NotifyChatId,
-            timeProvider.GetUtcNow());
+            timeProvider.GetUtcNow(),
+            request.Category,
+            request.Sku,
+            request.Warehouse,
+            request.Campaign);
         await repository.AddAsync(job, cancellationToken);
         if (!queue.TryEnqueue(job.Id))
         {
@@ -80,6 +92,14 @@ public sealed class ReportService(
         }
 
         var normalized = type.Trim().ToLowerInvariant();
-        return normalized == ReportJob.SummaryType ? normalized : null;
+        return normalized is ReportJob.SummaryType
+            or ReportJob.AssortmentType
+            or ReportJob.StocksType
+            or ReportJob.AdsType
+                ? normalized
+                : null;
     }
+
+    private static bool ExceedsLength(string? value, int maxLength)
+        => !string.IsNullOrWhiteSpace(value) && value.Trim().Length > maxLength;
 }

@@ -69,6 +69,88 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
                     b.ToTable("accounts", (string)null);
                 });
 
+            modelBuilder.Entity("MpAnalytics.Core.Ads.AdStatDaily", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<decimal>("AttributedRevenue")
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("attributed_revenue");
+
+                    b.Property<string>("CampaignExternalId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("campaign_external_id");
+
+                    b.Property<string>("CampaignName")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("campaign_name");
+
+                    b.Property<int>("Clicks")
+                        .HasColumnType("integer")
+                        .HasColumnName("clicks");
+
+                    b.Property<int>("Impressions")
+                        .HasColumnType("integer")
+                        .HasColumnName("impressions");
+
+                    b.Property<string>("Marketplace")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("marketplace");
+
+                    b.Property<int>("Orders")
+                        .HasColumnType("integer")
+                        .HasColumnName("orders");
+
+                    b.Property<string>("ProductExternalId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("product_external_id");
+
+                    b.Property<Guid?>("ProductId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("product_id");
+
+                    b.Property<decimal>("Spend")
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("spend");
+
+                    b.Property<DateOnly>("StatDate")
+                        .HasColumnType("date")
+                        .HasColumnName("stat_date");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductId");
+
+                    b.HasIndex("AccountId", "StatDate")
+                        .HasDatabaseName("ix_ad_stats_daily_account_date");
+
+                    b.HasIndex("StatDate", "Marketplace")
+                        .HasDatabaseName("ix_ad_stats_daily_date_marketplace");
+
+                    b.HasIndex("AccountId", "StatDate", "CampaignExternalId", "ProductExternalId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_ad_stats_daily_account_date_campaign_product");
+
+                    b.ToTable("ad_stats_daily", (string)null);
+                });
+
             modelBuilder.Entity("MpAnalytics.Core.Auth.AllowedUser", b =>
                 {
                     b.Property<Guid>("Id")
@@ -638,6 +720,16 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<string>("Campaign")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("campaign");
+
+                    b.Property<string>("Category")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("category");
+
                     b.Property<DateTimeOffset?>("CompletedAt")
                         .HasColumnType("timestamptz")
                         .HasColumnName("completed_at");
@@ -695,6 +787,11 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("size_bytes");
 
+                    b.Property<string>("Sku")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("sku");
+
                     b.Property<DateTimeOffset?>("StartedAt")
                         .HasColumnType("timestamptz")
                         .HasColumnName("started_at");
@@ -710,6 +807,11 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)")
                         .HasColumnName("type");
+
+                    b.Property<string>("Warehouse")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("warehouse");
 
                     b.HasKey("Id");
 
@@ -857,6 +959,12 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("account_id");
 
+                    b.Property<int>("AdsSynced")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("ads_synced");
+
                     b.Property<string>("ErrorMessage")
                         .HasColumnType("text")
                         .HasColumnName("error_message");
@@ -931,6 +1039,20 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_sync_runs_account_status_type_finished_at");
 
                     b.ToTable("sync_runs", (string)null);
+                });
+
+            modelBuilder.Entity("MpAnalytics.Core.Ads.AdStatDaily", b =>
+                {
+                    b.HasOne("MpAnalytics.Core.Accounts.Account", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("MpAnalytics.Core.Catalog.Product", null)
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.SetNull);
                 });
 
             modelBuilder.Entity("MpAnalytics.Core.Catalog.PriceSnapshot", b =>

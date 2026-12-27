@@ -13,7 +13,8 @@ public sealed record SyncCountsResponse(
     int Prices,
     int Stocks,
     int Orders,
-    int Sales);
+    int Sales,
+    int Ads);
 
 public sealed record SyncRunResponse(
     Guid Id,
@@ -37,7 +38,8 @@ public sealed record SyncFreshnessResponse(
     DateTimeOffset? PricesCapturedAt,
     DateTimeOffset? StocksCapturedAt,
     DateTimeOffset? OrdersSyncedAt,
-    DateTimeOffset? SalesSyncedAt);
+    DateTimeOffset? SalesSyncedAt,
+    DateTimeOffset? AdsSyncedAt);
 
 public sealed record SyncStatusResponse(
     SyncAccountResponse? Account,

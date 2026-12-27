@@ -13,19 +13,16 @@ public sealed class AdsMetricsService(
         var days = query.To.DayNumber - query.From.DayNumber + 1;
         var previousTo = query.From.AddDays(-1);
         var previousFrom = previousTo.AddDays(-(days - 1));
-        var adsTask = adsRepository.GetFactsAsync(
+        var adsFacts = await adsRepository.GetFactsAsync(
             previousFrom,
             query.To,
             query.Marketplace,
             cancellationToken);
-        var metricsTask = metricsRepository.GetFactsAsync(
+        var metricsFacts = await metricsRepository.GetFactsAsync(
             previousFrom,
             query.To,
             query.Marketplace,
             cancellationToken);
-        await Task.WhenAll(adsTask, metricsTask);
-        var adsFacts = await adsTask;
-        var metricsFacts = await metricsTask;
         return AdsMetricsCalculator.Calculate(
             adsFacts,
             metricsFacts.SaleLines,

@@ -50,12 +50,15 @@ public sealed class SyncRun
 
     public int SalesSynced { get; private set; }
 
+    public int AdsSynced { get; private set; }
+
     public SyncCounts Counts => new(
         ProductsSynced,
         PricesSynced,
         StocksSynced,
         OrdersSynced,
-        SalesSynced);
+        SalesSynced,
+        AdsSynced);
 
     public static SyncRun Start(
         Guid accountId,
@@ -100,6 +103,7 @@ public sealed class SyncRun
         StocksSynced = counts.Stocks;
         OrdersSynced = counts.Orders;
         SalesSynced = counts.Sales;
+        AdsSynced = counts.Ads;
     }
 
     private static DateTimeOffset TruncateToMicroseconds(DateTimeOffset value)

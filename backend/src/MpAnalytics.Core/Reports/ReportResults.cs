@@ -8,13 +8,18 @@ public sealed record ReportCreateRequest(
     DateOnly PeriodFrom,
     DateOnly PeriodTo,
     Guid? RequestedBy,
-    long? NotifyChatId);
+    long? NotifyChatId,
+    string? Category = null,
+    string? Sku = null,
+    string? Warehouse = null,
+    string? Campaign = null);
 
 public enum ReportCreateStatus
 {
     Created,
     InvalidType,
     InvalidPeriod,
+    InvalidFilter,
     QueueUnavailable,
 }
 

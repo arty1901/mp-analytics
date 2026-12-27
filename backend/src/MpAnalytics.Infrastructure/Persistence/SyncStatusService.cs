@@ -66,6 +66,9 @@ public sealed class SyncStatusService(AppDbContext dbContext) : ISyncStatusServi
                 SalesSyncedAt = dbContext.Sales
                     .Where(sale => sale.AccountId == candidate.Id)
                     .Max(sale => (DateTimeOffset?)sale.UpdatedAt),
+                AdsSyncedAt = dbContext.AdStats
+                    .Where(stat => stat.AccountId == candidate.Id)
+                    .Max(stat => (DateTimeOffset?)stat.UpdatedAt),
             })
             .FirstOrDefaultAsync(cancellationToken);
         if (account is null)
@@ -77,7 +80,7 @@ public sealed class SyncStatusService(AppDbContext dbContext) : ISyncStatusServi
                 LastSuccessfulFull: null,
                 LastSuccessfulOrdersStocks: null,
                 RecentRuns: [],
-                Freshness: new DataFreshness(null, null, null, null, null));
+                Freshness: new DataFreshness(null, null, null, null, null, null));
         }
 
         var runs = await dbContext.SyncRuns
@@ -106,7 +109,8 @@ public sealed class SyncStatusService(AppDbContext dbContext) : ISyncStatusServi
                 account.PricesCapturedAt,
                 account.StocksCapturedAt,
                 account.OrdersSyncedAt,
-                account.SalesSyncedAt));
+                account.SalesSyncedAt,
+                account.AdsSyncedAt));
     }
 
     private static SyncRun? FindLatestSuccessful(IEnumerable<SyncRun> runs, SyncRunType type)

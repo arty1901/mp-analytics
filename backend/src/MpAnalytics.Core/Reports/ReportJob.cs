@@ -5,7 +5,14 @@ namespace MpAnalytics.Core.Reports;
 public sealed class ReportJob
 {
     public const string SummaryType = "summary";
+    public const string AssortmentType = "assortment";
+    public const string StocksType = "stocks";
+    public const string AdsType = "ads";
     public const int MaxTypeLength = 32;
+    public const int MaxCategoryLength = 256;
+    public const int MaxSkuLength = 128;
+    public const int MaxWarehouseLength = 256;
+    public const int MaxCampaignLength = 128;
     public const string DefaultFailureMessage = "Не удалось сформировать отчёт.";
     public const string AbandonedFailureMessage = "Приложение перезапущено до формирования отчёта.";
     public const string QueueUnavailableFailureMessage = "Очередь отчётов переполнена. Попробуйте позже.";
@@ -24,7 +31,11 @@ public sealed class ReportJob
         DateOnly periodTo,
         Guid? requestedBy,
         long? notifyChatId,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        string? category,
+        string? sku,
+        string? warehouse,
+        string? campaign)
     {
         Id = id;
         Type = type;
@@ -35,6 +46,10 @@ public sealed class ReportJob
         RequestedBy = requestedBy;
         NotifyChatId = notifyChatId;
         CreatedAt = now;
+        Category = category;
+        Sku = sku;
+        Warehouse = warehouse;
+        Campaign = campaign;
     }
 
     public Guid Id { get; private set; }
@@ -46,6 +61,14 @@ public sealed class ReportJob
     public DateOnly PeriodFrom { get; private set; }
 
     public DateOnly PeriodTo { get; private set; }
+
+    public string? Category { get; private set; }
+
+    public string? Sku { get; private set; }
+
+    public string? Warehouse { get; private set; }
+
+    public string? Campaign { get; private set; }
 
     public ReportStatus Status { get; private set; }
 
@@ -80,7 +103,11 @@ public sealed class ReportJob
         DateOnly periodTo,
         Guid? requestedBy,
         long? notifyChatId,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        string? category = null,
+        string? sku = null,
+        string? warehouse = null,
+        string? campaign = null)
     {
         if (string.IsNullOrWhiteSpace(type))
         {
@@ -119,7 +146,11 @@ public sealed class ReportJob
             periodTo,
             requestedBy is { } actor && actor != Guid.Empty ? actor : null,
             notifyChatId,
-            now);
+            now,
+            NormalizeFilter(category, MaxCategoryLength, nameof(category)),
+            NormalizeFilter(sku, MaxSkuLength, nameof(sku)),
+            NormalizeFilter(warehouse, MaxWarehouseLength, nameof(warehouse)),
+            NormalizeFilter(campaign, MaxCampaignLength, nameof(campaign)));
     }
 
     public void Start(DateTimeOffset now)
@@ -229,4 +260,22 @@ public sealed class ReportJob
 
     private static string NormalizeError(string? error)
         => string.IsNullOrWhiteSpace(error) ? DefaultFailureMessage : error.Trim();
+
+    private static string? NormalizeFilter(string? value, int maxLength, string parameterName)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        var trimmed = value.Trim();
+        if (trimmed.Length > maxLength)
+        {
+            throw new ArgumentException(
+                $"Filter must be at most {maxLength} characters long.",
+                parameterName);
+        }
+
+        return trimmed;
+    }
 }

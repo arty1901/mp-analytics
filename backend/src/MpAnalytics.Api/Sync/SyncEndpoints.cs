@@ -127,7 +127,8 @@ public static partial class SyncEndpoints
                 status.Freshness.PricesCapturedAt,
                 status.Freshness.StocksCapturedAt,
                 status.Freshness.OrdersSyncedAt,
-                status.Freshness.SalesSyncedAt));
+                status.Freshness.SalesSyncedAt,
+                status.Freshness.AdsSyncedAt));
 
         return Results.Ok(response);
     }

@@ -85,7 +85,11 @@ public static partial class ReportEndpoints
                 fromDate,
                 toDate,
                 actorUserId,
-                NotifyChatId: null),
+                NotifyChatId: null,
+                request?.Category,
+                request?.Sku,
+                request?.Warehouse,
+                request?.Campaign),
             cancellationToken);
         switch (result.Status)
         {
@@ -108,6 +112,10 @@ public static partial class ReportEndpoints
                 return Results.Problem(
                     statusCode: StatusCodes.Status400BadRequest,
                     title: "Неизвестный тип отчёта");
+            case ReportCreateStatus.InvalidFilter:
+                return Results.Problem(
+                    statusCode: StatusCodes.Status400BadRequest,
+                    title: "Слишком длинное значение фильтра");
             case ReportCreateStatus.QueueUnavailable:
                 return Results.Problem(
                     statusCode: StatusCodes.Status503ServiceUnavailable,
@@ -186,7 +194,11 @@ internal static class ReportResponseMapper
             job.CompletedAt,
             job.ExpiresAt,
             job.DeliveredAt,
-            job.DeliveryError);
+            job.DeliveryError,
+            job.Category,
+            job.Sku,
+            job.Warehouse,
+            job.Campaign);
 
     public static string ToApiValue(ReportStatus status)
         => status switch

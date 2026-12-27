@@ -151,6 +151,7 @@ internal abstract partial class MarketplaceSyncRunner(
                 counts.Stocks,
                 counts.Orders,
                 counts.Sales,
+                counts.Ads,
                 (long)(finishedAt - run.StartedAt).TotalMilliseconds);
         }
         catch (Exception exception)
@@ -259,7 +260,7 @@ internal abstract partial class MarketplaceSyncRunner(
         SyncTrigger trigger);
 
     [LoggerMessage(EventId = 2011, Level = LogLevel.Information,
-        Message = "{Marketplace} sync run {RunId} succeeded: products={Products}, prices={Prices}, stocks={Stocks}, orders={Orders}, sales={Sales}, durationMs={DurationMs}")]
+        Message = "{Marketplace} sync run {RunId} succeeded: products={Products}, prices={Prices}, stocks={Stocks}, orders={Orders}, sales={Sales}, ads={Ads}, durationMs={DurationMs}")]
     private static partial void LogSyncSucceeded(
         ILogger logger,
         string marketplace,
@@ -269,6 +270,7 @@ internal abstract partial class MarketplaceSyncRunner(
         int stocks,
         int orders,
         int sales,
+        int ads,
         long durationMs);
 
     [LoggerMessage(EventId = 2012, Level = LogLevel.Error,

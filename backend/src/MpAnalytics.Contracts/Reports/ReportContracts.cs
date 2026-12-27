@@ -4,7 +4,11 @@ public sealed record CreateReportRequest(
     string? Type,
     string? Marketplace,
     string? DateFrom,
-    string? DateTo);
+    string? DateTo,
+    string? Category = null,
+    string? Sku = null,
+    string? Warehouse = null,
+    string? Campaign = null);
 
 public sealed record ReportJobResponse(
     Guid Id,
@@ -23,4 +27,8 @@ public sealed record ReportJobResponse(
     DateTimeOffset? CompletedAt,
     DateTimeOffset? ExpiresAt,
     DateTimeOffset? DeliveredAt,
-    string? DeliveryError);
+    string? DeliveryError,
+    string? Category,
+    string? Sku,
+    string? Warehouse,
+    string? Campaign);
