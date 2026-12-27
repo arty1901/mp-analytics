@@ -4,8 +4,8 @@
 > implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for
 > tracking.
 
-**Статус:** в работе; ветка `feat/sprint-2-ozon-catalog-cogs`. Итог — в
-`CHANGELOG.md`, решения — в ADR 0005.
+**Статус:** реализовано 2026-12-27 в ветке `feat/sprint-2-ozon-catalog-cogs`.
+Итог — в `CHANGELOG.md`, решения — в ADR 0005.
 
 **Goal:** Ozon-коннектор с шифрованным хранением `Client-Id` + `Api-Key`
 (и опционального ключа Performance), каталогом, ценами, остатками и
@@ -187,11 +187,11 @@ WireMock.Net 2.x, xUnit, Testcontainers.
   500/429 с `Retry-After` и сетевым ошибкам; `OzonApiException` без ключей в
   сообщении; невалидный JSON → `OzonApiException`.
 
-- [ ] **Step 1: Write failing unit tests for MockOzonClient and OzonRateLimiter**
-- [ ] **Step 2: Implement Core Ozon models/options/interfaces and MockOzonClient; green**
-- [ ] **Step 3: Write failing WireMock tests for LiveOzonClient**
-- [ ] **Step 4: Extract ApiRequestExecutor, implement LiveOzonClient/parser/rate limiter and DI; green**
-- [ ] **Step 5: Run tests and commit**
+- [x] **Step 1: Write failing unit tests for MockOzonClient and OzonRateLimiter**
+- [x] **Step 2: Implement Core Ozon models/options/interfaces and MockOzonClient; green**
+- [x] **Step 3: Write failing WireMock tests for LiveOzonClient**
+- [x] **Step 4: Extract ApiRequestExecutor, implement LiveOzonClient/parser/rate limiter and DI; green**
+- [x] **Step 5: Run tests and commit**
 
 ---
 
@@ -236,11 +236,11 @@ WireMock.Net 2.x, xUnit, Testcontainers.
   ответы без ключей, замена, удаление, `hasPerformanceKey`); пустые/отклонённые
   → 400 и креды сохранены; недоступность → 502 и креды сохранены.
 
-- [ ] **Step 1: Write failing unit tests for codec and service**
-- [ ] **Step 2: Implement service and DI; green**
-- [ ] **Step 3: Write failing integration tests for endpoints and dev seed**
-- [ ] **Step 4: Implement endpoints, dev seed and config; green**
-- [ ] **Step 5: Run tests and commit**
+- [x] **Step 1: Write failing unit tests for codec and service**
+- [x] **Step 2: Implement service and DI; green**
+- [x] **Step 3: Write failing integration tests for endpoints and dev seed**
+- [x] **Step 4: Implement endpoints, dev seed and config; green**
+- [x] **Step 5: Run tests and commit**
 
 ---
 
@@ -323,11 +323,11 @@ WireMock.Net 2.x, xUnit, Testcontainers.
   ручная связка создаёт `confirmed`, конфликтующие/некорректные связки →
   409/400/404; 401 без JWT; миграция применяется (модель в синхроне).
 
-- [ ] **Step 1: Write failing unit tests for matcher, entity and service**
-- [ ] **Step 2: Implement Core catalog model, matcher and service; green**
-- [ ] **Step 3: Add EF configurations, repository, migration `AddCatalogLinks`**
-- [ ] **Step 4: Write failing integration tests for catalog endpoints**
-- [ ] **Step 5: Implement contracts, endpoints, DI; green; commit**
+- [x] **Step 1: Write failing unit tests for matcher, entity and service**
+- [x] **Step 2: Implement Core catalog model, matcher and service; green**
+- [x] **Step 3: Add EF configurations, repository, migration `AddCatalogLinks`**
+- [x] **Step 4: Write failing integration tests for catalog endpoints**
+- [x] **Step 5: Implement contracts, endpoints, DI; green; commit**
 
 ---
 
@@ -383,11 +383,11 @@ WireMock.Net 2.x, xUnit, Testcontainers.
   history; нормализация регистра в пути; 400/404; 401 без JWT; миграция
   применяется.
 
-- [ ] **Step 1: Write failing unit tests for CostHistory and service**
-- [ ] **Step 2: Implement Core model/service and EF config + repository**
-- [ ] **Step 3: Generate migration `AddCostHistory` and verify model in sync**
-- [ ] **Step 4: Write failing integration tests for cost endpoints**
-- [ ] **Step 5: Implement contracts/endpoints/DI; green; commit**
+- [x] **Step 1: Write failing unit tests for CostHistory and service**
+- [x] **Step 2: Implement Core model/service and EF config + repository**
+- [x] **Step 3: Generate migration `AddCostHistory` and verify model in sync**
+- [x] **Step 4: Write failing integration tests for cost endpoints**
+- [x] **Step 5: Implement contracts/endpoints/DI; green; commit**
 
 ---
 
@@ -467,11 +467,11 @@ WireMock.Net 2.x, xUnit, Testcontainers.
   «Ozon credentials cannot be decrypted.»; в логах/ответах нет `Api-Key` и
   `Client-Id`.
 
-- [ ] **Step 1: Write failing unit tests for SyncWindow rename/ISyncRunner contract if needed**
-- [ ] **Step 2: Refactor WB sync into MarketplaceSyncRunner + SyncUpsertStore; existing tests green**
-- [ ] **Step 3: Add OzonSyncRunner and sync API marketplace support**
-- [ ] **Step 4: Write failing integration tests for Ozon sync; implement; green**
-- [ ] **Step 5: Update dev seed, demo script and run all tests; commit**
+- [x] **Step 1: Write failing unit tests for SyncWindow rename/ISyncRunner contract if needed**
+- [x] **Step 2: Refactor WB sync into MarketplaceSyncRunner + SyncUpsertStore; existing tests green**
+- [x] **Step 3: Add OzonSyncRunner and sync API marketplace support**
+- [x] **Step 4: Write failing integration tests for Ozon sync; implement; green**
+- [x] **Step 5: Update dev seed, demo script and run all tests; commit**
 
 ---
 
@@ -497,9 +497,9 @@ WireMock.Net 2.x, xUnit, Testcontainers.
   вызывает `IOzonSyncRunner` с `OrdersStocks`/`Scheduled`; disabled-режим
   по-прежнему не резолвит Quartz; валидация cron/таймзоны без изменений.
 
-- [ ] **Step 1: Write failing scheduler test for Ozon jobs**
-- [ ] **Step 2: Implement Ozon jobs and scheduling; green**
-- [ ] **Step 3: Run tests and commit**
+- [x] **Step 1: Write failing scheduler test for Ozon jobs**
+- [x] **Step 2: Implement Ozon jobs and scheduling; green**
+- [x] **Step 3: Run tests and commit**
 
 ---
 
@@ -510,18 +510,18 @@ WireMock.Net 2.x, xUnit, Testcontainers.
 - Modify: `docs/adr/README.md`, `README.md`, `CHANGELOG.md`, `docs/tasks/sprint-2.md`,
   `scripts/seed-demo.sh` (если не завершён в Task 5)
 
-- [ ] **Step 1: Write ADR 0005 (креды Ozon, общий retry, клиент/mock Ozon,
+- [x] **Step 1: Write ADR 0005 (креды Ozon, общий retry, клиент/mock Ozon,
   обобщённый sync, единый каталог/правила автосопоставления, COGS-модель)**
-- [ ] **Step 2: Update README (конфиг, эндпоинты Ozon/catalog/costs, демо,
+- [x] **Step 2: Update README (конфиг, эндпоинты Ozon/catalog/costs, демо,
   ограничения спринта 2) и CHANGELOG**
-- [ ] **Step 3: Run full verification**
+- [x] **Step 3: Run full verification**
   - `dotnet restore backend/MpAnalytics.sln`
   - `dotnet build backend/MpAnalytics.sln -c Release`
   - `dotnet test backend/MpAnalytics.sln -c Release --no-build`
   - `dotnet format backend/MpAnalytics.sln --verify-no-changes`
   - `dotnet ef migrations has-pending-model-changes --project backend/src/MpAnalytics.Infrastructure --startup-project backend/src/MpAnalytics.Api --no-build --configuration Release`
   - `docker compose config --quiet`
-- [ ] **Step 4: Demonstrate WB+Ozon mock sync, auto-matching and COGS on local
+- [x] **Step 4: Demonstrate WB+Ozon mock sync, auto-matching and COGS on local
   Postgres (Docker), update checkboxes and commit**
 
 ---

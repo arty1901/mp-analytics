@@ -51,6 +51,42 @@
   отключается `Sync:Scheduling:Enabled=false`.
 - Development: seed WB-аккаунта с mock-токеном (`Dev:SeedMockWbAccount`) и
   скрипт `scripts/seed-demo.sh` для демонстрации 30-дневной синхронизации.
+- Спринт 2 (Ozon, единый каталог WB+Ozon, COGS): план `docs/tasks/sprint-2.md`,
+  ADR 0005.
+- Шифрованное хранение кредов Ozon (`Client-Id`, `Api-Key`, опциональный
+  `PerformanceApiKey`, AES-256-GCM через общий `ISecretProtector`), валидация
+  через Seller API, API `GET/PUT/DELETE /api/v1/settings/ozon/credentials`
+  (ключи не возвращаются и не логируются); в Development — seed Ozon-аккаунта
+  с mock-кредами (`Dev:SeedMockOzonAccount`).
+- Ozon-коннектор за `IOzonClient`: `LiveOzonClient` (заголовки `Client-Id`/
+  `Api-Key`, методы `/v3/product/list`, `/v3/product/info/list`,
+  `/v5/product/info/prices`, `/v4/product/info/stocks`,
+  `/v3/posting/fbo/list`, `/v4/posting/fbs/list`, WireMock-тесты) и
+  детерминированный `MockOzonClient` (12 товаров, цены, остатки FBO/FBS,
+  30 дней отправлений FBO/FBS); общий с WB `ApiRequestExecutor` (retry/backoff,
+  `Retry-After`, rate limiting); переключение `Integrations:Ozon:Mode`.
+- Обобщённая синхронизация: `ISyncRunner`, `IWbSyncRunner : ISyncRunner`,
+  `IOzonSyncRunner`, базовый `MarketplaceSyncRunner` и общий
+  `SyncUpsertStore`; `OzonSyncRunner` (каталог, цены, остатки, отправления,
+  продажи только по `delivered`, raw-слой `ozon.*` с TTL 90 дней);
+  `POST /api/v1/sync` и `GET /api/v1/sync/status` поддерживают `marketplace`
+  (`wb` по умолчанию, `ozon`), параллельные запуски независимы по аккаунтам.
+- Quartz-задачи Ozon: `ozon-full-sync` (ежедневно 03:00 МСК) и
+  `ozon-orders-stocks-sync` (каждые 30 минут 09:00–21:00 МСК); всего 5 job'ов.
+- Единый каталог WB+Ozon: миграция `AddCatalogLinks` (`product_links` с
+  частичными уникальными индексами активных привязок, `product_link_history`),
+  автосопоставление по баркоду (приоритет) и артикулу (trim, регистронезависимо)
+  с пропуском неоднозначных товаров и разъединённых пар, ручные операции
+  confirm/unlink/manual link, история с автором из JWT, API `/api/v1/catalog`
+  (`links`, `links/{id}`, `history`, `confirm`, `auto-match`, `unmatched`);
+  автосопоставление запускается после полной синхронизации.
+- COGS-модель: миграция `AddCostHistory` (`cost_history`, уникальность
+  `(sku, effective_from)`), версии себестоимости с `effective_from`,
+  нормализация SKU (trim + upper), валидация сумм (`numeric(18,2)`, не
+  отрицательны, ≤ 2 знаков), выбор актуальной версии на дату, API
+  `/api/v1/costs` (`PUT /{sku}`, `GET /?effectiveOn=`, `GET /{sku}`).
+- `scripts/seed-demo.sh` синхронизирует WB и Ozon (mock) и печатает сводку
+  каталога (suggested/confirmed/несопоставленные товары).
 
 ### Changed
 
@@ -72,3 +108,8 @@
   задаётся через окружение. Токен не возвращается API и не попадает в логи
   (покрыто тестами); сообщения ошибок WB-клиента и `sync_runs` не содержат
   токен.
+- Креды Ozon (`Client-Id`, `Api-Key`, `PerformanceApiKey`) хранятся только
+  зашифрованными тем же AES-256-GCM; не возвращаются API (только
+  `hasPerformanceKey`), не попадают в логи, ответы ошибок, сообщения
+  `sync_runs` и `raw_payloads` (покрыто тестами). Пустые/отклонённые ключи и
+  недоступность Ozon API не затирают сохранённые креды.

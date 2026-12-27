@@ -18,8 +18,20 @@ API с health-check и OpenAPI, миграция `allowed_users`, валидац
 остатки, заказы и продажи, журнал `sync_runs`, raw-слой с TTL 90 дней,
 ручная синхронизация и статус (`POST /api/v1/sync`, `GET /api/v1/sync/status`),
 Quartz-расписание (полная — ежедневно, заказы/остатки — каждые 30 минут в
-рабочие часы МСК), mock-режим с 30-дневными фикстурами. Онлайн-клиент WB и
-mock-клиент покрыты тестами; следующий шаг — спринт 2 (Ozon, SKU, COGS).
+рабочие часы МСК), mock-режим с 30-дневными фикстурами.
+
+Спринт 2: Ozon-коннектор — шифрованное хранение `Client-Id` + `Api-Key` (и
+опционального ключа Performance), API `/api/v1/settings/ozon/credentials`,
+live-клиент Seller API (общий с WB HTTP retry/backoff) и детерминированный
+mock-клиент, синхронизация каталога/цен/остатков/отправлений FBO/FBS через
+обобщённый `ISyncRunner` (`POST /api/v1/sync` и `GET /api/v1/sync/status` с
+параметром `marketplace`), Quartz-расписание для Ozon; единый каталог WB+Ozon
+(`product_links`, `product_link_history`) с автосопоставлением по артикулу и
+баркоду, ручным подтверждением/разъединением/связкой и API
+`/api/v1/catalog`; COGS-модель (`cost_history`) с историей версий по SKU и API
+`/api/v1/costs`. В Development после `./scripts/seed-demo.sh` в БД лежат
+данные WB и Ozon за 30 дней, 11 привязок каталога предложено автоматически.
+Следующий шаг — спринт 3 (метрики, сводка/P&L, XLSX, бот).
 
 ## Стек
 
@@ -45,7 +57,7 @@ backend/
   src/MpAnalytics.Core/           домен, initData, allowlist, опции
   src/MpAnalytics.Infrastructure/ EF Core, PostgreSQL, репозитории, миграции
   src/MpAnalytics.Ai/             задел под ИИ-слой
-  src/MpAnalytics.Jobs/           задел под Quartz-задачи
+  src/MpAnalytics.Jobs/           Quartz-расписание синхронизации
   src/MpAnalytics.Contracts/      DTO
   tests/MpAnalytics.UnitTests/
   tests/MpAnalytics.IntegrationTests/
@@ -86,8 +98,9 @@ dotnet run --project backend/src/MpAnalytics.Api
 
 В Development API слушает `http://localhost:5080`, при старте применяет
 миграции, создаёт dev-запись allowlist (`dev`) и при
-`Dev:SeedMockWbAccount=true` (по умолчанию в Development) — WB-аккаунт с
-mock-токеном, если креды ещё не заданы. Доступные адреса:
+`Dev:SeedMockWbAccount=true` / `Dev:SeedMockOzonAccount=true` (по умолчанию в
+Development) — WB- и Ozon-аккаунты с mock-кредами, если креды ещё не заданы.
+Доступные адреса:
 
 - `GET http://localhost:5080/health` — health-check API и PostgreSQL;
 - `GET http://localhost:5080/openapi/v1.json` — OpenAPI;
@@ -97,10 +110,25 @@ mock-токеном, если креды ещё не заданы. Доступ�
   `Authorization: Bearer <token>`;
 - `GET/PUT/DELETE http://localhost:5080/api/v1/settings/wb/token` — статус,
   установка/замена (`{ "token": "..." }`) и удаление токена WB (Bearer);
+- `GET/PUT/DELETE http://localhost:5080/api/v1/settings/ozon/credentials` —
+  статус (`configured`, `isActive`, `hasPerformanceKey`, `updatedAt`),
+  установка/замена (`{ "clientId": "...", "apiKey": "...",
+  "performanceApiKey": "..." }`, последний необязателен) и удаление кредов
+  Ozon (Bearer; ключи не возвращаются);
 - `POST http://localhost:5080/api/v1/sync` (`{ "type": "full" }` или
-  `"orders_stocks"`, по умолчанию `full`) — ручная синхронизация (Bearer, 202);
-- `GET http://localhost:5080/api/v1/sync/status` — активный/последний запуск,
-  счётчики, свежесть данных (Bearer).
+  `"orders_stocks"`, `"marketplace": "wb"` (по умолчанию) или `"ozon"`) —
+  ручная синхронизация (Bearer, 202);
+- `GET http://localhost:5080/api/v1/sync/status?marketplace=ozon` — активный/
+  последний запуск, счётчики, свежесть данных выбранного маркетплейса (по
+  умолчанию `wb`, Bearer);
+- `/api/v1/catalog` (Bearer): `GET /links?status=suggested|confirmed|unlinked`,
+  `GET /links/{id}`, `GET /links/{id}/history`, `POST /links`
+  (`{ "wbProductId": "...", "ozonProductId": "..." }`), `POST /links/{id}/confirm`,
+  `DELETE /links/{id}`, `POST /auto-match`, `GET /unmatched` — единый каталог
+  WB+Ozon, привязки и автосопоставление;
+- `/api/v1/costs` (Bearer): `PUT /{sku}` (`{ "cost": 500, "packagingCost": 40,
+  "otherCosts": 10, "effectiveFrom": "2026-01-01", "note": "..." }`),
+  `GET /?effectiveOn=yyyy-MM-dd`, `GET /{sku}` — история себестоимости по SKU.
 
 Пример проверки авторизации:
 
@@ -109,32 +137,38 @@ curl -X POST http://localhost:5080/api/v1/auth/dev
 curl -H "Authorization: Bearer <accessToken>" http://localhost:5080/api/v1/me
 ```
 
-### Демонстрация mock-синхронизации WB (30 дней данных)
+### Демонстрация mock-синхронизации WB и Ozon (30 дней данных)
 
-В Development включён mock-режим (`Integrations:Wb:Mode=Mock`). Запустите API и
-выполните:
+В Development включён mock-режим (`Integrations:Wb:Mode=Mock`,
+`Integrations:Ozon:Mode=Mock`). Запустите API и выполните:
 
 ```bash
 ./scripts/seed-demo.sh
 ```
 
-Скрипт делает dev-auth, запускает полную синхронизацию и ждёт завершения,
-печатая счётчики (`products`, `prices`, `stocks`, `orders`, `sales`). В
-PostgreSQL появятся 12 товаров, снимки цен и остатков по 3 складам, заказы и
-продажи за 30 дней (с отменами и возвратами), записи `sync_runs` и
-`raw_payloads`. Ручной вариант через curl:
+Скрипт делает dev-auth, запускает полную синхронизацию WB и Ozon
+(`"marketplace": "ozon"`), ждёт завершения обоих запусков и печатает счётчики
+каждого (`products`, `prices`, `stocks`, `orders`, `sales`), а затем сводку
+каталога (`suggested`, `confirmed`, несопоставленные товары WB и Ozon). В
+PostgreSQL появятся WB-данные (12 товаров, 3 склада) и Ozon-данные (12
+товаров, 24 остатка FBO/FBS, отправления и продажи за 30 дней), записи
+`sync_runs`, `raw_payloads` и 11 предложенных привязок каталога: 10 по
+артикулу и 1 по баркоду; по одному уникальному товару с каждой стороны
+остаются несопоставленными. Ручной вариант через curl:
 
 ```bash
 TOKEN=$(curl -fsS -X POST http://localhost:5080/api/v1/auth/dev | python3 -c 'import json,sys; print(json.load(sys.stdin)["accessToken"])')
 curl -fsS -X POST http://localhost:5080/api/v1/sync -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"type":"full"}'
-curl -fsS http://localhost:5080/api/v1/sync/status -H "Authorization: Bearer $TOKEN"
+curl -fsS -X POST http://localhost:5080/api/v1/sync -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"type":"full","marketplace":"ozon"}'
+curl -fsS "http://localhost:5080/api/v1/sync/status?marketplace=ozon" -H "Authorization: Bearer $TOKEN"
+curl -fsS http://localhost:5080/api/v1/catalog/links -H "Authorization: Bearer $TOKEN"
 ```
 
 Проверить данные можно в PostgreSQL:
 
 ```bash
 docker compose exec postgres psql -U postgres -d mp_analytics -c \
-  "select (select count(*) from products) as products, (select count(*) from orders) as orders, (select count(*) from sales) as sales, (select count(*) from raw_payloads) as raw_payloads;"
+  "select (select count(*) from products) as products, (select count(*) from orders) as orders, (select count(*) from sales) as sales, (select count(*) from product_links) as links, (select count(*) from raw_payloads) as raw_payloads;"
 ```
 
 ### 3. Frontend
@@ -163,19 +197,22 @@ Backend читает стандартные .NET-конфиги; секреты 
 | `Security:TokenEncryptionKey` | Base64-ключ AES-256-GCM (ровно 32 байта) для шифрования токенов WB/Ozon at rest. В Production обязателен и задаётся только через секреты; в Development — явно помеченный placeholder. |
 | `Integrations:Wb:Mode` | `Mock` (Development, фикстуры за 30 дней) или `Live` (HTTP-клиент WB, по умолчанию вне Development). |
 | `Integrations:Wb:*` | Базовые URL хостов WB, таймаут, `MaxRetries`, `RetryBaseDelay`, размеры страниц `CardsPageSize`/`PricesPageSize`, лимиты запросов в минуту `CardsPerMinute`/`PricesPerMinute`/`StocksPerMinute`/`OrdersPerMinute`/`SalesPerMinute`. |
+| `Integrations:Ozon:Mode` | `Mock` (Development, фикстуры за 30 дней) или `Live` (HTTP-клиент Seller API, по умолчанию вне Development). |
+| `Integrations:Ozon:*` | `BaseUrl` (`https://api-seller.ozon.ru`), таймаут, `MaxRetries`, `RetryBaseDelay`, размеры страниц `ProductsPageSize`/`InfoBatchSize`/`PricesPageSize`/`StocksPageSize`/`PostingsPageSize`, лимиты запросов в минуту `ProductsPerMinute`/`ProductInfoPerMinute`/`PricesPerMinute`/`StocksPerMinute`/`PostingsPerMinute`. |
 | `Sync:InitialBackfillDays` | Глубина первого backfill заказов/продаж (по умолчанию 30 дней). |
 | `Sync:OverlapMinutes` | Перекрытие окна инкрементальной синхронизации (по умолчанию 10 минут). |
 | `Sync:RawRetentionDays` | TTL записей `raw_payloads` (по умолчанию 90 дней). |
 | `Sync:Scheduling:*` | `Enabled`, `TimeZone` (`Europe/Moscow`), `FullSyncCron` (`0 0 3 * * ?` — ежедневно 03:00 МСК), `OrdersStocksCron` (`0 0/30 9-21 * * ?` — каждые 30 минут 09:00–21:00 МСК), `RawCleanupCron` (`0 30 3 * * ?`). |
 | `Dev:SeedMockWbAccount` | В Development создавать WB-аккаунт с mock-токеном при старте (в Development — `true`). |
+| `Dev:SeedMockOzonAccount` | В Development создавать Ozon-аккаунт с mock-кредами при старте (в Development — `true`). |
 | `Telegram:InitDataMaxAge` | Максимальный возраст `initData`. Формат .NET `TimeSpan`; 24 часа = `1.00:00:00`. |
 | `Jwt:SigningKey` | Ключ подписи JWT (не менее 32 байт). В Production обязателен и задаётся только через секреты. В Development при отсутствии генерируется эфемерный ключ. |
 | `Jwt:Issuer`, `Jwt:Audience`, `Jwt:Lifetime` | Параметры JWT; по умолчанию `mp-analytics`, `mp-analytics-api`, 1 час. |
 | `Dev:AllowlistUsername` | Имя dev-пользователя, создаваемого в Development (по умолчанию `dev`). |
 
 Переменные окружения: `ConnectionStrings__Postgres`, `Telegram__BotToken`,
-`Jwt__SigningKey`, `Security__TokenEncryptionKey`, `Integrations__Wb__Mode` и
-другие ключи через `__`. Значения из `.env` используются только Docker Compose
+`Jwt__SigningKey`, `Security__TokenEncryptionKey`, `Integrations__Wb__Mode`,
+`Integrations__Ozon__Mode` и другие ключи через `__`. Значения из `.env` используются только Docker Compose
 и не подставляются в .NET-конфигурацию.
 
 В Production запуск без `Telegram:BotToken`, `Jwt:SigningKey` или
@@ -220,19 +257,25 @@ npm run build
 проверки и валидирует `compose.yaml`. Сборка Docker-образов появится вместе с
 deploy-артефактами.
 
-## Ограничения спринта 1
+## Ограничения спринта 2
 
 - Нет аудита входов/действий в отдельной таблице `audit_log`, rate limiting
-  auth-эндпоинтов и CSP-заголовков (события токена и синхронизации — в
-  структурированных логах).
+  auth-эндпоинтов и CSP-заголовков (события кредов, синхронизации, каталога и
+  COGS — в структурированных логах без секретов).
 - Angular ещё не раздаётся из API/Caddy, не выполняет вход по `initData` и не
-  содержит UI настроек/синхронизации — это спринт 4.
+  содержит UI настроек, синхронизации, каталога и себестоимости — это спринт 4
+  (COGS-UI и импорт XLSX/1С — спринт 7).
 - Нет Dockerfile, `compose.prod.yaml`, Caddy и реального Telegram-туннеля.
-- Реальный токен WB ещё не проверялся: формат запросов/ответов и лимиты
-  зафиксированы тестами на WireMock; mock-режим не требует токена.
-- Ozon-коннектор, сопоставление SKU WB/Ozon, COGS — спринт 2. Воронка,
-  реклама, финансы, отзывы/вопросы, возвраты, поставки и тарифы WB — в
-  последующих спринтах.
+- Реальные ключи WB и Ozon ещё не проверялись: формат запросов/ответов и
+  лимиты зафиксированы тестами на WireMock; mock-режим не требует ключей.
+  `PerformanceApiKey` Ozon хранится зашифрованным, но пока не используется.
+- Ozon: остатки — `present` по складам FBO/FBS без разбивки; заказы/продажи —
+  по отправлениям, без финансовых транзакций и возвратов; категория — имя из
+  `info/list` или `category_id`. Воронка, реклама, финансы, отзывы/вопросы,
+  возвраты, поставки и цены конкурентов Ozon — в последующих спринтах.
+- Каталог связывает пару WB↔Ozon и не моделирует несколько кабинетов одного
+  маркетплейса и SKU-группы; COGS хранится по SKU без привязки к `product_id`.
+  Автосопоставление запускается после полной синхронизации и вручную.
 - Расписание Quartz использует in-memory job store (один инстанс API);
   расписание отключается `Sync:Scheduling:Enabled=false`.
 
@@ -241,6 +284,7 @@ deploy-артефактами.
 - [docs/PLAN.md](docs/PLAN.md) — требования, архитектура, план;
 - [docs/tasks/sprint-0.md](docs/tasks/sprint-0.md) — план спринта 0;
 - [docs/tasks/sprint-1.md](docs/tasks/sprint-1.md) — план спринта 1;
-- [docs/adr/](docs/adr/) — принятые архитектурные решения (0001–0004);
+- [docs/tasks/sprint-2.md](docs/tasks/sprint-2.md) — план спринта 2;
+- [docs/adr/](docs/adr/) — принятые архитектурные решения (0001–0005);
 - [AGENTS.md](AGENTS.md) — правила работы для AI-агентов;
 - [CHANGELOG.md](CHANGELOG.md) — история изменений.
