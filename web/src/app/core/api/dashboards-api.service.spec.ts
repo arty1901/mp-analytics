@@ -72,4 +72,47 @@ describe('DashboardsApi', () => {
     expect(request.request.params.has('sku')).toBe(false);
     request.flush({});
   });
+
+  it.each([
+    ['funnel', '/api/v1/dashboard/funnel'],
+    ['reviews', '/api/v1/dashboard/reviews'],
+    ['search', '/api/v1/dashboard/search'],
+    ['finance', '/api/v1/dashboard/finance'],
+    ['prices', '/api/v1/dashboard/prices'],
+  ] as const)('requests %s dashboard with common filters', (method, url) => {
+    api[`get${method.charAt(0).toUpperCase()}${method.slice(1)}` as 'getFunnel']({
+      from: '2026-12-01',
+      to: '2026-12-07',
+      marketplace: 'wb',
+      category: 'Футболки',
+      sku: 'TSH-BASIC-01',
+    }).subscribe();
+
+    const request = http.expectOne((candidate) => candidate.url === url);
+    expect(request.request.method).toBe('GET');
+    expect(request.request.params.get('from')).toBe('2026-12-01');
+    expect(request.request.params.get('to')).toBe('2026-12-07');
+    expect(request.request.params.get('marketplace')).toBe('wb');
+    expect(request.request.params.get('category')).toBe('Футболки');
+    expect(request.request.params.get('sku')).toBe('TSH-BASIC-01');
+    expect(request.request.params.has('warehouse')).toBe(false);
+    request.flush({});
+  });
+
+  it('requests supplies dashboard with warehouse filter', () => {
+    api
+      .getSupplies({
+        from: '2026-12-01',
+        to: '2026-12-07',
+        marketplace: 'ozon',
+        warehouse: 'FBO',
+      })
+      .subscribe();
+
+    const request = http.expectOne((candidate) => candidate.url === '/api/v1/dashboard/supplies');
+    expect(request.request.params.get('marketplace')).toBe('ozon');
+    expect(request.request.params.get('warehouse')).toBe('FBO');
+    expect(request.request.params.has('category')).toBe(false);
+    request.flush({});
+  });
 });

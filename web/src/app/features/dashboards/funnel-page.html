@@ -1,0 +1,226 @@
+<section class="dashboard-page">
+  <div class="page-title-row">
+    <h1>Воронка продаж</h1>
+    <app-ask-ai-button
+      context="dashboards/funnel"
+      [from]="period().from"
+      [to]="period().to"
+      [marketplace]="marketplace() || null"
+    />
+  </div>
+
+  <app-dashboard-filters
+    [period]="period()"
+    [marketplace]="marketplace()"
+    [category]="category()"
+    [categoryOptions]="categories()"
+    [showCategory]="true"
+    [sku]="sku()"
+    [showSku]="true"
+    (periodChange)="period.set($event)"
+    (marketplaceChange)="marketplace.set($event)"
+    (categoryChange)="category.set($event)"
+    (skuChange)="sku.set($event)"
+  />
+
+  @if (error()) {
+    <mat-card appearance="outlined" class="dashboard-error-card" role="alert">
+      <mat-card-content>
+        <p>{{ error() }}</p>
+      </mat-card-content>
+      <mat-card-actions>
+        <button mat-stroked-button type="button" (click)="reload()">Повторить</button>
+      </mat-card-actions>
+    </mat-card>
+  }
+
+  @if (loading()) {
+    <div class="dashboard-loading" aria-live="polite">
+      <mat-spinner diameter="28" />
+      <span>Загружаем воронку…</span>
+    </div>
+  }
+
+  @if (data(); as current) {
+    <p class="dashboard-period">
+      Период: {{ current.from | appMskDate }} – {{ current.to | appMskDate }} · предыдущий:
+      {{ current.previousFrom | appMskDate }} – {{ current.previousTo | appMskDate }}
+    </p>
+
+    <div class="dashboard-kpi-grid">
+      <mat-card appearance="outlined" class="dashboard-kpi-card">
+        <mat-card-content>
+          <span class="dashboard-kpi-label">Просмотры</span>
+          <span class="dashboard-kpi-value">{{ current.current.views | appCount }}</span>
+          <span class="dashboard-kpi-sub">прошлый: {{ current.previous.views | appCount }}</span>
+        </mat-card-content>
+      </mat-card>
+
+      <mat-card appearance="outlined" class="dashboard-kpi-card">
+        <mat-card-content>
+          <span class="dashboard-kpi-label">В корзину</span>
+          <span class="dashboard-kpi-value">{{ current.current.addToCart | appCount }}</span>
+          <span class="dashboard-kpi-sub">
+            просмотр → корзина: {{ current.current.viewToCartPercent | appPercent }}
+            @if (current.previous.viewToCartPercent !== null) {
+              · прошлый: {{ current.previous.viewToCartPercent | appPercent }}
+            }
+          </span>
+        </mat-card-content>
+      </mat-card>
+
+      <mat-card appearance="outlined" class="dashboard-kpi-card">
+        <mat-card-content>
+          <span class="dashboard-kpi-label">Заказы</span>
+          <span class="dashboard-kpi-value">{{ current.current.orders | appCount }}</span>
+          <span class="dashboard-kpi-sub">
+            корзина → заказ: {{ current.current.cartToOrderPercent | appPercent }}
+          </span>
+        </mat-card-content>
+      </mat-card>
+
+      <mat-card appearance="outlined" class="dashboard-kpi-card">
+        <mat-card-content>
+          <span class="dashboard-kpi-label">Выкупы</span>
+          <span class="dashboard-kpi-value">{{ current.current.buyouts | appCount }}</span>
+          <span class="dashboard-kpi-sub">
+            заказ → выкуп: {{ current.current.orderToBuyoutPercent | appPercent }}
+          </span>
+        </mat-card-content>
+      </mat-card>
+
+      <mat-card appearance="outlined" class="dashboard-kpi-card">
+        <mat-card-content>
+          <span class="dashboard-kpi-label">Общая конверсия</span>
+          <span class="dashboard-kpi-value">{{
+            current.current.overallConversionPercent | appPercent
+          }}</span>
+          <span class="dashboard-kpi-sub">
+            прошлый: {{ current.previous.overallConversionPercent | appPercent }}
+          </span>
+        </mat-card-content>
+      </mat-card>
+
+      <mat-card appearance="outlined" class="dashboard-kpi-card">
+        <mat-card-content>
+          <span class="dashboard-kpi-label">Динамика выкупов</span>
+          <span class="dashboard-kpi-value">{{ buyoutsChange() | appSignedPercent }}</span>
+          <span class="dashboard-kpi-sub">прошлый: {{ current.previous.buyouts | appCount }}</span>
+        </mat-card-content>
+      </mat-card>
+    </div>
+
+    @if (isEmpty()) {
+      <mat-card appearance="outlined" class="dashboard-empty-card">
+        <mat-card-content>
+          <p>
+            Данных воронки за период нет. Запустите полную синхронизацию, чтобы получить статистику
+            просмотров, корзин, заказов и выкупов.
+          </p>
+          <p class="dashboard-kpi-sub"><a routerLink="/settings">Перейти в настройки</a></p>
+        </mat-card-content>
+      </mat-card>
+    } @else {
+      <mat-card appearance="outlined" class="dashboard-section">
+        <mat-card-header>
+          <mat-card-title>Этапы воронки по дням</mat-card-title>
+        </mat-card-header>
+        <mat-card-content>
+          <app-line-chart
+            [labels]="chartLabels()"
+            [datasets]="chartDatasets()"
+            ariaLabel="Динамика этапов воронки продаж по дням"
+          />
+        </mat-card-content>
+      </mat-card>
+
+      @if (current.bySku.length > 0) {
+        <mat-card appearance="outlined" class="dashboard-section">
+          <mat-card-header>
+            <mat-card-title>Воронка по SKU</mat-card-title>
+          </mat-card-header>
+          <mat-card-content>
+            <p class="dashboard-table-hint">Прокрутите таблицу вбок, чтобы увидеть все колонки.</p>
+            <div
+              class="dashboard-table-scroll"
+              tabindex="0"
+              role="region"
+              aria-label="Таблица воронки продаж по SKU"
+            >
+              <table class="dashboard-table">
+                <caption class="visually-hidden">
+                  Этапы и конверсии воронки продаж по SKU за выбранный период
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Маркетплейс</th>
+                    <th scope="col">SKU</th>
+                    <th scope="col">Название</th>
+                    <th scope="col">Категория</th>
+                    <th scope="col">Просмотры</th>
+                    <th scope="col">В корзину</th>
+                    <th scope="col">Заказы</th>
+                    <th scope="col">Выкупы</th>
+                    <th scope="col">Просмотр → корзина</th>
+                    <th scope="col">Корзина → заказ</th>
+                    <th scope="col">Заказ → выкуп</th>
+                    <th scope="col">Общая конверсия</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (row of current.bySku; track row.marketplace + ':' + row.productExternalId) {
+                    <tr>
+                      <td>{{ marketplaceLabel(row.marketplace) }}</td>
+                      <td class="cell-ellipsis" [title]="row.vendorCode ?? ''">
+                        @if (row.vendorCode) {
+                          <button
+                            type="button"
+                            class="link-button"
+                            [attr.aria-label]="'Показать SKU ' + row.vendorCode"
+                            (click)="drillSku(row.vendorCode)"
+                          >
+                            {{ row.vendorCode }}
+                          </button>
+                        } @else {
+                          —
+                        }
+                      </td>
+                      <td class="cell-ellipsis" [title]="row.title ?? ''">
+                        {{ row.title ?? '—' }}
+                      </td>
+                      <td class="cell-ellipsis" [title]="row.category ?? ''">
+                        {{ row.category ?? '—' }}
+                      </td>
+                      <td>{{ row.metrics.views | appCount }}</td>
+                      <td>{{ row.metrics.addToCart | appCount }}</td>
+                      <td>{{ row.metrics.orders | appCount }}</td>
+                      <td>{{ row.metrics.buyouts | appCount }}</td>
+                      <td>{{ row.metrics.viewToCartPercent | appPercent }}</td>
+                      <td>{{ row.metrics.cartToOrderPercent | appPercent }}</td>
+                      <td>{{ row.metrics.orderToBuyoutPercent | appPercent }}</td>
+                      <td>{{ row.metrics.overallConversionPercent | appPercent }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </mat-card-content>
+        </mat-card>
+      }
+    }
+
+    <div class="dashboard-actions">
+      <button
+        mat-flat-button
+        type="button"
+        [disabled]="exporting() || !periodValid()"
+        (click)="exportReport()"
+      >
+        {{ exporting() ? 'Создаём отчёт…' : 'Скачать XLSX' }}
+      </button>
+      @if (exportError()) {
+        <p class="dashboard-error-text" role="alert">{{ exportError() }}</p>
+      }
+    </div>
+  }
+</section>

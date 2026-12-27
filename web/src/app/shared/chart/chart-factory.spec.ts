@@ -162,6 +162,40 @@ describe('ChartFactory', () => {
     expect(instance.update).toHaveBeenLastCalledWith();
   });
 
+  it('formats number and percent datasets on the axis and tooltip', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: CHART_CONSTRUCTOR, useValue: FakeChart }],
+    });
+    const factory = TestBed.inject(ChartFactory);
+    const canvas = document.createElement('canvas');
+    const chart = factory.create(canvas, {
+      labels: ['27.12'],
+      datasets: [{ label: 'Рейтинг', data: [4.5], color: '#2563eb', format: 'number' }],
+    });
+    const instance = FakeChart.instances[0]!;
+    const options = instance.config.options as unknown as ChartOptionsShape;
+
+    expect(options.scales.y.ticks.callback(4.5)).toBe('4,50');
+    expect(
+      options.plugins.tooltip.callbacks.label({
+        dataset: { label: 'Рейтинг', format: 'number' },
+        parsed: { y: 4.5 },
+      }),
+    ).toBe('Рейтинг: 4,50');
+
+    chart.setData(
+      ['27.12'],
+      [{ label: 'Конверсия', data: [12.5], color: '#047857', format: 'percent' }],
+    );
+    expect(options.scales.y.ticks.callback(12.5)).toBe('12,50%');
+    expect(
+      options.plugins.tooltip.callbacks.label({
+        dataset: { label: 'Конверсия', format: 'percent' },
+        parsed: { y: 12.5 },
+      }),
+    ).toBe('Конверсия: 12,50%');
+  });
+
   it('formats count datasets on the axis and tooltip and keeps null points', () => {
     TestBed.configureTestingModule({
       providers: [{ provide: CHART_CONSTRUCTOR, useValue: FakeChart }],

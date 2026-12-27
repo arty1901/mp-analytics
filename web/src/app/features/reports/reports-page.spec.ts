@@ -206,6 +206,69 @@ describe('ReportsPage', () => {
     expect(text).toContain('Категория: Футболки · SKU: TSH-BASIC-01 · Кампания: 701001');
   });
 
+  it('offers all ten report types and sends only warehouse for supplies', () => {
+    const fixture = TestBed.createComponent(ReportsPage);
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    const expectedPeriod = periodForPreset(30);
+    expectList().flush([]);
+    fixture.detectChanges();
+
+    const typeSelect = element.querySelector<HTMLSelectElement>('.report-type-select')!;
+    expect(Array.from(typeSelect.options).map((option) => option.value)).toEqual([
+      'summary',
+      'assortment',
+      'stocks',
+      'ads',
+      'funnel',
+      'reviews',
+      'search',
+      'finance',
+      'supplies',
+      'prices',
+    ]);
+
+    typeSelect.value = 'supplies';
+    typeSelect.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    const inputs = element.querySelectorAll<HTMLInputElement>('.filter-field input');
+    expect(inputs).toHaveLength(1);
+    inputs[0]!.value = 'Коледино';
+    inputs[0]!.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    (element.querySelector('.report-form mat-card-actions button') as HTMLButtonElement).click();
+    const createRequest = http.expectOne('/api/v1/reports');
+    expect(createRequest.request.body).toEqual({
+      type: 'supplies',
+      marketplace: null,
+      dateFrom: expectedPeriod.from,
+      dateTo: expectedPeriod.to,
+      warehouse: 'Коледино',
+    });
+    createRequest.flush(
+      report({
+        type: 'supplies',
+        warehouse: 'Коледино',
+        status: 'queued',
+        downloadUrl: null,
+        fileName: null,
+      }),
+    );
+    expectList().flush([
+      report({
+        type: 'supplies',
+        warehouse: 'Коледино',
+        status: 'queued',
+        downloadUrl: null,
+        fileName: null,
+      }),
+    ]);
+    fixture.detectChanges();
+    expect(element.textContent).toContain('Поставки');
+    expect(element.textContent).toContain('Склад: Коледино');
+  });
+
   it('blocks creation for an invalid period and shows create errors', () => {
     const fixture = TestBed.createComponent(ReportsPage);
     fixture.detectChanges();

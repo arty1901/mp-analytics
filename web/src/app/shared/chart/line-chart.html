@@ -27,6 +27,10 @@
                     —
                   } @else if (cell.format === 'count') {
                     {{ cell.value | appCount }}
+                  } @else if (cell.format === 'number') {
+                    {{ cell.value | appDecimal }}
+                  } @else if (cell.format === 'percent') {
+                    {{ cell.value | appPercent }}
                   } @else {
                     {{ cell.value | appMoney }}
                   }

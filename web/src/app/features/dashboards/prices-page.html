@@ -1,0 +1,238 @@
+<section class="dashboard-page">
+  <div class="page-title-row">
+    <h1>Цены и конкуренты</h1>
+    <app-ask-ai-button
+      context="dashboards/prices"
+      [from]="period().from"
+      [to]="period().to"
+      [marketplace]="marketplace() || null"
+    />
+  </div>
+
+  <app-dashboard-filters
+    [period]="period()"
+    [marketplace]="marketplace()"
+    [category]="category()"
+    [categoryOptions]="categories()"
+    [showCategory]="true"
+    [sku]="sku()"
+    [showSku]="true"
+    (periodChange)="period.set($event)"
+    (marketplaceChange)="marketplace.set($event)"
+    (categoryChange)="category.set($event)"
+    (skuChange)="sku.set($event)"
+  />
+
+  @if (error()) {
+    <mat-card appearance="outlined" class="dashboard-error-card" role="alert">
+      <mat-card-content>
+        <p>{{ error() }}</p>
+      </mat-card-content>
+      <mat-card-actions>
+        <button mat-stroked-button type="button" (click)="reload()">Повторить</button>
+      </mat-card-actions>
+    </mat-card>
+  }
+
+  @if (loading()) {
+    <div class="dashboard-loading" aria-live="polite">
+      <mat-spinner diameter="28" />
+      <span>Загружаем цены…</span>
+    </div>
+  }
+
+  @if (data(); as current) {
+    <p class="dashboard-period">
+      Период: {{ current.from | appMskDate }} – {{ current.to | appMskDate }}
+    </p>
+
+    <div class="dashboard-kpi-grid">
+      <mat-card appearance="outlined" class="dashboard-kpi-card">
+        <mat-card-content>
+          <span class="dashboard-kpi-label">Товаров</span>
+          <span class="dashboard-kpi-value">{{ current.totals.productsCount | appCount }}</span>
+          <span class="dashboard-kpi-sub">
+            с ценой: {{ current.totals.productsWithOwnPrice | appCount }}
+          </span>
+        </mat-card-content>
+      </mat-card>
+
+      <mat-card appearance="outlined" class="dashboard-kpi-card">
+        <mat-card-content>
+          <span class="dashboard-kpi-label">Средняя своя цена</span>
+          <span class="dashboard-kpi-value">{{ current.totals.averageOwnPrice | appMoney }}</span>
+          <span class="dashboard-kpi-sub">
+            средняя скидка: {{ current.totals.averageDiscountPercent | appPercent }}
+          </span>
+        </mat-card-content>
+      </mat-card>
+
+      <mat-card appearance="outlined" class="dashboard-kpi-card">
+        <mat-card-content>
+          <span class="dashboard-kpi-label">Средняя цена конкурентов</span>
+          <span class="dashboard-kpi-value">{{
+            current.totals.averageCompetitorPrice | appMoney
+          }}</span>
+          <span class="dashboard-kpi-sub">
+            товаров с данными: {{ current.totals.productsWithCompetitorData | appCount }}
+          </span>
+        </mat-card-content>
+      </mat-card>
+
+      <mat-card appearance="outlined" class="dashboard-kpi-card">
+        <mat-card-content>
+          <span class="dashboard-kpi-label">Средний индекс цен</span>
+          <span class="dashboard-kpi-value">{{
+            current.totals.averagePriceIndexPercent | appPercent
+          }}</span>
+          <span class="dashboard-kpi-sub">наша цена к средней конкурентной</span>
+        </mat-card-content>
+      </mat-card>
+
+      <mat-card appearance="outlined" class="dashboard-kpi-card">
+        <mat-card-content>
+          <span class="dashboard-kpi-label">Дешевле конкурентов</span>
+          <span class="dashboard-kpi-value">{{ current.totals.cheaperCount | appCount }}</span>
+          <span class="dashboard-kpi-sub">
+            на уровне: {{ current.totals.equalCount | appCount }} · дороже:
+            {{ current.totals.moreExpensiveCount | appCount }}
+          </span>
+        </mat-card-content>
+      </mat-card>
+    </div>
+
+    @if (competitorNote(); as note) {
+      <p class="dashboard-warning" role="status">{{ note }}</p>
+    }
+
+    @if (isEmpty()) {
+      <mat-card appearance="outlined" class="dashboard-empty-card">
+        <mat-card-content>
+          <p>
+            Данных о ценах за период нет. Запустите полную синхронизацию; для Ozon данные
+            конкурентов загружаются в рамках полного синка.
+          </p>
+          <p class="dashboard-kpi-sub"><a routerLink="/settings">Перейти в настройки</a></p>
+        </mat-card-content>
+      </mat-card>
+    } @else {
+      <mat-card appearance="outlined" class="dashboard-section">
+        <mat-card-header>
+          <mat-card-title>Средняя своя и конкурентная цена по дням</mat-card-title>
+        </mat-card-header>
+        <mat-card-content>
+          <app-line-chart
+            [labels]="chartLabels()"
+            [datasets]="chartDatasets()"
+            ariaLabel="Динамика средней собственной и конкурентной цены по дням"
+          />
+        </mat-card-content>
+      </mat-card>
+
+      @if (current.products.length > 0) {
+        <mat-card appearance="outlined" class="dashboard-section">
+          <mat-card-header>
+            <mat-card-title>Цены по SKU</mat-card-title>
+          </mat-card-header>
+          <mat-card-content>
+            <p class="dashboard-table-hint">Прокрутите таблицу вбок, чтобы увидеть все колонки.</p>
+            <div
+              class="dashboard-table-scroll"
+              tabindex="0"
+              role="region"
+              aria-label="Цены и конкуренты по SKU"
+            >
+              <table class="dashboard-table">
+                <caption class="visually-hidden">
+                  Цены и сравнение с конкурентами по SKU за выбранный период
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Маркетплейс</th>
+                    <th scope="col">SKU</th>
+                    <th scope="col">Название</th>
+                    <th scope="col">Категория</th>
+                    <th scope="col">Своя цена</th>
+                    <th scope="col">Цена до скидки</th>
+                    <th scope="col">Скидка</th>
+                    <th scope="col">Мин. конкурент</th>
+                    <th scope="col">Ср. конкурент</th>
+                    <th scope="col">Макс. конкурент</th>
+                    <th scope="col">Лучший конкурент</th>
+                    <th scope="col">Индекс цен</th>
+                    <th scope="col">Статус</th>
+                    <th scope="col">Конкурентов</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (
+                    row of current.products;
+                    track row.marketplace +
+                      ':' +
+                      (row.productId ?? '') +
+                      ':' +
+                      (row.vendorCode ?? '') +
+                      ':' +
+                      (row.productExternalId ?? '')
+                  ) {
+                    <tr>
+                      <td>{{ marketplaceLabel(row.marketplace) }}</td>
+                      <td class="cell-ellipsis" [title]="row.vendorCode ?? ''">
+                        @if (row.vendorCode) {
+                          <button
+                            type="button"
+                            class="link-button"
+                            [attr.aria-label]="'Показать SKU ' + row.vendorCode"
+                            (click)="drillSku(row.vendorCode)"
+                          >
+                            {{ row.vendorCode }}
+                          </button>
+                        } @else {
+                          —
+                        }
+                      </td>
+                      <td class="cell-ellipsis" [title]="row.title ?? ''">
+                        {{ row.title ?? '—' }}
+                      </td>
+                      <td class="cell-ellipsis" [title]="row.category ?? ''">
+                        {{ row.category ?? '—' }}
+                      </td>
+                      <td>{{ row.ownPrice | appMoney }}</td>
+                      <td>{{ row.priceBeforeDiscount | appMoney }}</td>
+                      <td>{{ row.discountPercent | appPercent }}</td>
+                      <td>{{ row.competitorMinPrice | appMoney }}</td>
+                      <td>{{ row.competitorAveragePrice | appMoney }}</td>
+                      <td>{{ row.competitorMaxPrice | appMoney }}</td>
+                      <td class="cell-ellipsis" [title]="row.cheapestCompetitorName ?? ''">
+                        {{ row.cheapestCompetitorName ?? '—' }}
+                      </td>
+                      <td>{{ row.priceIndexPercent | appPercent }}</td>
+                      <td>
+                        <span class="flag-badge">{{ statusLabel(row.status) }}</span>
+                      </td>
+                      <td>{{ row.competitorCount | appCount }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </mat-card-content>
+        </mat-card>
+      }
+    }
+
+    <div class="dashboard-actions">
+      <button
+        mat-flat-button
+        type="button"
+        [disabled]="exporting() || !periodValid()"
+        (click)="exportReport()"
+      >
+        {{ exporting() ? 'Создаём отчёт…' : 'Скачать XLSX' }}
+      </button>
+      @if (exportError()) {
+        <p class="dashboard-error-text" role="alert">{{ exportError() }}</p>
+      }
+    </div>
+  }
+</section>

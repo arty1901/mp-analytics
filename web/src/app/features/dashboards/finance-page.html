@@ -1,0 +1,463 @@
+<section class="dashboard-page">
+  <div class="page-title-row">
+    <h1>Финансы</h1>
+    <app-ask-ai-button
+      context="dashboards/finance"
+      [from]="period().from"
+      [to]="period().to"
+      [marketplace]="marketplace() || null"
+    />
+  </div>
+
+  <app-dashboard-filters
+    [period]="period()"
+    [marketplace]="marketplace()"
+    [category]="category()"
+    [categoryOptions]="categories()"
+    [showCategory]="true"
+    [sku]="sku()"
+    [showSku]="true"
+    (periodChange)="period.set($event)"
+    (marketplaceChange)="marketplace.set($event)"
+    (categoryChange)="category.set($event)"
+    (skuChange)="sku.set($event)"
+  />
+
+  @if (error()) {
+    <mat-card appearance="outlined" class="dashboard-error-card" role="alert">
+      <mat-card-content>
+        <p>{{ error() }}</p>
+      </mat-card-content>
+      <mat-card-actions>
+        <button mat-stroked-button type="button" (click)="reload()">Повторить</button>
+      </mat-card-actions>
+    </mat-card>
+  }
+
+  @if (loading()) {
+    <div class="dashboard-loading" aria-live="polite">
+      <mat-spinner diameter="28" />
+      <span>Загружаем финансы…</span>
+    </div>
+  }
+
+  @if (data(); as current) {
+    <p class="dashboard-period">
+      Период: {{ current.from | appMskDate }} – {{ current.to | appMskDate }} · предыдущий:
+      {{ current.previousFrom | appMskDate }} – {{ current.previousTo | appMskDate }}
+    </p>
+
+    <div class="dashboard-kpi-grid">
+      <mat-card appearance="outlined" class="dashboard-kpi-card">
+        <mat-card-content>
+          <span class="dashboard-kpi-label">Выручка по финансам</span>
+          <span class="dashboard-kpi-value">{{ current.current.revenue | appMoney }}</span>
+          <span class="dashboard-kpi-sub">
+            GMV выкупленный: {{ current.current.gmvBought | appMoney }}
+          </span>
+        </mat-card-content>
+      </mat-card>
+
+      <mat-card appearance="outlined" class="dashboard-kpi-card">
+        <mat-card-content>
+          <span class="dashboard-kpi-label">Удержания</span>
+          <span class="dashboard-kpi-value">{{ current.current.totalDeductions | appMoney }}</span>
+          <span class="dashboard-kpi-sub">
+            комиссия {{ current.current.commission | appMoney }} · логистика
+            {{ current.current.logistics | appMoney }}
+          </span>
+        </mat-card-content>
+      </mat-card>
+
+      <mat-card appearance="outlined" class="dashboard-kpi-card">
+        <mat-card-content>
+          <span class="dashboard-kpi-label">Чистая выручка</span>
+          <span class="dashboard-kpi-value">{{ current.current.netRevenue | appMoney }}</span>
+          <span class="dashboard-kpi-sub">выплаты: {{ current.current.payouts | appMoney }}</span>
+        </mat-card-content>
+      </mat-card>
+
+      <mat-card appearance="outlined" class="dashboard-kpi-card">
+        <mat-card-content>
+          <span class="dashboard-kpi-label">Себестоимость (COGS)</span>
+          <span class="dashboard-kpi-value">{{ current.current.cogs | appMoney }}</span>
+          <span class="dashboard-kpi-sub">
+            без себестоимости: {{ current.current.unitsWithoutCost | appCount }} ед.
+          </span>
+        </mat-card-content>
+      </mat-card>
+
+      <mat-card appearance="outlined" class="dashboard-kpi-card">
+        <mat-card-content>
+          <span class="dashboard-kpi-label">Реклама</span>
+          <span class="dashboard-kpi-value">{{ current.current.ads | appMoney }}</span>
+          <span class="dashboard-kpi-sub">за период</span>
+        </mat-card-content>
+      </mat-card>
+
+      <mat-card appearance="outlined" class="dashboard-kpi-card">
+        <mat-card-content>
+          <span class="dashboard-kpi-label">Маржинальная прибыль</span>
+          <span class="dashboard-kpi-value">{{
+            current.current.contributionMargin | appMoney
+          }}</span>
+          <span class="dashboard-kpi-sub">
+            маржа: {{ current.current.contributionMarginPercent | appPercent }}
+          </span>
+        </mat-card-content>
+      </mat-card>
+
+      <mat-card appearance="outlined" class="dashboard-kpi-card">
+        <mat-card-content>
+          <span class="dashboard-kpi-label">Заказы и выкупы</span>
+          <span class="dashboard-kpi-value">{{ current.current.ordersCount | appCount }}</span>
+          <span class="dashboard-kpi-sub">
+            выкупов: {{ current.current.buyouts | appCount }} · единиц:
+            {{ current.current.unitsBought | appCount }}
+          </span>
+        </mat-card-content>
+      </mat-card>
+    </div>
+
+    @if (current.current.unitsWithoutCost > 0) {
+      <p class="dashboard-warning" role="alert">
+        COGS неполная — {{ current.current.unitsWithoutCost | appCount }} ед. без себестоимости.
+        Маржинальная прибыль и маржа рассчитаны по доступным данным.
+      </p>
+    }
+
+    @if (isEmpty()) {
+      <mat-card appearance="outlined" class="dashboard-empty-card">
+        <mat-card-content>
+          <p>
+            Финансовых операций за период нет. Запустите полную синхронизацию, а себестоимость
+            загрузите в разделе управления себестоимостью.
+          </p>
+          <p class="dashboard-kpi-sub"><a routerLink="/settings">Перейти в настройки</a></p>
+        </mat-card-content>
+      </mat-card>
+    } @else {
+      <mat-card appearance="outlined" class="dashboard-section">
+        <mat-card-header>
+          <mat-card-title>Выручка, чистая выручка и маржинальная прибыль по дням</mat-card-title>
+        </mat-card-header>
+        <mat-card-content>
+          <app-line-chart
+            [labels]="chartLabels()"
+            [datasets]="chartDatasets()"
+            ariaLabel="Динамика выручки и маржинальной прибыли по дням"
+          />
+        </mat-card-content>
+      </mat-card>
+
+      <mat-card appearance="outlined" class="dashboard-section">
+        <mat-card-header>
+          <mat-card-title>Сверка с продажами</mat-card-title>
+        </mat-card-header>
+        <mat-card-content>
+          <p class="dashboard-table-hint">Прокрутите таблицу вбок, чтобы увидеть все колонки.</p>
+          <div
+            class="dashboard-table-scroll"
+            tabindex="0"
+            role="region"
+            aria-label="Сверка финансовых операций с продажами"
+          >
+            <table class="dashboard-table">
+              <caption class="visually-hidden">
+                Сверка продаж и финансовых операций за выбранный и предыдущий периоды
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Показатель</th>
+                  <th scope="col">Текущий период</th>
+                  <th scope="col">Прошлый период</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Статус сверки</td>
+                  <td>
+                    <span class="flag-badge">{{
+                      reconciliationLabel(current.reconciliation.status)
+                    }}</span>
+                  </td>
+                  <td>
+                    <span class="flag-badge">{{
+                      reconciliationLabel(current.previousReconciliation.status)
+                    }}</span>
+                  </td>
+                </tr>
+                <tr>
+                  <td>Заказы</td>
+                  <td>{{ current.reconciliation.ordersCount | appCount }}</td>
+                  <td>{{ current.previousReconciliation.ordersCount | appCount }}</td>
+                </tr>
+                <tr>
+                  <td>GMV заказов</td>
+                  <td>{{ current.reconciliation.ordersGmv | appMoney }}</td>
+                  <td>{{ current.previousReconciliation.ordersGmv | appMoney }}</td>
+                </tr>
+                <tr>
+                  <td>Выкупы</td>
+                  <td>{{ current.reconciliation.buyouts | appCount }}</td>
+                  <td>{{ current.previousReconciliation.buyouts | appCount }}</td>
+                </tr>
+                <tr>
+                  <td>GMV выкупа</td>
+                  <td>{{ current.reconciliation.salesGmv | appMoney }}</td>
+                  <td>{{ current.previousReconciliation.salesGmv | appMoney }}</td>
+                </tr>
+                <tr>
+                  <td>Выручка по финансам</td>
+                  <td>{{ current.reconciliation.financeRevenue | appMoney }}</td>
+                  <td>{{ current.previousReconciliation.financeRevenue | appMoney }}</td>
+                </tr>
+                <tr>
+                  <td>Операций продаж</td>
+                  <td>{{ current.reconciliation.financeSalesOperationsCount | appCount }}</td>
+                  <td>
+                    {{ current.previousReconciliation.financeSalesOperationsCount | appCount }}
+                  </td>
+                </tr>
+                <tr>
+                  <td>Заказов в финансах</td>
+                  <td>
+                    @if (current.reconciliation.financeOrdersCount !== null) {
+                      {{ current.reconciliation.financeOrdersCount | appCount }}
+                    } @else {
+                      —
+                    }
+                  </td>
+                  <td>
+                    @if (current.previousReconciliation.financeOrdersCount !== null) {
+                      {{ current.previousReconciliation.financeOrdersCount | appCount }}
+                    } @else {
+                      —
+                    }
+                  </td>
+                </tr>
+                <tr>
+                  <td>Разница</td>
+                  <td>{{ current.reconciliation.difference | appMoney }}</td>
+                  <td>{{ current.previousReconciliation.difference | appMoney }}</td>
+                </tr>
+                <tr>
+                  <td>Разница, %</td>
+                  <td>{{ current.reconciliation.differencePercent | appPercent }}</td>
+                  <td>{{ current.previousReconciliation.differencePercent | appPercent }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </mat-card-content>
+      </mat-card>
+
+      @if (current.byOperationType.length > 0) {
+        <mat-card appearance="outlined" class="dashboard-section">
+          <mat-card-header>
+            <mat-card-title>Операции по типам</mat-card-title>
+          </mat-card-header>
+          <mat-card-content>
+            <div
+              class="dashboard-table-scroll"
+              tabindex="0"
+              role="region"
+              aria-label="Финансовые операции по типам"
+            >
+              <table class="dashboard-table">
+                <caption class="visually-hidden">
+                  Суммы и количество финансовых операций по типам
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Тип операции</th>
+                    <th scope="col">Количество</th>
+                    <th scope="col">Сумма</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (row of current.byOperationType; track row.operationType) {
+                    <tr>
+                      <td>{{ row.label }}</td>
+                      <td>{{ row.count | appCount }}</td>
+                      <td>{{ row.amount | appMoney }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </mat-card-content>
+        </mat-card>
+      }
+
+      @if (current.bySku.length > 0) {
+        <mat-card appearance="outlined" class="dashboard-section">
+          <mat-card-header>
+            <mat-card-title>Юнит-экономика по SKU</mat-card-title>
+          </mat-card-header>
+          <mat-card-content>
+            <p class="dashboard-table-hint">Прокрутите таблицу вбок, чтобы увидеть все колонки.</p>
+            <div
+              class="dashboard-table-scroll"
+              tabindex="0"
+              role="region"
+              aria-label="Юнит-экономика по SKU"
+            >
+              <table class="dashboard-table">
+                <caption class="visually-hidden">
+                  Выручка, удержания, маржинальная прибыль и себестоимость по SKU
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Маркетплейс</th>
+                    <th scope="col">SKU</th>
+                    <th scope="col">Название</th>
+                    <th scope="col">Выручка</th>
+                    <th scope="col">Комиссия</th>
+                    <th scope="col">Логистика</th>
+                    <th scope="col">Хранение</th>
+                    <th scope="col">Эквайринг</th>
+                    <th scope="col">Штрафы</th>
+                    <th scope="col">Удержания</th>
+                    <th scope="col">Прочие</th>
+                    <th scope="col">Итого удержаний</th>
+                    <th scope="col">Чистая выручка</th>
+                    <th scope="col">COGS</th>
+                    <th scope="col">Реклама</th>
+                    <th scope="col">Маржинальная прибыль</th>
+                    <th scope="col">Маржа</th>
+                    <th scope="col">Выкуплено, ед.</th>
+                    <th scope="col">Без COGS, ед.</th>
+                    <th scope="col">Маржа на ед.</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (
+                    row of current.bySku;
+                    track row.marketplace +
+                      ':' +
+                      (row.productId ?? '') +
+                      ':' +
+                      (row.vendorCode ?? '')
+                  ) {
+                    <tr>
+                      <td>{{ marketplaceLabel(row.marketplace) }}</td>
+                      <td class="cell-ellipsis" [title]="row.vendorCode ?? ''">
+                        @if (row.vendorCode) {
+                          <button
+                            type="button"
+                            class="link-button"
+                            [attr.aria-label]="'Показать SKU ' + row.vendorCode"
+                            (click)="drillSku(row.vendorCode)"
+                          >
+                            {{ row.vendorCode }}
+                          </button>
+                        } @else {
+                          —
+                        }
+                      </td>
+                      <td class="cell-ellipsis" [title]="row.title ?? ''">
+                        {{ row.title ?? '—' }}
+                      </td>
+                      <td>{{ row.revenue | appMoney }}</td>
+                      <td>{{ row.commission | appMoney }}</td>
+                      <td>{{ row.logistics | appMoney }}</td>
+                      <td>{{ row.storage | appMoney }}</td>
+                      <td>{{ row.acquiring | appMoney }}</td>
+                      <td>{{ row.penalties | appMoney }}</td>
+                      <td>{{ row.deductions | appMoney }}</td>
+                      <td>{{ row.otherDeductions | appMoney }}</td>
+                      <td>{{ row.totalDeductions | appMoney }}</td>
+                      <td>{{ row.netRevenue | appMoney }}</td>
+                      <td>{{ row.cogs | appMoney }}</td>
+                      <td>{{ row.ads | appMoney }}</td>
+                      <td>{{ row.contributionMargin | appMoney }}</td>
+                      <td>{{ row.contributionMarginPercent | appPercent }}</td>
+                      <td>{{ row.unitsBought | appCount }}</td>
+                      <td>{{ row.unitsWithoutCost | appCount }}</td>
+                      <td>{{ row.contributionPerUnit | appMoney }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </mat-card-content>
+        </mat-card>
+      }
+
+      @if (current.operations.length > 0) {
+        <mat-card appearance="outlined" class="dashboard-section">
+          <mat-card-header>
+            <mat-card-title>Операции</mat-card-title>
+          </mat-card-header>
+          <mat-card-content>
+            <p class="dashboard-table-hint">Прокрутите таблицу вбок, чтобы увидеть все колонки.</p>
+            <div
+              class="dashboard-table-scroll"
+              tabindex="0"
+              role="region"
+              aria-label="Финансовые операции за период"
+            >
+              <table class="dashboard-table">
+                <caption class="visually-hidden">
+                  Финансовые операции за выбранный период
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Дата</th>
+                    <th scope="col">Маркетплейс</th>
+                    <th scope="col">Тип</th>
+                    <th scope="col">Заказ</th>
+                    <th scope="col">SKU</th>
+                    <th scope="col">Сумма</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (
+                    operation of current.operations;
+                    track operation.operationDate +
+                      ':' +
+                      operation.operationType +
+                      ':' +
+                      (operation.orderNumber ?? '') +
+                      ':' +
+                      (operation.vendorCode ?? '') +
+                      ':' +
+                      $index
+                  ) {
+                    <tr>
+                      <td>{{ operation.operationDate | appMskDateTime }}</td>
+                      <td>{{ marketplaceLabel(operation.marketplace) }}</td>
+                      <td>{{ operation.operationTypeLabel }}</td>
+                      <td class="cell-ellipsis" [title]="operation.orderNumber ?? ''">
+                        {{ operation.orderNumber ?? '—' }}
+                      </td>
+                      <td class="cell-ellipsis" [title]="operation.vendorCode ?? ''">
+                        {{ operation.vendorCode ?? '—' }}
+                      </td>
+                      <td>{{ operation.amount | appMoney }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </mat-card-content>
+        </mat-card>
+      }
+    }
+
+    <div class="dashboard-actions">
+      <button
+        mat-flat-button
+        type="button"
+        [disabled]="exporting() || !periodValid()"
+        (click)="exportReport()"
+      >
+        {{ exporting() ? 'Создаём отчёт…' : 'Скачать XLSX' }}
+      </button>
+      @if (exportError()) {
+        <p class="dashboard-error-text" role="alert">{{ exportError() }}</p>
+      }
+    </div>
+  }
+</section>

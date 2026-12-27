@@ -1,0 +1,277 @@
+<section class="dashboard-page">
+  <div class="page-title-row">
+    <h1>Поиск и позиции</h1>
+    <app-ask-ai-button
+      context="dashboards/search"
+      [from]="period().from"
+      [to]="period().to"
+      [marketplace]="marketplace() || null"
+    />
+  </div>
+
+  <app-dashboard-filters
+    [period]="period()"
+    [marketplace]="marketplace()"
+    [category]="category()"
+    [categoryOptions]="categories()"
+    [showCategory]="true"
+    [sku]="sku()"
+    [showSku]="true"
+    (periodChange)="period.set($event)"
+    (marketplaceChange)="marketplace.set($event)"
+    (categoryChange)="category.set($event)"
+    (skuChange)="sku.set($event)"
+  />
+
+  @if (error()) {
+    <mat-card appearance="outlined" class="dashboard-error-card" role="alert">
+      <mat-card-content>
+        <p>{{ error() }}</p>
+      </mat-card-content>
+      <mat-card-actions>
+        <button mat-stroked-button type="button" (click)="reload()">Повторить</button>
+      </mat-card-actions>
+    </mat-card>
+  }
+
+  @if (loading()) {
+    <div class="dashboard-loading" aria-live="polite">
+      <mat-spinner diameter="28" />
+      <span>Загружаем поиск…</span>
+    </div>
+  }
+
+  @if (data(); as current) {
+    <p class="dashboard-period">
+      Период: {{ current.from | appMskDate }} – {{ current.to | appMskDate }} · предыдущий:
+      {{ current.previousFrom | appMskDate }} – {{ current.previousTo | appMskDate }}
+    </p>
+
+    <div class="dashboard-kpi-grid">
+      <mat-card appearance="outlined" class="dashboard-kpi-card">
+        <mat-card-content>
+          <span class="dashboard-kpi-label">Запросы</span>
+          <span class="dashboard-kpi-value">{{ current.current.uniqueQueries | appCount }}</span>
+          <span class="dashboard-kpi-sub">
+            прошлый: {{ current.previous.uniqueQueries | appCount }}
+          </span>
+        </mat-card-content>
+      </mat-card>
+
+      <mat-card appearance="outlined" class="dashboard-kpi-card">
+        <mat-card-content>
+          <span class="dashboard-kpi-label">Показы</span>
+          <span class="dashboard-kpi-value">{{ current.current.impressions | appCount }}</span>
+          <span class="dashboard-kpi-sub">
+            прошлый: {{ current.previous.impressions | appCount }}
+          </span>
+        </mat-card-content>
+      </mat-card>
+
+      <mat-card appearance="outlined" class="dashboard-kpi-card">
+        <mat-card-content>
+          <span class="dashboard-kpi-label">Клики</span>
+          <span class="dashboard-kpi-value">{{ current.current.clicks | appCount }}</span>
+          <span class="dashboard-kpi-sub">
+            CTR: {{ current.current.ctrPercent | appPercent }}
+          </span>
+        </mat-card-content>
+      </mat-card>
+
+      <mat-card appearance="outlined" class="dashboard-kpi-card">
+        <mat-card-content>
+          <span class="dashboard-kpi-label">Заказы</span>
+          <span class="dashboard-kpi-value">{{ current.current.orders | appCount }}</span>
+          <span class="dashboard-kpi-sub">
+            клик → заказ: {{ current.current.clickToOrderPercent | appPercent }}
+          </span>
+        </mat-card-content>
+      </mat-card>
+
+      <mat-card appearance="outlined" class="dashboard-kpi-card">
+        <mat-card-content>
+          <span class="dashboard-kpi-label">Выручка поиска</span>
+          <span class="dashboard-kpi-value">{{ current.current.revenue | appMoney }}</span>
+          <span class="dashboard-kpi-sub">
+            доля заказов: {{ current.current.orderSharePercent | appPercent }}
+          </span>
+        </mat-card-content>
+      </mat-card>
+
+      <mat-card appearance="outlined" class="dashboard-kpi-card">
+        <mat-card-content>
+          <span class="dashboard-kpi-label">Средняя позиция</span>
+          <span class="dashboard-kpi-value">{{
+            current.current.averagePosition | appDecimal
+          }}</span>
+          <span class="dashboard-kpi-sub">
+            прошлый: {{ current.previous.averagePosition | appDecimal }}
+          </span>
+        </mat-card-content>
+      </mat-card>
+    </div>
+
+    @if (isEmpty()) {
+      <mat-card appearance="outlined" class="dashboard-empty-card">
+        <mat-card-content>
+          <p>
+            Данных поисковых запросов за период нет. Запустите полную синхронизацию, чтобы загрузить
+            запросы, показы, клики и позиции.
+          </p>
+          <p class="dashboard-kpi-sub"><a routerLink="/settings">Перейти в настройки</a></p>
+        </mat-card-content>
+      </mat-card>
+    } @else {
+      <mat-card appearance="outlined" class="dashboard-section">
+        <mat-card-header>
+          <mat-card-title>Показы, клики и заказы по дням</mat-card-title>
+        </mat-card-header>
+        <mat-card-content>
+          <app-line-chart
+            [labels]="chartLabels()"
+            [datasets]="chartDatasets()"
+            ariaLabel="Динамика поисковых показов, кликов и заказов по дням"
+          />
+        </mat-card-content>
+      </mat-card>
+
+      @if (current.topQueries.length > 0) {
+        <mat-card appearance="outlined" class="dashboard-section">
+          <mat-card-header>
+            <mat-card-title>Топ-запросы</mat-card-title>
+          </mat-card-header>
+          <mat-card-content>
+            <p class="dashboard-table-hint">Прокрутите таблицу вбок, чтобы увидеть все колонки.</p>
+            <div
+              class="dashboard-table-scroll"
+              tabindex="0"
+              role="region"
+              aria-label="Таблица топ-запросов"
+            >
+              <table class="dashboard-table">
+                <caption class="visually-hidden">
+                  Поисковые запросы за выбранный период
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Запрос</th>
+                    <th scope="col">Показы</th>
+                    <th scope="col">Клики</th>
+                    <th scope="col">CTR</th>
+                    <th scope="col">Заказы</th>
+                    <th scope="col">Клик → заказ</th>
+                    <th scope="col">Выручка</th>
+                    <th scope="col">Средняя позиция</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (row of current.topQueries; track row.queryText) {
+                    <tr>
+                      <td class="cell-wrap">{{ row.queryText }}</td>
+                      <td>{{ row.impressions | appCount }}</td>
+                      <td>{{ row.clicks | appCount }}</td>
+                      <td>{{ row.ctrPercent | appPercent }}</td>
+                      <td>{{ row.orders | appCount }}</td>
+                      <td>{{ row.clickToOrderPercent | appPercent }}</td>
+                      <td>{{ row.revenue | appMoney }}</td>
+                      <td>{{ row.averagePosition | appDecimal }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </mat-card-content>
+        </mat-card>
+      }
+
+      @if (current.bySku.length > 0) {
+        <mat-card appearance="outlined" class="dashboard-section">
+          <mat-card-header>
+            <mat-card-title>Поиск по SKU</mat-card-title>
+          </mat-card-header>
+          <mat-card-content>
+            <p class="dashboard-table-hint">Прокрутите таблицу вбок, чтобы увидеть все колонки.</p>
+            <div
+              class="dashboard-table-scroll"
+              tabindex="0"
+              role="region"
+              aria-label="Таблица поисковых показателей по SKU"
+            >
+              <table class="dashboard-table">
+                <caption class="visually-hidden">
+                  Поисковые показатели по SKU за выбранный период
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Маркетплейс</th>
+                    <th scope="col">SKU</th>
+                    <th scope="col">Название</th>
+                    <th scope="col">Запросы</th>
+                    <th scope="col">Показы</th>
+                    <th scope="col">Клики</th>
+                    <th scope="col">CTR</th>
+                    <th scope="col">Заказы</th>
+                    <th scope="col">Выручка</th>
+                    <th scope="col">Средняя позиция</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (
+                    row of current.bySku;
+                    track row.marketplace +
+                      ':' +
+                      (row.productId ?? '') +
+                      ':' +
+                      (row.vendorCode ?? '')
+                  ) {
+                    <tr>
+                      <td>{{ marketplaceLabel(row.marketplace) }}</td>
+                      <td class="cell-ellipsis" [title]="row.vendorCode ?? ''">
+                        @if (row.vendorCode) {
+                          <button
+                            type="button"
+                            class="link-button"
+                            [attr.aria-label]="'Показать SKU ' + row.vendorCode"
+                            (click)="drillSku(row.vendorCode)"
+                          >
+                            {{ row.vendorCode }}
+                          </button>
+                        } @else {
+                          —
+                        }
+                      </td>
+                      <td class="cell-ellipsis" [title]="row.title ?? ''">
+                        {{ row.title ?? '—' }}
+                      </td>
+                      <td>{{ row.metrics.uniqueQueries | appCount }}</td>
+                      <td>{{ row.metrics.impressions | appCount }}</td>
+                      <td>{{ row.metrics.clicks | appCount }}</td>
+                      <td>{{ row.metrics.ctrPercent | appPercent }}</td>
+                      <td>{{ row.metrics.orders | appCount }}</td>
+                      <td>{{ row.metrics.revenue | appMoney }}</td>
+                      <td>{{ row.metrics.averagePosition | appDecimal }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </mat-card-content>
+        </mat-card>
+      }
+    }
+
+    <div class="dashboard-actions">
+      <button
+        mat-flat-button
+        type="button"
+        [disabled]="exporting() || !periodValid()"
+        (click)="exportReport()"
+      >
+        {{ exporting() ? 'Создаём отчёт…' : 'Скачать XLSX' }}
+      </button>
+      @if (exportError()) {
+        <p class="dashboard-error-text" role="alert">{{ exportError() }}</p>
+      }
+    </div>
+  }
+</section>

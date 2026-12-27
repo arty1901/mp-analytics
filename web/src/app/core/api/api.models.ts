@@ -1,7 +1,17 @@
 export type MarketplaceValue = 'wb' | 'ozon';
 export type SyncRunType = 'full' | 'orders_stocks';
 export type ReportStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'expired';
-export type ReportType = 'summary' | 'assortment' | 'stocks' | 'ads';
+export type ReportType =
+  | 'summary'
+  | 'assortment'
+  | 'stocks'
+  | 'ads'
+  | 'funnel'
+  | 'reviews'
+  | 'search'
+  | 'finance'
+  | 'supplies'
+  | 'prices';
 
 export interface ProblemDetails {
   title?: string;
@@ -378,6 +388,471 @@ export interface AdsQuery {
   category?: string;
   sku?: string;
   campaign?: string;
+}
+
+export interface FunnelTotals {
+  views: number;
+  addToCart: number;
+  orders: number;
+  buyouts: number;
+  viewToCartPercent: number | null;
+  cartToOrderPercent: number | null;
+  orderToBuyoutPercent: number | null;
+  overallConversionPercent: number | null;
+}
+
+export interface FunnelDailyPoint {
+  date: string;
+  views: number;
+  addToCart: number;
+  orders: number;
+  buyouts: number;
+}
+
+export interface FunnelSku {
+  productId: string | null;
+  marketplace: string;
+  productExternalId: string;
+  vendorCode: string | null;
+  title: string | null;
+  category: string | null;
+  metrics: FunnelTotals;
+}
+
+export interface FunnelResponse {
+  from: string;
+  to: string;
+  previousFrom: string;
+  previousTo: string;
+  marketplace: string | null;
+  category: string | null;
+  sku: string | null;
+  current: FunnelTotals;
+  previous: FunnelTotals;
+  categories: string[];
+  series: FunnelDailyPoint[];
+  bySku: FunnelSku[];
+}
+
+export interface FunnelQuery {
+  from: string;
+  to: string;
+  marketplace?: MarketplaceValue;
+  category?: string;
+  sku?: string;
+}
+
+export interface RatingDistribution {
+  five: number;
+  four: number;
+  three: number;
+  two: number;
+  one: number;
+}
+
+export interface ReviewsTotals {
+  reviewCount: number;
+  averageRating: number | null;
+  positiveCount: number;
+  negativeCount: number;
+  neutralCount: number;
+  positivePercent: number | null;
+  negativePercent: number | null;
+  responseRatePercent: number | null;
+  averageResponseHours: number | null;
+  questionCount: number;
+  answeredQuestionCount: number;
+  questionAnswerRatePercent: number | null;
+}
+
+export interface ReviewTheme {
+  theme: string;
+  label: string;
+  kind: string;
+  count: number;
+  sharePercent: number | null;
+}
+
+export interface ReviewDailyPoint {
+  date: string;
+  reviewCount: number;
+  averageRating: number | null;
+  negativeCount: number;
+  questionCount: number;
+}
+
+export interface ReviewSample {
+  marketplace: string;
+  vendorCode: string | null;
+  productTitle: string | null;
+  rating: number;
+  snippet: string;
+  createdAt: string;
+  responded: boolean;
+}
+
+export interface ReviewsSku {
+  productId: string | null;
+  marketplace: string;
+  vendorCode: string | null;
+  title: string | null;
+  category: string | null;
+  reviewCount: number;
+  averageRating: number | null;
+  positiveCount: number;
+  negativeCount: number;
+  responseRatePercent: number | null;
+  questionCount: number;
+  answeredQuestionCount: number;
+}
+
+export interface ReviewsResponse {
+  from: string;
+  to: string;
+  previousFrom: string;
+  previousTo: string;
+  marketplace: string | null;
+  category: string | null;
+  sku: string | null;
+  current: ReviewsTotals;
+  previous: ReviewsTotals;
+  distribution: RatingDistribution;
+  categories: string[];
+  themes: ReviewTheme[];
+  series: ReviewDailyPoint[];
+  recentSamples: ReviewSample[];
+  bySku: ReviewsSku[];
+}
+
+export interface ReviewsQuery {
+  from: string;
+  to: string;
+  marketplace?: MarketplaceValue;
+  category?: string;
+  sku?: string;
+}
+
+export interface SearchTotals {
+  uniqueQueries: number;
+  impressions: number;
+  clicks: number;
+  orders: number;
+  revenue: number;
+  ctrPercent: number | null;
+  clickToOrderPercent: number | null;
+  orderSharePercent: number | null;
+  averagePosition: number | null;
+}
+
+export interface SearchQueryRow {
+  queryText: string;
+  impressions: number;
+  clicks: number;
+  orders: number;
+  revenue: number;
+  ctrPercent: number | null;
+  clickToOrderPercent: number | null;
+  averagePosition: number | null;
+}
+
+export interface SearchDailyPoint {
+  date: string;
+  impressions: number;
+  clicks: number;
+  orders: number;
+  revenue: number;
+}
+
+export interface SearchSku {
+  productId: string | null;
+  marketplace: string;
+  vendorCode: string | null;
+  title: string | null;
+  category: string | null;
+  metrics: SearchTotals;
+}
+
+export interface SearchResponse {
+  from: string;
+  to: string;
+  previousFrom: string;
+  previousTo: string;
+  marketplace: string | null;
+  category: string | null;
+  sku: string | null;
+  current: SearchTotals;
+  previous: SearchTotals;
+  categories: string[];
+  series: SearchDailyPoint[];
+  topQueries: SearchQueryRow[];
+  bySku: SearchSku[];
+}
+
+export interface SearchQuery {
+  from: string;
+  to: string;
+  marketplace?: MarketplaceValue;
+  category?: string;
+  sku?: string;
+}
+
+export interface FinanceTotals {
+  revenue: number;
+  commission: number;
+  logistics: number;
+  storage: number;
+  acquiring: number;
+  penalties: number;
+  deductions: number;
+  otherDeductions: number;
+  totalDeductions: number;
+  netRevenue: number;
+  payouts: number;
+  cogs: number;
+  ads: number;
+  contributionMargin: number;
+  contributionMarginPercent: number | null;
+  gmvOrdered: number;
+  gmvBought: number;
+  ordersCount: number;
+  buyouts: number;
+  unitsBought: number;
+  unitsWithoutCost: number;
+  operationsCount: number;
+}
+
+export interface Reconciliation {
+  ordersCount: number;
+  ordersGmv: number;
+  buyouts: number;
+  salesGmv: number;
+  financeRevenue: number;
+  financeSalesOperationsCount: number;
+  financeOrdersCount: number | null;
+  difference: number;
+  differencePercent: number | null;
+  status: 'matched' | 'mismatch' | 'unavailable' | string;
+}
+
+export interface FinanceDailyPoint {
+  date: string;
+  revenue: number;
+  totalDeductions: number;
+  netRevenue: number;
+  cogs: number;
+  ads: number;
+  contributionMargin: number;
+  operationsCount: number;
+}
+
+export interface FinanceOperationType {
+  operationType: string;
+  label: string;
+  count: number;
+  amount: number;
+}
+
+export interface FinanceOperation {
+  operationDate: string;
+  marketplace: string;
+  operationType: string;
+  operationTypeLabel: string;
+  orderNumber: string | null;
+  vendorCode: string | null;
+  amount: number;
+}
+
+export interface FinanceSku {
+  productId: string | null;
+  marketplace: string;
+  vendorCode: string | null;
+  productExternalId: string | null;
+  title: string | null;
+  category: string | null;
+  revenue: number;
+  salesRevenue: number;
+  commission: number;
+  logistics: number;
+  storage: number;
+  acquiring: number;
+  penalties: number;
+  deductions: number;
+  otherDeductions: number;
+  totalDeductions: number;
+  netRevenue: number;
+  cogs: number;
+  ads: number;
+  contributionMargin: number;
+  contributionMarginPercent: number | null;
+  unitsBought: number;
+  unitsWithoutCost: number;
+  contributionPerUnit: number | null;
+}
+
+export interface FinanceResponse {
+  from: string;
+  to: string;
+  previousFrom: string;
+  previousTo: string;
+  marketplace: string | null;
+  category: string | null;
+  sku: string | null;
+  current: FinanceTotals;
+  previous: FinanceTotals;
+  reconciliation: Reconciliation;
+  previousReconciliation: Reconciliation;
+  categories: string[];
+  series: FinanceDailyPoint[];
+  byOperationType: FinanceOperationType[];
+  bySku: FinanceSku[];
+  operations: FinanceOperation[];
+}
+
+export interface FinanceQuery {
+  from: string;
+  to: string;
+  marketplace?: MarketplaceValue;
+  category?: string;
+  sku?: string;
+}
+
+export interface SupplyTotals {
+  supplyCount: number;
+  plannedUnits: number;
+  acceptedUnits: number;
+  rejectedUnits: number;
+  discrepancyUnits: number;
+  acceptedSupplyCount: number;
+  onTimeSupplyCount: number;
+  acceptanceRatePercent: number | null;
+  onTimePercent: number | null;
+  averageAcceptanceDays: number | null;
+}
+
+export interface SupplyDailyPoint {
+  date: string;
+  supplyCount: number;
+  plannedUnits: number;
+  acceptedUnits: number;
+  rejectedUnits: number;
+}
+
+export interface SupplyStatus {
+  status: string;
+  label: string;
+  count: number;
+  plannedUnits: number;
+  acceptedUnits: number;
+  rejectedUnits: number;
+}
+
+export interface SupplyWarehouse {
+  warehouse: string;
+  supplyCount: number;
+  plannedUnits: number;
+  acceptedUnits: number;
+  rejectedUnits: number;
+  acceptanceRatePercent: number | null;
+}
+
+export interface SupplyRow {
+  marketplace: string;
+  number: string;
+  status: string;
+  statusLabel: string;
+  warehouse: string | null;
+  plannedAt: string;
+  shippedAt: string | null;
+  acceptedAt: string | null;
+  plannedUnits: number;
+  acceptedUnits: number;
+  rejectedUnits: number;
+  discrepancyUnits: number;
+  onTime: boolean | null;
+}
+
+export interface SuppliesResponse {
+  from: string;
+  to: string;
+  previousFrom: string;
+  previousTo: string;
+  marketplace: string | null;
+  warehouse: string | null;
+  current: SupplyTotals;
+  previous: SupplyTotals;
+  warehouses: string[];
+  series: SupplyDailyPoint[];
+  byStatus: SupplyStatus[];
+  byWarehouse: SupplyWarehouse[];
+  supplies: SupplyRow[];
+}
+
+export interface SuppliesQuery {
+  from: string;
+  to: string;
+  marketplace?: MarketplaceValue;
+  warehouse?: string;
+}
+
+export interface PricesTotals {
+  productsCount: number;
+  productsWithCompetitorData: number;
+  productsWithOwnPrice: number;
+  averageOwnPrice: number | null;
+  averageDiscountPercent: number | null;
+  averageCompetitorPrice: number | null;
+  averagePriceIndexPercent: number | null;
+  cheaperCount: number;
+  equalCount: number;
+  moreExpensiveCount: number;
+}
+
+export interface PriceDailyPoint {
+  date: string;
+  averageOwnPrice: number | null;
+  averageCompetitorPrice: number | null;
+  productsCount: number;
+}
+
+export interface ProductPrice {
+  productId: string | null;
+  marketplace: string;
+  vendorCode: string | null;
+  productExternalId: string | null;
+  title: string | null;
+  category: string | null;
+  ownPrice: number | null;
+  priceBeforeDiscount: number | null;
+  discountPercent: number | null;
+  competitorMinPrice: number | null;
+  competitorAveragePrice: number | null;
+  competitorMaxPrice: number | null;
+  cheapestCompetitorName: string | null;
+  priceIndexPercent: number | null;
+  status: 'cheaper' | 'equal' | 'more_expensive' | 'no_data' | string;
+  competitorCount: number;
+}
+
+export interface PricesResponse {
+  from: string;
+  to: string;
+  marketplace: string | null;
+  category: string | null;
+  sku: string | null;
+  totals: PricesTotals;
+  competitorDataAvailable: boolean;
+  categories: string[];
+  competitors: string[];
+  series: PriceDailyPoint[];
+  products: ProductPrice[];
+}
+
+export interface PricesQuery {
+  from: string;
+  to: string;
+  marketplace?: MarketplaceValue;
+  category?: string;
+  sku?: string;
 }
 
 export interface WbTokenStatus {

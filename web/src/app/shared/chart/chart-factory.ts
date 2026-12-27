@@ -13,9 +13,11 @@ import {
   type ChartDataset,
 } from 'chart.js';
 import { formatCompactCount, formatCount } from '../format/count.pipe';
+import { formatDecimal } from '../format/decimal.pipe';
 import { formatCompactMoney, formatMoney } from '../format/money.pipe';
+import { formatPercent } from '../format/percent.pipe';
 
-export type ChartValueFormat = 'money' | 'count';
+export type ChartValueFormat = 'money' | 'count' | 'number' | 'percent';
 
 export interface LineChartDatasetInput {
   label: string;
@@ -151,11 +153,29 @@ function resolveAxisFormat(datasets: LineChartDatasetInput[]): ChartValueFormat 
 }
 
 function formatAxisValue(value: number, format: ChartValueFormat): string {
-  return format === 'count' ? formatCompactCount(value) : formatCompactMoney(value);
+  switch (format) {
+    case 'count':
+      return formatCompactCount(value);
+    case 'number':
+      return formatDecimal(value);
+    case 'percent':
+      return formatPercent(value);
+    default:
+      return formatCompactMoney(value);
+  }
 }
 
 function formatChartValue(value: number | null, format: ChartValueFormat): string {
-  return format === 'count' ? formatCount(value) : formatMoney(value);
+  switch (format) {
+    case 'count':
+      return formatCount(value);
+    case 'number':
+      return formatDecimal(value);
+    case 'percent':
+      return formatPercent(value);
+    default:
+      return formatMoney(value);
+  }
 }
 
 function buildOptions(

@@ -1,0 +1,380 @@
+<section class="dashboard-page">
+  <div class="page-title-row">
+    <h1>Отзывы и вопросы</h1>
+    <app-ask-ai-button
+      context="dashboards/reviews"
+      [from]="period().from"
+      [to]="period().to"
+      [marketplace]="marketplace() || null"
+    />
+  </div>
+
+  <app-dashboard-filters
+    [period]="period()"
+    [marketplace]="marketplace()"
+    [category]="category()"
+    [categoryOptions]="categories()"
+    [showCategory]="true"
+    [sku]="sku()"
+    [showSku]="true"
+    (periodChange)="period.set($event)"
+    (marketplaceChange)="marketplace.set($event)"
+    (categoryChange)="category.set($event)"
+    (skuChange)="sku.set($event)"
+  />
+
+  @if (error()) {
+    <mat-card appearance="outlined" class="dashboard-error-card" role="alert">
+      <mat-card-content>
+        <p>{{ error() }}</p>
+      </mat-card-content>
+      <mat-card-actions>
+        <button mat-stroked-button type="button" (click)="reload()">Повторить</button>
+      </mat-card-actions>
+    </mat-card>
+  }
+
+  @if (loading()) {
+    <div class="dashboard-loading" aria-live="polite">
+      <mat-spinner diameter="28" />
+      <span>Загружаем отзывы…</span>
+    </div>
+  }
+
+  @if (data(); as current) {
+    <p class="dashboard-period">
+      Период: {{ current.from | appMskDate }} – {{ current.to | appMskDate }} · предыдущий:
+      {{ current.previousFrom | appMskDate }} – {{ current.previousTo | appMskDate }}
+    </p>
+
+    <div class="dashboard-kpi-grid">
+      <mat-card appearance="outlined" class="dashboard-kpi-card">
+        <mat-card-content>
+          <span class="dashboard-kpi-label">Отзывы</span>
+          <span class="dashboard-kpi-value">{{ current.current.reviewCount | appCount }}</span>
+          <span class="dashboard-kpi-sub">
+            прошлый: {{ current.previous.reviewCount | appCount }}
+          </span>
+        </mat-card-content>
+      </mat-card>
+
+      <mat-card appearance="outlined" class="dashboard-kpi-card">
+        <mat-card-content>
+          <span class="dashboard-kpi-label">Средний рейтинг</span>
+          <span class="dashboard-kpi-value">{{ current.current.averageRating | appDecimal }}</span>
+          <span class="dashboard-kpi-sub">
+            прошлый: {{ current.previous.averageRating | appDecimal }}
+          </span>
+        </mat-card-content>
+      </mat-card>
+
+      <mat-card appearance="outlined" class="dashboard-kpi-card">
+        <mat-card-content>
+          <span class="dashboard-kpi-label">Позитивные</span>
+          <span class="dashboard-kpi-value">{{ current.current.positiveCount | appCount }}</span>
+          <span class="dashboard-kpi-sub">
+            {{ current.current.positivePercent | appPercent }} · нейтральных
+            {{ current.current.neutralCount | appCount }}
+          </span>
+        </mat-card-content>
+      </mat-card>
+
+      <mat-card appearance="outlined" class="dashboard-kpi-card">
+        <mat-card-content>
+          <span class="dashboard-kpi-label">Негативные</span>
+          <span class="dashboard-kpi-value">{{ current.current.negativeCount | appCount }}</span>
+          <span class="dashboard-kpi-sub">
+            {{ current.current.negativePercent | appPercent }} · прошлый:
+            {{ current.previous.negativeCount | appCount }}
+          </span>
+        </mat-card-content>
+      </mat-card>
+
+      <mat-card appearance="outlined" class="dashboard-kpi-card">
+        <mat-card-content>
+          <span class="dashboard-kpi-label">Ответы на отзывы</span>
+          <span class="dashboard-kpi-value">{{
+            current.current.responseRatePercent | appPercent
+          }}</span>
+          <span class="dashboard-kpi-sub">
+            среднее время: {{ current.current.averageResponseHours | appDecimal }} ч
+          </span>
+        </mat-card-content>
+      </mat-card>
+
+      <mat-card appearance="outlined" class="dashboard-kpi-card">
+        <mat-card-content>
+          <span class="dashboard-kpi-label">Вопросы</span>
+          <span class="dashboard-kpi-value">{{ current.current.questionCount | appCount }}</span>
+          <span class="dashboard-kpi-sub">
+            отвечено: {{ current.current.answeredQuestionCount | appCount }} ({{
+              current.current.questionAnswerRatePercent | appPercent
+            }})
+          </span>
+        </mat-card-content>
+      </mat-card>
+    </div>
+
+    @if (isEmpty()) {
+      <mat-card appearance="outlined" class="dashboard-empty-card">
+        <mat-card-content>
+          <p>
+            Отзывов и вопросов за период нет. Запустите полную синхронизацию — для Ozon и WB отзывы
+            загружаются в рамках полного синка.
+          </p>
+          <p class="dashboard-kpi-sub"><a routerLink="/settings">Перейти в настройки</a></p>
+        </mat-card-content>
+      </mat-card>
+    } @else {
+      <mat-card appearance="outlined" class="dashboard-section">
+        <mat-card-header>
+          <mat-card-title>Отзывы, негатив и вопросы по дням</mat-card-title>
+        </mat-card-header>
+        <mat-card-content>
+          <app-line-chart
+            [labels]="chartLabels()"
+            [datasets]="chartDatasets()"
+            ariaLabel="Динамика отзывов и вопросов по дням"
+          />
+        </mat-card-content>
+      </mat-card>
+
+      <mat-card appearance="outlined" class="dashboard-section">
+        <mat-card-header>
+          <mat-card-title>Распределение оценок</mat-card-title>
+        </mat-card-header>
+        <mat-card-content>
+          <div
+            class="dashboard-table-scroll"
+            tabindex="0"
+            role="region"
+            aria-label="Распределение оценок отзывов"
+          >
+            <table class="dashboard-table">
+              <caption class="visually-hidden">
+                Распределение отзывов по оценкам за выбранный период
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Оценка</th>
+                  <th scope="col">Отзывов</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>5★</td>
+                  <td>{{ current.distribution.five | appCount }}</td>
+                </tr>
+                <tr>
+                  <td>4★</td>
+                  <td>{{ current.distribution.four | appCount }}</td>
+                </tr>
+                <tr>
+                  <td>3★</td>
+                  <td>{{ current.distribution.three | appCount }}</td>
+                </tr>
+                <tr>
+                  <td>2★</td>
+                  <td>{{ current.distribution.two | appCount }}</td>
+                </tr>
+                <tr>
+                  <td>1★</td>
+                  <td>{{ current.distribution.one | appCount }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </mat-card-content>
+      </mat-card>
+
+      @if (current.themes.length > 0) {
+        <mat-card appearance="outlined" class="dashboard-section">
+          <mat-card-header>
+            <mat-card-title>Темы отзывов</mat-card-title>
+          </mat-card-header>
+          <mat-card-content>
+            <div
+              class="dashboard-table-scroll"
+              tabindex="0"
+              role="region"
+              aria-label="Темы отзывов"
+            >
+              <table class="dashboard-table">
+                <caption class="visually-hidden">
+                  Темы отзывов за выбранный период
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Тема</th>
+                    <th scope="col">Тональность</th>
+                    <th scope="col">Отзывов</th>
+                    <th scope="col">Доля</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (theme of current.themes; track theme.theme) {
+                    <tr>
+                      <td>{{ theme.label }}</td>
+                      <td>
+                        <span class="flag-badge">{{ kindLabel(theme.kind) }}</span>
+                      </td>
+                      <td>{{ theme.count | appCount }}</td>
+                      <td>{{ theme.sharePercent | appPercent }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </mat-card-content>
+        </mat-card>
+      }
+
+      @if (current.recentSamples.length > 0) {
+        <mat-card appearance="outlined" class="dashboard-section">
+          <mat-card-header>
+            <mat-card-title>Примеры отзывов</mat-card-title>
+          </mat-card-header>
+          <mat-card-content>
+            <p class="dashboard-table-hint">Прокрутите таблицу вбок, чтобы увидеть все колонки.</p>
+            <div
+              class="dashboard-table-scroll"
+              tabindex="0"
+              role="region"
+              aria-label="Примеры отзывов"
+            >
+              <table class="dashboard-table">
+                <caption class="visually-hidden">
+                  Последние отзывы за выбранный период
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Маркетплейс</th>
+                    <th scope="col">SKU</th>
+                    <th scope="col">Товар</th>
+                    <th scope="col">Оценка</th>
+                    <th scope="col">Фрагмент</th>
+                    <th scope="col">Дата</th>
+                    <th scope="col">Ответ</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (
+                    sample of current.recentSamples;
+                    track sample.createdAt + ':' + (sample.vendorCode ?? '')
+                  ) {
+                    <tr>
+                      <td>{{ marketplaceLabel(sample.marketplace) }}</td>
+                      <td class="cell-ellipsis" [title]="sample.vendorCode ?? ''">
+                        {{ sample.vendorCode ?? '—' }}
+                      </td>
+                      <td class="cell-ellipsis" [title]="sample.productTitle ?? ''">
+                        {{ sample.productTitle ?? '—' }}
+                      </td>
+                      <td>{{ sample.rating }}</td>
+                      <td class="cell-wrap">{{ sample.snippet }}</td>
+                      <td>{{ sample.createdAt | appMskDateTime }}</td>
+                      <td>{{ sample.responded ? 'Дан' : 'Нет' }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </mat-card-content>
+        </mat-card>
+      }
+
+      @if (current.bySku.length > 0) {
+        <mat-card appearance="outlined" class="dashboard-section">
+          <mat-card-header>
+            <mat-card-title>Отзывы и вопросы по SKU</mat-card-title>
+          </mat-card-header>
+          <mat-card-content>
+            <p class="dashboard-table-hint">Прокрутите таблицу вбок, чтобы увидеть все колонки.</p>
+            <div
+              class="dashboard-table-scroll"
+              tabindex="0"
+              role="region"
+              aria-label="Таблица отзывов и вопросов по SKU"
+            >
+              <table class="dashboard-table">
+                <caption class="visually-hidden">
+                  Показатели отзывов и вопросов по SKU за выбранный период
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Маркетплейс</th>
+                    <th scope="col">SKU</th>
+                    <th scope="col">Название</th>
+                    <th scope="col">Категория</th>
+                    <th scope="col">Отзывы</th>
+                    <th scope="col">Средний рейтинг</th>
+                    <th scope="col">Позитивные</th>
+                    <th scope="col">Негативные</th>
+                    <th scope="col">Ответы</th>
+                    <th scope="col">Вопросы</th>
+                    <th scope="col">Отвечено</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (
+                    row of current.bySku;
+                    track row.marketplace +
+                      ':' +
+                      (row.productId ?? '') +
+                      ':' +
+                      (row.vendorCode ?? '')
+                  ) {
+                    <tr>
+                      <td>{{ marketplaceLabel(row.marketplace) }}</td>
+                      <td class="cell-ellipsis" [title]="row.vendorCode ?? ''">
+                        @if (row.vendorCode) {
+                          <button
+                            type="button"
+                            class="link-button"
+                            [attr.aria-label]="'Показать SKU ' + row.vendorCode"
+                            (click)="drillSku(row.vendorCode)"
+                          >
+                            {{ row.vendorCode }}
+                          </button>
+                        } @else {
+                          —
+                        }
+                      </td>
+                      <td class="cell-ellipsis" [title]="row.title ?? ''">
+                        {{ row.title ?? '—' }}
+                      </td>
+                      <td class="cell-ellipsis" [title]="row.category ?? ''">
+                        {{ row.category ?? '—' }}
+                      </td>
+                      <td>{{ row.reviewCount | appCount }}</td>
+                      <td>{{ row.averageRating | appDecimal }}</td>
+                      <td>{{ row.positiveCount | appCount }}</td>
+                      <td>{{ row.negativeCount | appCount }}</td>
+                      <td>{{ row.responseRatePercent | appPercent }}</td>
+                      <td>{{ row.questionCount | appCount }}</td>
+                      <td>{{ row.answeredQuestionCount | appCount }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </mat-card-content>
+        </mat-card>
+      }
+    }
+
+    <div class="dashboard-actions">
+      <button
+        mat-flat-button
+        type="button"
+        [disabled]="exporting() || !periodValid()"
+        (click)="exportReport()"
+      >
+        {{ exporting() ? 'Создаём отчёт…' : 'Скачать XLSX' }}
+      </button>
+      @if (exportError()) {
+        <p class="dashboard-error-text" role="alert">{{ exportError() }}</p>
+      }
+    </div>
+  }
+</section>

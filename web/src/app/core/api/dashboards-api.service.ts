@@ -6,8 +6,20 @@ import type {
   AdsResponse,
   AssortmentQuery,
   AssortmentResponse,
+  FinanceQuery,
+  FinanceResponse,
+  FunnelQuery,
+  FunnelResponse,
+  PricesQuery,
+  PricesResponse,
+  ReviewsQuery,
+  ReviewsResponse,
+  SearchQuery,
+  SearchResponse,
   StocksQuery,
   StocksResponse,
+  SuppliesQuery,
+  SuppliesResponse,
 } from './api.models';
 
 @Injectable({ providedIn: 'root' })
@@ -28,6 +40,42 @@ export class DashboardsApi {
 
   getAds(query: AdsQuery): Observable<AdsResponse> {
     return this.http.get<AdsResponse>('/api/v1/dashboard/ads', {
+      params: this.buildParams(query),
+    });
+  }
+
+  getFunnel(query: FunnelQuery): Observable<FunnelResponse> {
+    return this.http.get<FunnelResponse>('/api/v1/dashboard/funnel', {
+      params: this.buildParams(query),
+    });
+  }
+
+  getReviews(query: ReviewsQuery): Observable<ReviewsResponse> {
+    return this.http.get<ReviewsResponse>('/api/v1/dashboard/reviews', {
+      params: this.buildParams(query),
+    });
+  }
+
+  getSearch(query: SearchQuery): Observable<SearchResponse> {
+    return this.http.get<SearchResponse>('/api/v1/dashboard/search', {
+      params: this.buildParams(query),
+    });
+  }
+
+  getFinance(query: FinanceQuery): Observable<FinanceResponse> {
+    return this.http.get<FinanceResponse>('/api/v1/dashboard/finance', {
+      params: this.buildParams(query),
+    });
+  }
+
+  getSupplies(query: SuppliesQuery): Observable<SuppliesResponse> {
+    return this.http.get<SuppliesResponse>('/api/v1/dashboard/supplies', {
+      params: this.buildParams(query),
+    });
+  }
+
+  getPrices(query: PricesQuery): Observable<PricesResponse> {
+    return this.http.get<PricesResponse>('/api/v1/dashboard/prices', {
       params: this.buildParams(query),
     });
   }

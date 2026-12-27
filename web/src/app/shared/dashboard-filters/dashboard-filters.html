@@ -1,0 +1,74 @@
+<div class="dashboard-filters">
+  <app-period-selector [period]="period()" (periodChange)="onPeriodChange($event)" />
+
+  @if (showMarketplace()) {
+    <mat-button-toggle-group
+      class="marketplace-filter"
+      [value]="marketplace()"
+      (change)="onMarketplaceChange($event)"
+      aria-label="Маркетплейс"
+    >
+      <mat-button-toggle value="">Все</mat-button-toggle>
+      <mat-button-toggle value="wb">WB</mat-button-toggle>
+      <mat-button-toggle value="ozon">Ozon</mat-button-toggle>
+    </mat-button-toggle-group>
+  }
+
+  @if (showCategory() || showSku() || showWarehouse()) {
+    <div class="dashboard-filter-grid">
+      @if (showCategory()) {
+        <label class="filter-field">
+          <span>Категория</span>
+          <select [value]="category()" (change)="onCategoryChange($event)">
+            <option value="">Все категории</option>
+            @for (option of categoryOptions(); track option) {
+              <option [value]="option">{{ option }}</option>
+            }
+          </select>
+        </label>
+      }
+
+      @if (showSku()) {
+        <label class="filter-field">
+          <span>SKU</span>
+          <input
+            type="text"
+            [value]="skuDraft()"
+            placeholder="Артикул или SKU"
+            (input)="onSkuInput($event)"
+            (change)="applySku()"
+            (keydown)="onSkuKeydown($event)"
+          />
+        </label>
+      }
+
+      @if (showWarehouse()) {
+        <label class="filter-field">
+          <span>Склад</span>
+          <select [value]="warehouse()" (change)="onWarehouseChange($event)">
+            <option value="">Все склады</option>
+            @for (option of warehouseOptions(); track option) {
+              <option [value]="option">{{ option }}</option>
+            }
+          </select>
+        </label>
+      }
+    </div>
+  }
+
+  @if (filterChips().length > 0) {
+    <div class="filter-chips" aria-label="Активные фильтры">
+      @for (chip of filterChips(); track chip.key) {
+        <button
+          type="button"
+          class="filter-chip"
+          [attr.aria-label]="'Сбросить фильтр ' + chip.label"
+          (click)="clearFilter(chip.key)"
+        >
+          {{ chip.label }} ×
+        </button>
+      }
+      <button type="button" class="filter-reset" (click)="resetFilters()">Сбросить фильтры</button>
+    </div>
+  }
+</div>

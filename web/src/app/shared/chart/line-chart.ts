@@ -12,7 +12,9 @@ import {
 import { TelegramService } from '../../core/telegram/telegram.service';
 import type { TelegramColorScheme } from '../../core/telegram/telegram-web-app';
 import { CountPipe } from '../format/count.pipe';
+import { DecimalPipe } from '../format/decimal.pipe';
 import { MoneyPipe } from '../format/money.pipe';
+import { PercentPipe } from '../format/percent.pipe';
 import {
   DARK_CHART_THEME,
   LIGHT_CHART_THEME,
@@ -24,7 +26,7 @@ import {
 
 @Component({
   selector: 'app-line-chart',
-  imports: [CountPipe, MoneyPipe],
+  imports: [CountPipe, DecimalPipe, MoneyPipe, PercentPipe],
   templateUrl: './line-chart.html',
   styleUrl: './line-chart.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

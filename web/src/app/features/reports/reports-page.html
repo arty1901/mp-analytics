@@ -35,25 +35,27 @@
       </label>
       @if (reportType() !== 'summary') {
         <div class="dashboard-filter-grid">
-          <label class="filter-field">
-            <span>Категория</span>
-            <input
-              type="text"
-              placeholder="Все категории"
-              [value]="category()"
-              (input)="onCategoryInput($event)"
-            />
-          </label>
-          <label class="filter-field">
-            <span>SKU</span>
-            <input
-              type="text"
-              placeholder="Артикул или SKU"
-              [value]="sku()"
-              (input)="onSkuInput($event)"
-            />
-          </label>
-          @if (reportType() === 'stocks') {
+          @if (reportType() !== 'supplies') {
+            <label class="filter-field">
+              <span>Категория</span>
+              <input
+                type="text"
+                placeholder="Все категории"
+                [value]="category()"
+                (input)="onCategoryInput($event)"
+              />
+            </label>
+            <label class="filter-field">
+              <span>SKU</span>
+              <input
+                type="text"
+                placeholder="Артикул или SKU"
+                [value]="sku()"
+                (input)="onSkuInput($event)"
+              />
+            </label>
+          }
+          @if (reportType() === 'stocks' || reportType() === 'supplies') {
             <label class="filter-field">
               <span>Склад</span>
               <input

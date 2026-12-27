@@ -43,6 +43,12 @@ const TYPE_OPTIONS: readonly { value: ReportType; label: string }[] = [
   { value: 'assortment', label: 'Ассортимент' },
   { value: 'stocks', label: 'Стоки и OOS' },
   { value: 'ads', label: 'Реклама' },
+  { value: 'funnel', label: 'Воронка продаж' },
+  { value: 'reviews', label: 'Отзывы и вопросы' },
+  { value: 'search', label: 'Поиск и позиции' },
+  { value: 'finance', label: 'Финансы' },
+  { value: 'supplies', label: 'Поставки' },
+  { value: 'prices', label: 'Цены и конкуренты' },
 ];
 
 const TYPE_LABELS: Record<string, string> = {
@@ -50,6 +56,12 @@ const TYPE_LABELS: Record<string, string> = {
   assortment: 'Ассортимент',
   stocks: 'Стоки и OOS',
   ads: 'Реклама',
+  funnel: 'Воронка продаж',
+  reviews: 'Отзывы и вопросы',
+  search: 'Поиск и позиции',
+  finance: 'Финансы',
+  supplies: 'Поставки',
+  prices: 'Цены и конкуренты',
 };
 
 @Component({
@@ -182,17 +194,19 @@ export class ReportsPage {
       campaign?: string;
     };
     if (this.reportType() !== 'summary') {
-      const category = this.category().trim();
-      const sku = this.sku().trim();
-      if (category) {
-        request.category = category;
+      if (this.reportType() !== 'supplies') {
+        const category = this.category().trim();
+        const sku = this.sku().trim();
+        if (category) {
+          request.category = category;
+        }
+
+        if (sku) {
+          request.sku = sku;
+        }
       }
 
-      if (sku) {
-        request.sku = sku;
-      }
-
-      if (this.reportType() === 'stocks') {
+      if (this.reportType() === 'stocks' || this.reportType() === 'supplies') {
         const warehouse = this.warehouse().trim();
         if (warehouse) {
           request.warehouse = warehouse;

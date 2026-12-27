@@ -1,6 +1,9 @@
 <section class="dashboards-hub">
   <h1>Дашборды</h1>
-  <p class="dashboard-lead">Выберите разрез аналитики: ассортимент, остатки или реклама.</p>
+  <p class="dashboard-lead">
+    Выберите разрез аналитики: ассортимент, остатки, реклама, воронка, отзывы, поиск, финансы,
+    поставки или цены.
+  </p>
 
   <nav class="dashboard-links" aria-label="Дашборды">
     <a class="dashboard-link-card" routerLink="/assortment">
@@ -19,6 +22,40 @@
       <span class="dashboard-link-title">Реклама</span>
       <span class="dashboard-link-description">
         Расходы, ДРР, ROAS, CTR и CPC по кампаниям и SKU
+      </span>
+    </a>
+    <a class="dashboard-link-card" routerLink="/dashboards/funnel">
+      <span class="dashboard-link-title">Воронка продаж</span>
+      <span class="dashboard-link-description">
+        Просмотры, корзина, заказы, выкупы и конверсии по SKU
+      </span>
+    </a>
+    <a class="dashboard-link-card" routerLink="/dashboards/reviews">
+      <span class="dashboard-link-title">Отзывы и вопросы</span>
+      <span class="dashboard-link-description">
+        Рейтинг, темы отзывов, ответы, вопросы и примеры отзывов
+      </span>
+    </a>
+    <a class="dashboard-link-card" routerLink="/dashboards/search">
+      <span class="dashboard-link-title">Поиск и позиции</span>
+      <span class="dashboard-link-description">
+        Поисковые запросы, показы, клики, CTR, заказы и позиции
+      </span>
+    </a>
+    <a class="dashboard-link-card" routerLink="/dashboards/finance">
+      <span class="dashboard-link-title">Финансы</span>
+      <span class="dashboard-link-description">
+        Выручка, удержания, сверка с продажами, юнит-экономика и операции
+      </span>
+    </a>
+    <a class="dashboard-link-card" routerLink="/dashboards/supplies">
+      <span class="dashboard-link-title">Поставки</span>
+      <span class="dashboard-link-description"> План и приёмка, расхождения, сроки и склады </span>
+    </a>
+    <a class="dashboard-link-card" routerLink="/dashboards/prices">
+      <span class="dashboard-link-title">Цены и конкуренты</span>
+      <span class="dashboard-link-description">
+        Свои цены, скидки, индекс цен и предложения конкурентов Ozon
       </span>
     </a>
   </nav>

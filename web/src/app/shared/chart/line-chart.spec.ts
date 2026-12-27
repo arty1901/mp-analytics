@@ -163,6 +163,28 @@ describe('LineChart', () => {
     expect(tableRows[1]?.textContent).toContain('—');
   });
 
+  it('formats number and percent datasets in the accessible table', async () => {
+    const chart: ChartLike = { destroy: vi.fn(), update: vi.fn(), setData: vi.fn() };
+    const create = vi.fn(() => chart);
+    await TestBed.configureTestingModule({
+      imports: [Host],
+      providers: [{ provide: ChartFactory, useValue: { create } }],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(Host);
+    fixture.componentInstance.datasets.set([
+      { label: 'Рейтинг', data: [4.5, null], color: '#123456', format: 'number' },
+      { label: 'Конверсия', data: [12.5, null], color: '#654321', format: 'percent' },
+    ]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const tableText =
+      (fixture.nativeElement as HTMLElement).querySelector('table.chart-data-table')?.textContent ??
+      '';
+    expect(tableText).toContain('4,50');
+    expect(tableText).toContain('12,50%');
+  });
+
   it('shows an empty state and destroys the chart when data disappears', async () => {
     const chart: ChartLike = { destroy: vi.fn(), update: vi.fn(), setData: vi.fn() };
     const create = vi.fn(() => chart);

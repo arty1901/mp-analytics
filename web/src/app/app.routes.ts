@@ -51,6 +51,42 @@ export const routes: Routes = [
           import('./features/dashboards/ads-page').then((component) => component.AdsPage),
       },
       {
+        path: 'dashboards/funnel',
+        title: 'Воронка продаж — MP Analytics',
+        loadComponent: () =>
+          import('./features/dashboards/funnel-page').then((component) => component.FunnelPage),
+      },
+      {
+        path: 'dashboards/reviews',
+        title: 'Отзывы и вопросы — MP Analytics',
+        loadComponent: () =>
+          import('./features/dashboards/reviews-page').then((component) => component.ReviewsPage),
+      },
+      {
+        path: 'dashboards/search',
+        title: 'Поиск и позиции — MP Analytics',
+        loadComponent: () =>
+          import('./features/dashboards/search-page').then((component) => component.SearchPage),
+      },
+      {
+        path: 'dashboards/finance',
+        title: 'Финансы — MP Analytics',
+        loadComponent: () =>
+          import('./features/dashboards/finance-page').then((component) => component.FinancePage),
+      },
+      {
+        path: 'dashboards/supplies',
+        title: 'Поставки — MP Analytics',
+        loadComponent: () =>
+          import('./features/dashboards/supplies-page').then((component) => component.SuppliesPage),
+      },
+      {
+        path: 'dashboards/prices',
+        title: 'Цены и конкуренты — MP Analytics',
+        loadComponent: () =>
+          import('./features/dashboards/prices-page').then((component) => component.PricesPage),
+      },
+      {
         path: 'reports',
         title: 'Отчёты — MP Analytics',
         loadComponent: () =>
