@@ -149,9 +149,13 @@ backend/
   tests/MpAnalytics.UnitTests/
   tests/MpAnalytics.IntegrationTests/
 web/                              Angular 22 Mini App
+  Dockerfile                      многоступенчатая сборка Angular → nginx
+  nginx.conf                      раздача статики, proxy /api, /health, /openapi
+backend/Dockerfile                многоступенчатая сборка .NET API
 scripts/                          dev-up.sh, dev-down.sh, seed-demo.sh,
                                   mini-app-dev-initdata.py, mini-app-dev-harness.js
-compose.yaml                      PostgreSQL 17 + S3 (Silo)
+compose.yaml                      PostgreSQL 17 + S3 (Silo) + API + web
+.dockerignore                     минимальный контекст сборки образов
 .github/workflows/ci.yml          backend, frontend, compose
 ```
 
@@ -164,25 +168,46 @@ compose.yaml                      PostgreSQL 17 + S3 (Silo)
 
 ## Быстрый старт
 
-### 1. Локальная инфраструктура
+### Полный стек в Docker Compose
 
 ```bash
-cp .env.example .env   # необязательно: в compose есть значения по умолчанию
-./scripts/dev-up.sh    # PostgreSQL 17 + S3 (Silo), ждёт healthcheck
+cp .env.example .env   # необязательно: в compose есть локальные значения по умолчанию
+./scripts/dev-up.sh    # сборка образов и запуск PostgreSQL, S3, API и web
+./scripts/seed-demo.sh # опционально: 30 дней mock-данных WB/Ozon
 ```
 
-По умолчанию PostgreSQL доступен на `localhost:5432` (БД `mp_analytics`,
-пользователь `postgres` / пароль `postgres`), S3 API — на
-`http://localhost:9000`, консоль — на `http://localhost:9001`. Порт и
-доступы меняются через `.env` (см. `.env.example`). Данные лежат в named
-volumes; `./scripts/dev-down.sh --volumes` удаляет их.
+После старта доступны:
 
-### 2. Backend
+- веб-приложение (nginx): `http://localhost:4200` — раздаёт Angular-сборку и
+  проксирует `/api/`, `/health`, `/openapi/` в API;
+- API: `http://localhost:5080` (`/health`, `/openapi/v1.json`);
+- PostgreSQL: `localhost:5432` (БД `mp_analytics`, `postgres` / `postgres`);
+- S3 API: `http://localhost:9000`, консоль — `http://localhost:9001`.
+
+По умолчанию стек работает в `Development` (dev-auth, миграции и сид при
+старте, mock WB/Ozon/ИИ, dev-заглушки секретов). Все параметры задаются через
+переменные из `.env.example`; для Production нужно указать
+`ASPNETCORE_ENVIRONMENT=Production`, реальные секреты и `Live`-режимы.
+Сборка многоступенчатая и кэшируемая: NuGet/npm-зависимости восстанавливаются
+до копирования исходников, используются BuildKit cache-mount, минимальные
+runtime-образы (Alpine .NET/nginx) и `.dockerignore`. Логи:
+`docker compose logs -f api web`; остановка — `./scripts/dev-down.sh`
+(`--volumes` удаляет данные). Только инфраструктура:
+`docker compose up -d --wait postgres s3`.
+
+### Ручной запуск для разработки
+
+Можно запускать API и frontend на хосте, подняв из compose только
+инфраструктуру:
 
 ```bash
+docker compose up -d --wait postgres s3
 dotnet tool restore
 dotnet run --project backend/src/MpAnalytics.Api
 ```
+
+Ниже описаны те же адреса API и ручной запуск frontend (`cd web && npm ci &&
+npm start`). Данные лежат в named volumes.
 
 В Development API слушает `http://localhost:5080`, при старте применяет
 миграции, создаёт dev-запись allowlist (`dev`) и при
@@ -284,7 +309,8 @@ curl -H "Authorization: Bearer <accessToken>" http://localhost:5080/api/v1/me
 ### Демонстрация mock-синхронизации WB и Ozon (30 дней данных)
 
 В Development включён mock-режим (`Integrations:Wb:Mode=Mock`,
-`Integrations:Ozon:Mode=Mock`). Запустите API и выполните:
+`Integrations:Ozon:Mode=Mock`). Запустите полный стек или API (см. выше) и
+выполните:
 
 ```bash
 ./scripts/seed-demo.sh
@@ -365,7 +391,7 @@ docker compose exec postgres psql -U postgres -d mp_analytics -c \
   "select (select count(*) from products) as products, (select count(*) from orders) as orders, (select count(*) from sales) as sales, (select count(*) from product_links) as links, (select count(*) from raw_payloads) as raw_payloads;"
 ```
 
-### 3. Frontend
+### Frontend (ручной запуск)
 
 ```bash
 cd web
@@ -394,18 +420,24 @@ Telegram»; внутри Telegram — вкладки «Сводка», «Даш�
 
 ### Демонстрация Mini App локально (без Telegram)
 
-Запустите инфраструктуру, API и заполните mock-данные (см. выше):
+Запустите полный стек и заполните mock-данные (см. выше):
 
 ```bash
 ./scripts/dev-up.sh
-dotnet run --project backend/src/MpAnalytics.Api
-# в другом терминале
 ./scripts/seed-demo.sh
 ```
 
-Затем запустите frontend (`cd web && npm ci && npm start`) и временно
-подмените `window.Telegram.WebApp`, чтобы приложение поверило, что открыто в
-Telegram:
+Контейнер `web` раздаёт production-сборку на `http://localhost:4200`; для
+локального браузерного harness с `window.Telegram.WebApp` остановите его и
+запустите Angular dev server с тем же proxy на API:
+
+```bash
+docker compose stop web
+cd web && npm ci && npm start
+```
+
+Затем временно подмените `window.Telegram.WebApp`, чтобы приложение
+поверило, что открыто в Telegram:
 
 1. Скопируйте dev-harness в `web/public/`:
    `cp scripts/mini-app-dev-harness.js web/public/dev-telegram-harness.js`.
@@ -462,7 +494,7 @@ Backend читает стандартные .NET-конфиги; секреты 
 | `Telegram:InitDataMaxAge` | Максимальный возраст `initData`. Формат .NET `TimeSpan`; 24 часа = `1.00:00:00`. |
 | `Telegram:WebhookSecret` | Секрет заголовка `X-Telegram-Bot-Api-Secret-Token` для `POST /telegram/webhook`. В Production обязателен; в Development — явно фиктивный placeholder `dev-webhook-secret-not-for-production`. |
 | `Telegram:ApiBaseUrl` | Необязательный override базового URL Telegram Bot API (для локального mock/WireMock; по умолчанию `https://api.telegram.org`). |
-| `Storage:Endpoint`, `Storage:Bucket`, `Storage:AccessKey`, `Storage:SecretKey`, `Storage:Region` | S3-совместимое хранилище отчётов (локально Silo `http://localhost:9000`, бакет `mp-analytics`). В Production ключи доступа обязательны и задаются через окружение; в Development подставлены dev-значения. |
+| `Storage:Endpoint`, `Storage:PublicEndpoint`, `Storage:Bucket`, `Storage:AccessKey`, `Storage:SecretKey`, `Storage:Region` | S3-совместимое хранилище отчётов (локально Silo `http://localhost:9000`, бакет `mp-analytics`). `PublicEndpoint` — необязательный внешний адрес для presigned-ссылок, если API ходит в S3 по внутреннему имени контейнера (`http://s3:9000`); пусто — используется `Endpoint`. В Compose задано `S3_PUBLIC_ENDPOINT=http://localhost:9000`. В Production ключи доступа обязательны и задаются через окружение; в Development подставлены dev-значения. |
 | `Reports:RetentionDays` | Срок хранения отчётов и lifecycle-правила `reports/` (по умолчанию 30 дней). |
 | `Reports:MaxPeriodDays` | Максимальная длина периода отчёта и сводки (1..366, по умолчанию 366). |
 | `Reports:DownloadUrlTtlHours` | TTL presigned-ссылки на скачивание отчёта (по умолчанию 24 часа). |
@@ -534,8 +566,16 @@ npm run build
 
 Интеграционные тесты поднимают PostgreSQL 17 через Testcontainers, поэтому
 нужен запущенный Docker. CI (`.github/workflows/ci.yml`) выполняет эти же
-проверки и валидирует `compose.yaml`. Сборка Docker-образов появится вместе с
-deploy-артефактами.
+проверки, валидирует `compose.yaml`, собирает образы `api`/`web`, поднимает
+полный стек и проверяет `/health` и `web`. Локальная проверка образов:
+
+```bash
+docker compose config --quiet
+docker compose build
+./scripts/dev-up.sh
+./scripts/seed-demo.sh
+./scripts/dev-down.sh --volumes
+```
 
 ## Ограничения спринта 7
 
@@ -590,8 +630,12 @@ deploy-артефактами.
   авторизует по `initData` (пока он валиден, 24 часа). Реальный
   Telegram-клиент/устройство и публичный HTTPS-туннель не проверялись —
   локальная демонстрация использует браузерный harness и dev `initData`, а
-  контракт `window.Telegram.WebApp` покрыт unit-тестами. Нет Dockerfile,
-  `compose.prod.yaml`, Caddy, раздачи статики и CSP для Telegram iframe.
+  контракт `window.Telegram.WebApp` покрыт unit-тестами. Полный стек
+  собирается и запускается через Docker Compose (ADR 0012), `web` раздаётся
+  nginx с proxy `/api`, `/health`, `/openapi`; публичного TLS/Caddy,
+  `compose.prod.yaml` и CSP для Telegram iframe нет. Compose по умолчанию
+  использует Development и dev-заглушки секретов — для Production их нужно
+  заменить, как указано в `.env.example`.
 - Отчёты поддерживают типы `summary`, `assortment`, `stocks`, `ads`,
   `funnel`, `reviews`, `search`, `finance`, `supplies`, `prices`
   (WB/Ozon/оба) и фильтры дашбордов; фоновая очередь отчётов, Quartz job
@@ -633,6 +677,6 @@ deploy-артефактами.
 - [docs/tasks/sprint-7.md](docs/tasks/sprint-7.md) — план спринта 7;
 - [docs/metrics.md](docs/metrics.md) — реестр метрик, правила дашбордов, COGS и алертов;
 - [docs/ai.md](docs/ai.md) — ИИ-слой: инструменты, guardrails, конфиг и eval;
-- [docs/adr/](docs/adr/) — принятые архитектурные решения (0001–0011);
+- [docs/adr/](docs/adr/) — принятые архитектурные решения (0001–0012);
 - [AGENTS.md](AGENTS.md) — правила работы для AI-агентов;
 - [CHANGELOG.md](CHANGELOG.md) — история изменений.

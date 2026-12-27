@@ -348,11 +348,11 @@ Telegram Mini App (Angular) ──HTTPS/REST──┐
 Зависимости: `Api → Core, Infrastructure, Ai, Jobs, Contracts`; `Infrastructure → Core, Contracts`; `Ai → Core`; `Jobs → Core, Infrastructure`; `Contracts` без зависимостей. Циклов нет.
 
 ### 8.4. Локальная разработка и прод
-- Локально: `docker compose up -d` (PostgreSQL + Silo), `dotnet watch run`, `ng serve` с proxy `/api`.
+- Локально: `docker compose up --build -d --wait` поднимает полный стек (PostgreSQL + Silo + API + web с nginx; ADR 0012); для разработки без контейнеров — `docker compose up -d --wait postgres s3`, `dotnet watch run`, `ng serve` с proxy `/api`.
 - Dev-auth: `/api/v1/auth/dev` только в Development.
 - Демо-данные и mock-коннекторы для разработки без токенов.
 - Проверка в реальном Telegram — после появления токена бота: HTTPS-туннель (cloudflared), webhook и menu button на туннельный URL.
-- Прод-задел в репозитории: `deploy/Dockerfile` (Node → .NET → runtime), `compose.prod.yaml`, `Caddyfile`, `deploy/runbook.md`. Появится сервер — деплой за вечер.
+- Прод-задел в репозитории: многоступенчатые `backend/Dockerfile` и `web/Dockerfile` (Angular → nginx), `compose.prod.yaml`, `Caddyfile`, `deploy/runbook.md`. Появится сервер — деплой за вечер.
 
 ---
 
@@ -532,3 +532,4 @@ mp-analytics/
 |---|---|---|
 | 1.0 | 2026-12-26 | Первая зафиксированная версия: ФТ, НФТ, архитектура, ИИ, подходы, план |
 | 1.1 | 2026-12-26 | Локальное S3-хранилище — Silo вместо MinIO (ADR 0002); исправлена ссылка на PLAN.md в структуре |
+| 1.2 | 2026-12-27 | Полный стек в Docker Compose (API + web + PostgreSQL + Silo) и оптимизированная сборка образов (ADR 0012) |

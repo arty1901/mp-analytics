@@ -37,6 +37,67 @@ services:
       timeout: 3s
       retries: 20
 
+  api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    image: mp-analytics-api:local
+    restart: unless-stopped
+    init: true
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
+      ASPNETCORE_HTTP_PORTS: "8080"
+      ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
+      ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=${POSTGRES_DB:-mp_analytics};Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgres}
+      Telegram__BotToken: ${TELEGRAM_BOT_TOKEN:-000000000:dev-bot-token-not-for-production}
+      Telegram__WebhookSecret: ${TELEGRAM_WEBHOOK_SECRET:-dev-webhook-secret-not-for-production}
+      Telegram__ApiBaseUrl: ${TELEGRAM_API_BASE_URL:-}
+      Jwt__SigningKey: ${JWT_SIGNING_KEY:-dev-only-jwt-signing-key-change-me-0123456789}
+      Security__TokenEncryptionKey: ${TOKEN_ENCRYPTION_KEY:-bXAtYW5hbHl0aWNzLWRldi1vbmx5LTMyYnl0ZS1rZXk=}
+      Storage__Endpoint: http://s3:9000
+      Storage__PublicEndpoint: ${S3_PUBLIC_ENDPOINT:-http://localhost:9000}
+      Storage__Bucket: ${S3_BUCKET:-mp-analytics}
+      Storage__AccessKey: ${S3_ROOT_USER:-mp_analytics}
+      Storage__SecretKey: ${S3_ROOT_PASSWORD:-mp_analytics_dev_password}
+      Storage__Region: ${S3_REGION:-us-east-1}
+      Integrations__Wb__Mode: ${WB_MODE:-Mock}
+      Integrations__Ozon__Mode: ${OZON_MODE:-Mock}
+      Ai__Enabled: ${AI_ENABLED:-true}
+      Ai__Mode: ${AI_MODE:-Mock}
+      Ai__BaseUrl: ${AI_BASE_URL:-https://api.deepseek.com/v1}
+      Ai__ApiKey: ${AI_API_KEY:-}
+    ports:
+      - "127.0.0.1:${API_PORT:-5080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      s3:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    stop_grace_period: 30s
+
+  web:
+    build:
+      context: .
+      dockerfile: web/Dockerfile
+    image: mp-analytics-web:local
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${WEB_PORT:-4200}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/nginx-health"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+
 volumes:
   postgres-data:
   s3-data:

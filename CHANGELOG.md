@@ -347,6 +347,21 @@
   счётчиками, каталог, P&L и все девять дашбордов, XLSX-отчёт, вопрос ИИ,
   импорт демо-CSV себестоимости с частичными ошибками, проверка алертов и
   постановка `/help` в webhook бота.
+- Полный стек в Docker Compose (ADR 0012): сервисы `api` и `web` добавлены в
+  `compose.yaml` рядом с `postgres` и `s3` (healthcheck, `depends_on`,
+  публикация только на `127.0.0.1`, dev-значения по умолчанию с override через
+  `.env`); backend `Dockerfile` — многоступенчатая сборка
+  `sdk:10.0-alpine` → `aspnet:10.0-alpine` с восстановлением NuGet до копирования
+  исходников, BuildKit cache-mount, publish без apphost/PDB, `tzdata`/`icu-libs`
+  и запуском под `$APP_UID`; `web/Dockerfile` — `node:24.15.0-alpine` с
+  кэшируемым `npm ci` → `nginx:1.29-alpine` с раздачей статики и proxy
+  `/api/`, `/health`, `/openapi/`; корневой `.dockerignore`; обновлённые
+  `.env.example`, `scripts/dev-up.sh` и CI-job сборки/запуска/smoke-проверки
+  compose-стека; README и ADR 0012.
+- S3: опция `Storage:PublicEndpoint` (fallback на `Endpoint`) — API ходит в
+  хранилище по внутреннему адресу, а presigned-ссылки подписывает отдельным
+  S3-клиентом на внешний адрес (`S3_PUBLIC_ENDPOINT` в compose); валидация
+  опции и unit-тесты presign/fallback/валидации.
 
 ### Fixed
 
