@@ -1,14 +1,165 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
+import { MatButtonToggleModule, type MatButtonToggleChange } from '@angular/material/button-toggle';
 import { MatCardModule } from '@angular/material/card';
+import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import type { MarketplaceValue, ReportJobResponse, ReportStatus } from '../../core/api/api.models';
+import { ReportsApi } from '../../core/api/reports-api.service';
+import { problemTitle } from '../../core/http/problem-details';
+import { MskDatePipe, MskDateTimePipe } from '../../shared/format/msk-date.pipe';
+import { isPeriodRangeValid, periodForPreset, type PeriodRange } from '../../shared/format/period';
+import { PeriodSelector } from '../../shared/period-selector/period-selector';
+
+const POLL_INTERVAL_MS = 1500;
+
+const STATUS_LABELS: Record<ReportStatus, string> = {
+  queued: 'В очереди',
+  running: 'Формируется',
+  succeeded: 'Готов',
+  failed: 'Ошибка',
+  expired: 'Истёк',
+};
 
 @Component({
   selector: 'app-reports-page',
-  imports: [MatCardModule],
-  template: `
-    <mat-card appearance="outlined">
-      <mat-card-content>Отчёты</mat-card-content>
-    </mat-card>
-  `,
+  imports: [
+    MatButtonModule,
+    MatButtonToggleModule,
+    MatCardModule,
+    MatProgressSpinnerModule,
+    MskDatePipe,
+    MskDateTimePipe,
+    PeriodSelector,
+  ],
+  templateUrl: './reports-page.html',
+  styleUrl: './reports-page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class ReportsPage {}
+export class ReportsPage {
+  private readonly api = inject(ReportsApi);
+  private readonly destroyRef = inject(DestroyRef);
+  private pollTimer: ReturnType<typeof setTimeout> | null = null;
+
+  protected readonly period = signal<PeriodRange>(periodForPreset(30));
+  protected readonly marketplace = signal<'' | MarketplaceValue>('');
+  protected readonly reports = signal<ReportJobResponse[]>([]);
+  protected readonly loading = signal(false);
+  protected readonly error = signal<string | null>(null);
+  protected readonly creating = signal(false);
+  protected readonly formError = signal<string | null>(null);
+
+  constructor() {
+    this.load();
+    this.destroyRef.onDestroy(() => this.clearPollTimer());
+  }
+
+  protected load(): void {
+    this.clearPollTimer();
+    this.loading.set(true);
+    this.error.set(null);
+    this.api.list().subscribe({
+      next: (reports) => {
+        this.reports.set(reports);
+        this.loading.set(false);
+        this.schedulePollIfNeeded();
+      },
+      error: (failure: unknown) => {
+        this.loading.set(false);
+        this.error.set(problemTitle(failure));
+      },
+    });
+  }
+
+  protected onMarketplaceChange(event: MatButtonToggleChange): void {
+    this.marketplace.set(event.value as '' | MarketplaceValue);
+  }
+
+  protected createReport(): void {
+    if (this.creating()) {
+      return;
+    }
+
+    const period = this.period();
+    if (!isPeriodRangeValid(period)) {
+      this.formError.set('Дата начала должна быть не позже даты окончания');
+      return;
+    }
+
+    this.creating.set(true);
+    this.formError.set(null);
+    this.api
+      .create({
+        type: 'summary',
+        marketplace: this.marketplace() || null,
+        dateFrom: period.from,
+        dateTo: period.to,
+      })
+      .subscribe({
+        next: () => {
+          this.creating.set(false);
+          this.load();
+        },
+        error: (failure: unknown) => {
+          this.creating.set(false);
+          this.formError.set(problemTitle(failure));
+        },
+      });
+  }
+
+  protected statusLabel(status: ReportStatus): string {
+    return STATUS_LABELS[status] ?? status;
+  }
+
+  protected marketplaceLabel(marketplace: string | null): string {
+    if (marketplace === 'wb') {
+      return 'WB';
+    }
+
+    if (marketplace === 'ozon') {
+      return 'Ozon';
+    }
+
+    return 'Все';
+  }
+
+  protected formatSize(bytes: number | null): string {
+    if (bytes === null || !Number.isFinite(bytes)) {
+      return '—';
+    }
+
+    if (bytes < 1024) {
+      return `${bytes} Б`;
+    }
+
+    if (bytes < 1024 * 1024) {
+      return `${(bytes / 1024).toFixed(1).replace('.', ',')} КБ`;
+    }
+
+    return `${(bytes / (1024 * 1024)).toFixed(1).replace('.', ',')} МБ`;
+  }
+
+  private schedulePollIfNeeded(): void {
+    if (this.pollTimer !== null) {
+      return;
+    }
+
+    const hasActive = this.reports().some(
+      (report) => report.status === 'queued' || report.status === 'running',
+    );
+    if (!hasActive) {
+      return;
+    }
+
+    this.pollTimer = setTimeout(() => {
+      this.pollTimer = null;
+      this.load();
+    }, POLL_INTERVAL_MS);
+  }
+
+  private clearPollTimer(): void {
+    if (this.pollTimer !== null) {
+      clearTimeout(this.pollTimer);
+      this.pollTimer = null;
+    }
+  }
+}

@@ -1,0 +1,192 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { vi } from 'vitest';
+import type { ReportJobResponse } from '../../core/api/api.models';
+import { periodForPreset } from '../../shared/format/period';
+import { ReportsPage } from './reports-page';
+
+function report(overrides: Partial<ReportJobResponse> = {}): ReportJobResponse {
+  return {
+    id: 'report-1',
+    type: 'summary',
+    marketplace: null,
+    periodFrom: '2026-12-01',
+    periodTo: '2026-12-07',
+    status: 'succeeded',
+    fileName: 'report-summary-2026-12-01_2026-12-07.xlsx',
+    sizeBytes: 2048,
+    downloadUrl: 'https://storage.test/reports/report-1.xlsx',
+    error: null,
+    requestedBy: 'user-1',
+    createdAt: '2026-12-27T10:00:00Z',
+    startedAt: '2026-12-27T10:00:01Z',
+    completedAt: '2026-12-27T10:00:02Z',
+    expiresAt: '2027-01-26T10:00:02Z',
+    deliveredAt: null,
+    deliveryError: null,
+    ...overrides,
+  };
+}
+
+describe('ReportsPage', () => {
+  let http: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      imports: [ReportsPage],
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    http.verify();
+  });
+
+  function expectList(): ReturnType<HttpTestingController['expectOne']> {
+    return http.expectOne('/api/v1/reports');
+  }
+
+  it('loads report history and shows download link only for available files', () => {
+    const fixture = TestBed.createComponent(ReportsPage);
+    fixture.detectChanges();
+
+    expectList().flush([
+      report({ deliveredAt: '2026-12-27T10:00:03Z' }),
+      report({ id: 'report-2', status: 'queued', downloadUrl: null, fileName: null }),
+      report({
+        id: 'report-3',
+        status: 'failed',
+        downloadUrl: null,
+        error: 'Не удалось сформировать отчёт.',
+      }),
+    ]);
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    const text = element.textContent ?? '';
+
+    expect(text).toContain('Готов');
+    expect(text).toContain('В очереди');
+    expect(text).toContain('Ошибка');
+    expect(text).toContain('report-summary-2026-12-01_2026-12-07.xlsx');
+    expect(text).toContain('2,0 КБ');
+    expect(text).toContain('Доставлен в чат');
+    expect(text).toContain('Не удалось сформировать отчёт.');
+    const links = element.querySelectorAll<HTMLAnchorElement>('.report-card a');
+    expect(links).toHaveLength(1);
+    expect(links[0]?.getAttribute('href')).toBe('https://storage.test/reports/report-1.xlsx');
+    expect(links[0]?.getAttribute('target')).toBe('_blank');
+    expect(links[0]?.getAttribute('rel')).toBe('noopener');
+  });
+
+  it('creates a report with selected filters and reloads the list', () => {
+    const fixture = TestBed.createComponent(ReportsPage);
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    const expectedPeriod = periodForPreset(30);
+    expectList().flush([]);
+    fixture.detectChanges();
+
+    const toggles = element.querySelectorAll<HTMLButtonElement>('.marketplace-filter button');
+    toggles[2]!.click();
+    fixture.detectChanges();
+    (element.querySelector('.report-form mat-card-actions button') as HTMLButtonElement).click();
+
+    const createRequest = http.expectOne('/api/v1/reports');
+    expect(createRequest.request.method).toBe('POST');
+    expect(createRequest.request.body).toEqual({
+      type: 'summary',
+      marketplace: 'ozon',
+      dateFrom: expectedPeriod.from,
+      dateTo: expectedPeriod.to,
+    });
+    createRequest.flush(report({ status: 'queued', downloadUrl: null, fileName: null }));
+    expectList().flush([report({ status: 'queued', downloadUrl: null, fileName: null })]);
+    fixture.detectChanges();
+
+    expect(element.textContent).toContain('В очереди');
+  });
+
+  it('blocks creation for an invalid period and shows create errors', () => {
+    const fixture = TestBed.createComponent(ReportsPage);
+    fixture.detectChanges();
+    expectList().flush([]);
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+
+    const inputs = element.querySelectorAll<HTMLInputElement>('input[type="date"]');
+    inputs[0]!.value = '2099-01-01';
+    inputs[0]!.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    (element.querySelector('.report-form mat-card-actions button') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(element.textContent).toContain('Дата начала должна быть не позже даты окончания');
+    http.expectNone('/api/v1/reports');
+
+    inputs[0]!.value = '2026-12-01';
+    inputs[0]!.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    (element.querySelector('.report-form mat-card-actions button') as HTMLButtonElement).click();
+    http
+      .expectOne('/api/v1/reports')
+      .flush({ title: 'Очередь недоступна' }, { status: 503, statusText: 'Service Unavailable' });
+    fixture.detectChanges();
+    expect(element.textContent).toContain('Очередь недоступна');
+  });
+
+  it('polls while reports are active and stops when they finish', async () => {
+    vi.useFakeTimers();
+    const fixture = TestBed.createComponent(ReportsPage);
+    fixture.detectChanges();
+    expectList().flush([report({ status: 'queued', downloadUrl: null, fileName: null })]);
+    fixture.detectChanges();
+
+    await vi.advanceTimersByTimeAsync(1500);
+    expectList().flush([report({ status: 'succeeded' })]);
+    fixture.detectChanges();
+
+    await vi.advanceTimersByTimeAsync(3000);
+    http.expectNone('/api/v1/reports');
+    fixture.destroy();
+  });
+
+  it('clears the polling timer on destroy', async () => {
+    vi.useFakeTimers();
+    const fixture = TestBed.createComponent(ReportsPage);
+    fixture.detectChanges();
+    expectList().flush([report({ status: 'running', downloadUrl: null })]);
+    fixture.detectChanges();
+
+    fixture.destroy();
+    await vi.advanceTimersByTimeAsync(3000);
+    http.expectNone('/api/v1/reports');
+  });
+
+  it('shows list errors and retries', () => {
+    const fixture = TestBed.createComponent(ReportsPage);
+    fixture.detectChanges();
+    expectList().flush(
+      { title: 'Сервис недоступен' },
+      { status: 503, statusText: 'Service Unavailable' },
+    );
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.textContent).toContain('Сервис недоступен');
+
+    (element.querySelector('.report-error-card button') as HTMLButtonElement).click();
+    expectList().flush([report()]);
+    fixture.detectChanges();
+    expect(element.textContent).toContain('report-summary-2026-12-01_2026-12-07.xlsx');
+  });
+
+  it('shows an empty state', () => {
+    const fixture = TestBed.createComponent(ReportsPage);
+    fixture.detectChanges();
+    expectList().flush([]);
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('Отчётов пока нет');
+  });
+});

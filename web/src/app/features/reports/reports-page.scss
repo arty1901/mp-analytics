@@ -1,0 +1,139 @@
+:host {
+  display: block;
+}
+
+.reports {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+h1 {
+  margin: 0;
+  font: var(--mat-sys-headline-medium);
+}
+
+h2 {
+  margin: 0;
+  font: var(--mat-sys-title-medium);
+}
+
+.report-form,
+.report-card,
+.report-error-card {
+  border-radius: 16px;
+  background: var(--app-card-bg);
+}
+
+.report-form mat-card-content {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.marketplace-filter {
+  align-self: flex-start;
+}
+
+.reports-history {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.reports-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.reports-loading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--app-hint);
+  font: var(--mat-sys-body-medium);
+}
+
+.reports-empty {
+  margin: 0;
+  color: var(--app-hint);
+  font: var(--mat-sys-body-medium);
+}
+
+.report-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.report-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.report-status {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font: var(--mat-sys-label-small);
+}
+
+.status-queued {
+  background: color-mix(in srgb, #2f7cf6 16%, transparent);
+  color: var(--app-text);
+}
+
+.status-running {
+  background: color-mix(in srgb, #e58e26 20%, transparent);
+  color: var(--app-text);
+}
+
+.status-succeeded {
+  background: color-mix(in srgb, var(--app-success) 18%, transparent);
+  color: var(--app-success);
+}
+
+.status-failed {
+  background: color-mix(in srgb, var(--app-error) 16%, transparent);
+  color: var(--app-error);
+}
+
+.status-expired {
+  background: color-mix(in srgb, var(--app-hint) 18%, transparent);
+  color: var(--app-hint);
+}
+
+.report-period {
+  font: var(--mat-sys-title-small);
+}
+
+.report-marketplace {
+  color: var(--app-hint);
+  font: var(--mat-sys-label-medium);
+}
+
+.report-meta,
+.report-file,
+.report-delivered {
+  margin: 6px 0 0;
+  color: var(--app-hint);
+  font: var(--mat-sys-body-small);
+}
+
+.report-file {
+  color: var(--app-text);
+  word-break: break-all;
+}
+
+.report-delivered {
+  color: var(--app-success);
+}
+
+.report-error {
+  margin: 8px 0 0;
+  color: var(--app-error);
+  font: var(--mat-sys-body-small);
+}
