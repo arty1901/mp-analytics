@@ -2,8 +2,10 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using MpAnalytics.Core.Alerts;
 using MpAnalytics.Core.Reports;
 using MpAnalytics.Core.Sync;
+using MpAnalytics.Jobs.Alerts;
 using MpAnalytics.Jobs.Reports;
 using Quartz;
 
@@ -13,6 +15,7 @@ public sealed partial class SyncSchedulerHostedService(
     IServiceProvider services,
     IOptions<SyncOptions> syncOptions,
     IOptions<ReportOptions> reportOptions,
+    IOptions<AlertsOptions> alertsOptions,
     ILogger<SyncSchedulerHostedService> logger) : IHostedService
 {
     private const string WbFullSyncJobKey = "wb-full-sync";
@@ -23,6 +26,7 @@ public sealed partial class SyncSchedulerHostedService(
     private const string DailyDigestJobKey = "daily-digest";
     private const string WeeklyReportJobKey = "weekly-report";
     private const string ReportCleanupJobKey = "report-cleanup";
+    private const string AlertCheckJobKey = "alert-check";
 
     private IScheduler? scheduler;
 
@@ -37,6 +41,12 @@ public sealed partial class SyncSchedulerHostedService(
         SyncScheduling.Validate(scheduling);
         var reportScheduling = reportOptions.Value.Scheduling;
         ReportsScheduling.Validate(reportScheduling, scheduling.TimeZone);
+        var alertScheduling = alertsOptions.Value.Scheduling;
+        if (alertScheduling.Enabled)
+        {
+            AlertsScheduling.Validate(alertScheduling, scheduling.TimeZone);
+        }
+
         var timeZone = TimeZoneInfo.FindSystemTimeZoneById(scheduling.TimeZone);
         var schedulerFactory = services.GetRequiredService<ISchedulerFactory>();
         scheduler = await schedulerFactory.GetScheduler(cancellationToken);
@@ -81,6 +91,14 @@ public sealed partial class SyncSchedulerHostedService(
             reportScheduling.ReportCleanupCron,
             timeZone,
             cancellationToken);
+        if (alertScheduling.Enabled)
+        {
+            await ScheduleJobAsync<AlertCheckJob>(
+                AlertCheckJobKey,
+                alertScheduling.Cron,
+                timeZone,
+                cancellationToken);
+        }
 
         await scheduler.Start(cancellationToken);
         LogSchedulerStarted(logger, scheduling.TimeZone);

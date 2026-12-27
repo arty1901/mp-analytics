@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using MpAnalytics.Core.Alerts;
 using MpAnalytics.Core.Reports;
 using MpAnalytics.Core.Sync;
 using MpAnalytics.Jobs.Reports;
@@ -94,6 +95,7 @@ public sealed class ReportsSchedulingTests
             new ThrowingServiceProvider(),
             Options.Create(new SyncOptions()),
             Options.Create(reportOptions),
+            Options.Create(new AlertsOptions()),
             NullLogger<SyncSchedulerHostedService>.Instance);
 
         await Assert.ThrowsAsync<InvalidOperationException>(

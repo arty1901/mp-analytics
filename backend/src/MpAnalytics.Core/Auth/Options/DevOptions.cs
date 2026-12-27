@@ -11,4 +11,6 @@ public sealed class DevOptions
     public bool SeedMockOzonAccount { get; set; }
 
     public bool SeedMockCosts { get; set; }
+
+    public bool SeedMockAlerts { get; set; }
 }

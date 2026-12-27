@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
+using MpAnalytics.Api.Startup;
 using MpAnalytics.Core.Accounts;
 using MpAnalytics.Core.Alerts;
 using MpAnalytics.Core.Catalog;
@@ -298,6 +299,31 @@ public sealed class AlertEndpointsTests(ApiFactory factory)
         finally
         {
             using var cleanup = await client.DeleteAsync($"/api/v1/alerts/rules/{ruleId}");
+        }
+    }
+
+    [Fact]
+    public async Task DevelopmentSeed_CreatesDemoAlertRulesIdempotently()
+    {
+        await DevelopmentDataInitializer.InitializeDevelopmentDataAsync(factory.Services);
+        await DevelopmentDataInitializer.InitializeDevelopmentDataAsync(factory.Services);
+        using var client = await OzonTestApi.CreateAuthorizedClientAsync(factory);
+
+        using var response = await client.GetAsync("/api/v1/alerts/rules");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var rules = document.RootElement.EnumerateArray().ToList();
+
+        foreach (var type in new[]
+                 {
+                     AlertRuleTypes.Oos,
+                     AlertRuleTypes.RevenueDrop,
+                     AlertRuleTypes.DrrHigh,
+                 })
+        {
+            var rule = Assert.Single(rules, item => item.GetProperty("type").GetString() == type);
+            Assert.True(rule.GetProperty("isEnabled").GetBoolean());
+            Assert.Equal(JsonValueKind.Null, rule.GetProperty("marketplace").ValueKind);
         }
     }
 

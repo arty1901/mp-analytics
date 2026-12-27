@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using MpAnalytics.Core.Accounts;
+using MpAnalytics.Core.Alerts;
 using MpAnalytics.Core.Auth;
 using MpAnalytics.Core.Costs;
 using MpAnalytics.Core.Metrics;
@@ -14,9 +15,12 @@ namespace MpAnalytics.Api.Startup;
 
 public static class DevelopmentDataInitializer
 {
-    public static async Task InitializeDevelopmentDataAsync(this WebApplication app)
+    public static Task InitializeDevelopmentDataAsync(this WebApplication app)
+        => InitializeDevelopmentDataAsync(app.Services);
+
+    public static async Task InitializeDevelopmentDataAsync(IServiceProvider services)
     {
-        await using var scope = app.Services.CreateAsyncScope();
+        await using var scope = services.CreateAsyncScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         await dbContext.Database.MigrateAsync();
 
@@ -38,6 +42,7 @@ public static class DevelopmentDataInitializer
         await SeedMockWbAccountAsync(scope.ServiceProvider, devOptions, logger);
         await SeedMockOzonAccountAsync(scope.ServiceProvider, devOptions, logger);
         await SeedMockCostsAsync(scope.ServiceProvider, devOptions, timeProvider, logger);
+        await SeedMockAlertsAsync(scope.ServiceProvider, devOptions, timeProvider, logger);
         await EnsureStorageBucketAsync(scope.ServiceProvider, logger);
     }
 
@@ -178,6 +183,61 @@ public static class DevelopmentDataInitializer
 
         DevelopmentDataInitializerLog.SeededMockCosts(logger, MockCosts.Length);
     }
+
+    private static readonly (string Type, string Name, int WindowDays, int CooldownMinutes)[] MockAlerts =
+    [
+        (AlertRuleTypes.Oos, "OOS: контроль остатков", 7, 60),
+        (AlertRuleTypes.RevenueDrop, "Падение выручки", 7, 720),
+        (AlertRuleTypes.DrrHigh, "Высокий ДРР", 7, 720),
+    ];
+
+    private static async Task SeedMockAlertsAsync(
+        IServiceProvider services,
+        DevOptions devOptions,
+        TimeProvider timeProvider,
+        ILogger logger)
+    {
+        if (!devOptions.SeedMockAlerts)
+        {
+            return;
+        }
+
+        var repository = services.GetRequiredService<IAlertRepository>();
+        var existing = await repository.ListRulesAsync(CancellationToken.None);
+        var existingTypes = new HashSet<string>(
+            existing.Select(rule => rule.Type),
+            StringComparer.Ordinal);
+        var now = timeProvider.GetUtcNow();
+        var added = 0;
+        foreach (var seed in MockAlerts)
+        {
+            if (existingTypes.Contains(seed.Type))
+            {
+                continue;
+            }
+
+            repository.AddRule(AlertRule.Create(
+                seed.Type,
+                seed.Name,
+                marketplace: null,
+                isEnabled: true,
+                AlertRuleTypes.DefaultThreshold(seed.Type),
+                seed.WindowDays,
+                seed.CooldownMinutes,
+                chatId: null,
+                createdBy: null,
+                now));
+            added++;
+        }
+
+        if (added == 0)
+        {
+            return;
+        }
+
+        await repository.SaveChangesAsync(CancellationToken.None);
+        DevelopmentDataInitializerLog.SeededMockAlerts(logger, added);
+    }
 }
 
 internal static partial class DevelopmentDataInitializerLog
@@ -201,4 +261,8 @@ internal static partial class DevelopmentDataInitializerLog
     [LoggerMessage(EventId = 2035, Level = LogLevel.Warning,
         Message = "Failed to configure storage lifecycle for reports")]
     public static partial void StorageLifecycleFailed(ILogger logger);
+
+    [LoggerMessage(EventId = 2036, Level = LogLevel.Information,
+        Message = "Seeded {Count} demo alert rules for development")]
+    public static partial void SeededMockAlerts(ILogger logger, int count);
 }

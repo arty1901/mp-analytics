@@ -65,7 +65,12 @@ public sealed class SyncSchedulerTests
         services.AddScoped<TelegramDigestService>();
         services.AddScoped<ReportCleanupService>();
         services.AddSingleton(new ReportOptions());
-        services.AddSyncJobs(new ConfigurationBuilder().Build());
+        services.AddSyncJobs(new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Alerts:Scheduling:Cron"] = "0 0 0 1 1 ? 2099",
+            })
+            .Build());
         await using var provider = services.BuildServiceProvider();
         var hostedService = provider
             .GetServices<IHostedService>()
@@ -83,7 +88,7 @@ public sealed class SyncSchedulerTests
             var jobKeys = await scheduler.GetJobKeys(
                 GroupMatcher<JobKey>.AnyGroup(),
                 CancellationToken.None);
-            Assert.Equal(8, jobKeys.Count);
+            Assert.Equal(9, jobKeys.Count);
             Assert.Contains(jobKeys, key => key.Name == "wb-full-sync");
             Assert.Contains(jobKeys, key => key.Name == "wb-orders-stocks-sync");
             Assert.Contains(jobKeys, key => key.Name == "ozon-full-sync");
@@ -92,6 +97,7 @@ public sealed class SyncSchedulerTests
             Assert.Contains(jobKeys, key => key.Name == "daily-digest");
             Assert.Contains(jobKeys, key => key.Name == "weekly-report");
             Assert.Contains(jobKeys, key => key.Name == "report-cleanup");
+            Assert.Contains(jobKeys, key => key.Name == "alert-check");
 
             await scheduler.TriggerJob(new JobKey("wb-orders-stocks-sync"), CancellationToken.None);
             await scheduler.TriggerJob(new JobKey("ozon-orders-stocks-sync"), CancellationToken.None);

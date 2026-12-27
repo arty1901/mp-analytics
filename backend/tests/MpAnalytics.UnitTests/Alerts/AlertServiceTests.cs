@@ -244,7 +244,7 @@ public sealed class AlertServiceTests
         long? chatId = null)
         => new(type, name, marketplace, isEnabled, threshold, windowDays, cooldownMinutes, chatId);
 
-    private sealed class AlertHarness
+    internal sealed class AlertHarness
     {
         private AlertHarness(DateTimeOffset now, Guid productId)
         {
@@ -497,7 +497,7 @@ public sealed class AlertServiceTests
     private static DateTimeOffset Time(DateOnly day, int hour)
         => MoscowTime.DayStartUtc(day).AddHours(hour - 3);
 
-    private sealed class FakeAlertRepository : IAlertRepository
+    internal sealed class FakeAlertRepository : IAlertRepository
     {
         public List<AlertRule> Rules { get; } = [];
 
@@ -527,7 +527,7 @@ public sealed class AlertServiceTests
             => Task.CompletedTask;
     }
 
-    private sealed class FakeMetricsRepository(MetricsFacts facts) : IMetricsRepository
+    internal sealed class FakeMetricsRepository(MetricsFacts facts) : IMetricsRepository
     {
         public Task<MetricsFacts> GetFactsAsync(
             DateOnly fromDate,
@@ -537,7 +537,7 @@ public sealed class AlertServiceTests
             => Task.FromResult(facts);
     }
 
-    private sealed class FakeStocksRepository(StocksFacts facts) : IStocksRepository
+    internal sealed class FakeStocksRepository(StocksFacts facts) : IStocksRepository
     {
         public Task<StocksFacts> GetFactsAsync(
             DateOnly fromDate,
@@ -547,7 +547,7 @@ public sealed class AlertServiceTests
             => Task.FromResult(facts);
     }
 
-    private sealed class FakeAdsRepository(AdsFacts facts) : IAdsRepository
+    internal sealed class FakeAdsRepository(AdsFacts facts) : IAdsRepository
     {
         public Task<AdsFacts> GetFactsAsync(
             DateOnly fromDate,
@@ -557,7 +557,7 @@ public sealed class AlertServiceTests
             => Task.FromResult(facts);
     }
 
-    private sealed class FakeReviewsRepository(ReviewsFacts facts) : IReviewsRepository
+    internal sealed class FakeReviewsRepository(ReviewsFacts facts) : IReviewsRepository
     {
         public Task<ReviewsFacts> GetFactsAsync(
             DateOnly fromDate,
@@ -567,7 +567,7 @@ public sealed class AlertServiceTests
             => Task.FromResult(facts);
     }
 
-    private sealed class FakeFinanceRepository(FinanceFacts facts) : IFinanceRepository
+    internal sealed class FakeFinanceRepository(FinanceFacts facts) : IFinanceRepository
     {
         public Task<FinanceFacts> GetFactsAsync(
             DateOnly fromDate,
@@ -577,7 +577,7 @@ public sealed class AlertServiceTests
             => Task.FromResult(facts);
     }
 
-    private sealed class FakePricesRepository(PricesFacts facts) : IPricesRepository
+    internal sealed class FakePricesRepository(PricesFacts facts) : IPricesRepository
     {
         public Task<PricesFacts> GetFactsAsync(
             DateOnly fromDate,
@@ -587,7 +587,7 @@ public sealed class AlertServiceTests
             => Task.FromResult(facts);
     }
 
-    private sealed class FakeSyncRunRepository : ISyncRunRepository
+    internal sealed class FakeSyncRunRepository : ISyncRunRepository
     {
         public int FailedCount { get; set; }
 

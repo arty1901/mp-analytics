@@ -1,8 +1,10 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using MpAnalytics.Core.Alerts;
 using MpAnalytics.Core.Reports;
 using MpAnalytics.Core.Sync;
+using MpAnalytics.Jobs.Alerts;
 using MpAnalytics.Jobs.Reports;
 using Quartz;
 
@@ -18,6 +20,8 @@ public static class JobsServiceCollectionExtensions
             .Bind(configuration.GetSection(SyncOptions.SectionName));
         services.AddOptions<ReportOptions>()
             .Bind(configuration.GetSection(ReportOptions.SectionName));
+        services.AddOptions<AlertsOptions>()
+            .Bind(configuration.GetSection(AlertsOptions.SectionName));
 
         services.AddQuartz();
         services.AddTransient<WbFullSyncJob>();
@@ -28,6 +32,7 @@ public static class JobsServiceCollectionExtensions
         services.AddTransient<DailyDigestJob>();
         services.AddTransient<WeeklyReportJob>();
         services.AddTransient<ReportCleanupJob>();
+        services.AddTransient<AlertCheckJob>();
         services.AddSingleton<IHostedService, SyncSchedulerHostedService>();
 
         return services;

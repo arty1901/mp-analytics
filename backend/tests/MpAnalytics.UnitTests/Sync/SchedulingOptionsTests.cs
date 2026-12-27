@@ -3,8 +3,10 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using MpAnalytics.Core.Alerts;
 using MpAnalytics.Core.Reports;
 using MpAnalytics.Core.Sync;
+using MpAnalytics.Jobs.Alerts;
 using MpAnalytics.Jobs.Sync;
 
 namespace MpAnalytics.UnitTests.Sync;
@@ -85,6 +87,28 @@ public sealed class SchedulingOptionsTests
         Assert.Contains(services, descriptor =>
             descriptor.ServiceType == typeof(IHostedService)
             && descriptor.ImplementationType == typeof(SyncSchedulerHostedService));
+        Assert.Contains(services, descriptor =>
+            descriptor.ServiceType == typeof(AlertCheckJob));
+    }
+
+    [Fact]
+    public void AddSyncJobs_BindsAlertsSchedulingOptions()
+    {
+        var services = new ServiceCollection();
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Alerts:Scheduling:Enabled"] = "false",
+                ["Alerts:Scheduling:Cron"] = "0 0 * * * ?",
+            })
+            .Build();
+
+        services.AddSyncJobs(configuration);
+        using var provider = services.BuildServiceProvider();
+        var options = provider.GetRequiredService<IOptions<AlertsOptions>>().Value;
+
+        Assert.False(options.Scheduling.Enabled);
+        Assert.Equal("0 0 * * * ?", options.Scheduling.Cron);
     }
 
     [Fact]
@@ -98,6 +122,7 @@ public sealed class SchedulingOptionsTests
             new ThrowingServiceProvider(),
             Options.Create(options),
             Options.Create(new ReportOptions()),
+            Options.Create(new AlertsOptions()),
             NullLogger<SyncSchedulerHostedService>.Instance);
 
         await service.StartAsync(CancellationToken.None);
@@ -119,6 +144,7 @@ public sealed class SchedulingOptionsTests
             new ThrowingServiceProvider(),
             Options.Create(options),
             Options.Create(new ReportOptions()),
+            Options.Create(new AlertsOptions()),
             NullLogger<SyncSchedulerHostedService>.Instance);
 
         await Assert.ThrowsAsync<InvalidOperationException>(
