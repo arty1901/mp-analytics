@@ -9,8 +9,10 @@ using MpAnalytics.Api.Ozon;
 using MpAnalytics.Api.Startup;
 using MpAnalytics.Api.Sync;
 using MpAnalytics.Api.Wb;
+using MpAnalytics.Core.Reports;
 using MpAnalytics.Infrastructure.Integrations;
 using MpAnalytics.Infrastructure.Persistence;
+using MpAnalytics.Infrastructure.Reports;
 using MpAnalytics.Infrastructure.Storage;
 using MpAnalytics.Jobs.Sync;
 
@@ -23,6 +25,7 @@ builder.Services.AddOpenApi();
 builder.Services.AddAppAuth(builder.Configuration, builder.Environment.IsDevelopment());
 builder.Services.AddIntegrations(builder.Configuration);
 builder.Services.AddStorage(builder.Configuration);
+builder.Services.AddSingleton<IReportExporter, XlsxReportExporter>();
 builder.Services.AddSingleton<SyncRunDispatcher>();
 builder.Services.AddHostedService<SyncBackgroundWorker>();
 builder.Services.AddSyncJobs(builder.Configuration);
