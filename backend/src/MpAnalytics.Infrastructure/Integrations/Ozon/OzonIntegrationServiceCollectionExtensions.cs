@@ -44,7 +44,14 @@ public static class OzonIntegrationServiceCollectionExtensions
                     && options.PricesPerMinute > 0
                     && options.StocksPerMinute > 0
                     && options.PostingsPerMinute > 0
-                    && options.AdsPerMinute > 0,
+                    && options.AdsPerMinute > 0
+                    && options.FunnelPerMinute > 0
+                    && options.ReviewsPerMinute > 0
+                    && options.QuestionsPerMinute > 0
+                    && options.SearchPerMinute > 0
+                    && options.FinancePerMinute > 0
+                    && options.SuppliesPerMinute > 0
+                    && options.CompetitorsPerMinute > 0,
                 "Integrations:Ozon rate limits must be positive.")
             .ValidateOnStart();
 

@@ -8,6 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using MpAnalytics.Api.Sync;
 using MpAnalytics.Core.Accounts;
+using MpAnalytics.Core.Analytics;
 using MpAnalytics.Core.Sync;
 using MpAnalytics.Core.Wb;
 using MpAnalytics.Infrastructure.Integrations.Wb;
@@ -177,6 +178,12 @@ public sealed class SyncEndpointsTests(ApiFactory factory)
         var freshness = status.GetProperty("freshness");
         foreach (var property in freshness.EnumerateObject())
         {
+            if (property.Name == "competitorPricesSyncedAt")
+            {
+                Assert.Equal(JsonValueKind.Null, property.Value.ValueKind);
+                continue;
+            }
+
             Assert.Equal(JsonValueKind.String, property.Value.ValueKind);
         }
     }
@@ -534,6 +541,46 @@ public sealed class SyncEndpointsTests(ApiFactory factory)
             DateTimeOffset to,
             CancellationToken cancellationToken)
             => inner.GetAdStatsAsync(token, from, to, cancellationToken);
+
+        public Task<WbDataPage<FunnelStatRecord>> GetFunnelAsync(
+            string token,
+            DateOnly fromDate,
+            DateOnly toDate,
+            CancellationToken cancellationToken)
+            => inner.GetFunnelAsync(token, fromDate, toDate, cancellationToken);
+
+        public Task<WbDataPage<ReviewRecord>> GetReviewsAsync(
+            string token,
+            DateTimeOffset fromDate,
+            CancellationToken cancellationToken)
+            => inner.GetReviewsAsync(token, fromDate, cancellationToken);
+
+        public Task<WbDataPage<QuestionRecord>> GetQuestionsAsync(
+            string token,
+            DateTimeOffset fromDate,
+            CancellationToken cancellationToken)
+            => inner.GetQuestionsAsync(token, fromDate, cancellationToken);
+
+        public Task<WbDataPage<SearchQueryRecord>> GetSearchQueriesAsync(
+            string token,
+            DateOnly fromDate,
+            DateOnly toDate,
+            CancellationToken cancellationToken)
+            => inner.GetSearchQueriesAsync(token, fromDate, toDate, cancellationToken);
+
+        public Task<WbDataPage<FinanceOperationRecord>> GetFinanceOperationsAsync(
+            string token,
+            DateTimeOffset fromDate,
+            DateTimeOffset toDate,
+            CancellationToken cancellationToken)
+            => inner.GetFinanceOperationsAsync(token, fromDate, toDate, cancellationToken);
+
+        public Task<WbDataPage<SupplyRecord>> GetSuppliesAsync(
+            string token,
+            DateTimeOffset fromDate,
+            DateTimeOffset toDate,
+            CancellationToken cancellationToken)
+            => inner.GetSuppliesAsync(token, fromDate, toDate, cancellationToken);
     }
 
     private sealed record SyncTotals(

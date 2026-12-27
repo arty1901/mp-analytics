@@ -82,4 +82,6 @@ public sealed record OzonAdStat(
 
 public sealed record OzonAdStatsPage(IReadOnlyList<OzonAdStat> Items, string RawJson);
 
+public sealed record OzonDataPage<T>(IReadOnlyList<T> Items, string RawJson);
+
 public sealed record OzonStockHistoryDay(DateOnly Date, IReadOnlyList<OzonProductStock> Items);

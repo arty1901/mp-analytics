@@ -44,7 +44,13 @@ public static class WbIntegrationServiceCollectionExtensions
                     && options.StocksPerMinute > 0
                     && options.OrdersPerMinute > 0
                     && options.SalesPerMinute > 0
-                    && options.AdsPerMinute > 0,
+                    && options.AdsPerMinute > 0
+                    && options.FunnelPerMinute > 0
+                    && options.ReviewsPerMinute > 0
+                    && options.QuestionsPerMinute > 0
+                    && options.SearchPerMinute > 0
+                    && options.FinancePerMinute > 0
+                    && options.SuppliesPerMinute > 0,
                 "Integrations:Wb rate limits must be positive.")
             .ValidateOnStart();
 

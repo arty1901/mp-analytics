@@ -40,5 +40,19 @@ public sealed class OzonOptions
 
     public int AdsPerMinute { get; set; } = 60;
 
+    public int FunnelPerMinute { get; set; } = 60;
+
+    public int ReviewsPerMinute { get; set; } = 60;
+
+    public int QuestionsPerMinute { get; set; } = 60;
+
+    public int SearchPerMinute { get; set; } = 60;
+
+    public int FinancePerMinute { get; set; } = 60;
+
+    public int SuppliesPerMinute { get; set; } = 60;
+
+    public int CompetitorsPerMinute { get; set; } = 60;
+
     public bool IsMock => string.Equals(Mode, MockMode, StringComparison.OrdinalIgnoreCase);
 }

@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using MpAnalytics.Core.Analytics;
 using MpAnalytics.Core.Metrics;
 using MpAnalytics.Core.Ozon;
 using MpAnalytics.Infrastructure.Integrations.Common;
@@ -244,6 +245,157 @@ public sealed class LiveOzonClient(
         }.ToJsonString();
         return new OzonAdStatsPage(items, rawJson);
     }
+
+    public async Task<OzonDataPage<FunnelStatRecord>> GetFunnelAsync(
+        OzonCredentials credentials,
+        DateOnly fromDate,
+        DateOnly toDate,
+        CancellationToken cancellationToken)
+    {
+        var body = await SendAnalyticsAsync(
+            credentials,
+            "/v1/analytics/funnel",
+            new JsonObject
+            {
+                ["date_from"] = fromDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                ["date_to"] = toDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            },
+            OzonRateLimitedMethod.Funnel,
+            cancellationToken);
+        return new OzonDataPage<FunnelStatRecord>(AnalyticsJsonParser.ParseFunnel(body), body);
+    }
+
+    public async Task<OzonDataPage<ReviewRecord>> GetReviewsAsync(
+        OzonCredentials credentials,
+        DateTimeOffset fromDate,
+        CancellationToken cancellationToken)
+    {
+        var body = await SendAnalyticsAsync(
+            credentials,
+            "/v1/review/list",
+            new JsonObject
+            {
+                ["date_from"] = fromDate.UtcDateTime.ToString(
+                    "yyyy-MM-ddTHH:mm:ssZ",
+                    CultureInfo.InvariantCulture),
+            },
+            OzonRateLimitedMethod.Reviews,
+            cancellationToken);
+        return new OzonDataPage<ReviewRecord>(AnalyticsJsonParser.ParseReviews(body), body);
+    }
+
+    public async Task<OzonDataPage<QuestionRecord>> GetQuestionsAsync(
+        OzonCredentials credentials,
+        DateTimeOffset fromDate,
+        CancellationToken cancellationToken)
+    {
+        var body = await SendAnalyticsAsync(
+            credentials,
+            "/v1/question/list",
+            new JsonObject
+            {
+                ["date_from"] = fromDate.UtcDateTime.ToString(
+                    "yyyy-MM-ddTHH:mm:ssZ",
+                    CultureInfo.InvariantCulture),
+            },
+            OzonRateLimitedMethod.Questions,
+            cancellationToken);
+        return new OzonDataPage<QuestionRecord>(AnalyticsJsonParser.ParseQuestions(body), body);
+    }
+
+    public async Task<OzonDataPage<SearchQueryRecord>> GetSearchQueriesAsync(
+        OzonCredentials credentials,
+        DateOnly fromDate,
+        DateOnly toDate,
+        CancellationToken cancellationToken)
+    {
+        var body = await SendAnalyticsAsync(
+            credentials,
+            "/v1/analytics/search-queries",
+            new JsonObject
+            {
+                ["date_from"] = fromDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                ["date_to"] = toDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            },
+            OzonRateLimitedMethod.Search,
+            cancellationToken);
+        return new OzonDataPage<SearchQueryRecord>(AnalyticsJsonParser.ParseSearchQueries(body), body);
+    }
+
+    public async Task<OzonDataPage<FinanceOperationRecord>> GetFinanceOperationsAsync(
+        OzonCredentials credentials,
+        DateTimeOffset fromDate,
+        DateTimeOffset toDate,
+        CancellationToken cancellationToken)
+    {
+        var body = await SendAnalyticsAsync(
+            credentials,
+            "/v1/finance/operations",
+            new JsonObject
+            {
+                ["date_from"] = FormatDate(fromDate),
+                ["date_to"] = FormatDate(toDate),
+            },
+            OzonRateLimitedMethod.Finance,
+            cancellationToken);
+        return new OzonDataPage<FinanceOperationRecord>(
+            AnalyticsJsonParser.ParseFinanceOperations(body),
+            body);
+    }
+
+    public async Task<OzonDataPage<SupplyRecord>> GetSuppliesAsync(
+        OzonCredentials credentials,
+        DateTimeOffset fromDate,
+        DateTimeOffset toDate,
+        CancellationToken cancellationToken)
+    {
+        var body = await SendAnalyticsAsync(
+            credentials,
+            "/v1/supply/list",
+            new JsonObject
+            {
+                ["date_from"] = FormatDate(fromDate),
+                ["date_to"] = FormatDate(toDate),
+            },
+            OzonRateLimitedMethod.Supplies,
+            cancellationToken);
+        return new OzonDataPage<SupplyRecord>(AnalyticsJsonParser.ParseSupplies(body), body);
+    }
+
+    public async Task<OzonDataPage<CompetitorPriceRecord>> GetCompetitorPricesAsync(
+        OzonCredentials credentials,
+        DateOnly fromDate,
+        DateOnly toDate,
+        CancellationToken cancellationToken)
+    {
+        var body = await SendAnalyticsAsync(
+            credentials,
+            "/v1/pricing/competitors",
+            new JsonObject
+            {
+                ["date_from"] = fromDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                ["date_to"] = toDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            },
+            OzonRateLimitedMethod.Competitors,
+            cancellationToken);
+        return new OzonDataPage<CompetitorPriceRecord>(
+            AnalyticsJsonParser.ParseCompetitorPrices(body),
+            body);
+    }
+
+    private Task<string> SendAnalyticsAsync(
+        OzonCredentials credentials,
+        string path,
+        JsonObject payload,
+        OzonRateLimitedMethod method,
+        CancellationToken cancellationToken)
+        => SendAsync(
+            HttpMethod.Post,
+            path,
+            credentials,
+            payload.ToJsonString(),
+            method,
+            cancellationToken);
 
     private static JsonNode? ParseRawNode(string? body)
         => string.IsNullOrWhiteSpace(body) ? null : JsonNode.Parse(body);

@@ -8,6 +8,13 @@ public enum OzonRateLimitedMethod
     Stocks,
     Postings,
     Ads,
+    Funnel,
+    Reviews,
+    Questions,
+    Search,
+    Finance,
+    Supplies,
+    Competitors,
 }
 
 public interface IOzonRateLimiter

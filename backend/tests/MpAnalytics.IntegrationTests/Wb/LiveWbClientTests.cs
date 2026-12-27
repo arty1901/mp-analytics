@@ -4,6 +4,7 @@ using System.Net.Http.Headers;
 using System.Text.Json;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using MpAnalytics.Core.Analytics;
 using MpAnalytics.Core.Wb;
 using MpAnalytics.Infrastructure.Integrations.Wb;
 using WireMock.RequestBuilders;
@@ -678,6 +679,106 @@ public sealed class LiveWbClientTests
             () => client.GetStocksAsync(Token, DateTimeOffset.UtcNow, CancellationToken.None));
 
         Assert.DoesNotContain(Token, exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task GetFunnelAsync_SendsDateRangeParsesItemsAndRecordsRateLimit()
+    {
+        const string responseBody = """
+            {
+              "items": [
+                {
+                  "date": "2026-12-20",
+                  "productExternalId": "100001",
+                  "vendorCode": "WB-1",
+                  "category": "Футболки",
+                  "views": 100,
+                  "addToCart": 20,
+                  "orders": 10,
+                  "buyouts": 8
+                }
+              ]
+            }
+            """;
+        using var server = WireMockServer.Start();
+        server
+            .Given(Request.Create()
+                .WithPath("/api/v1/analytics/funnel")
+                .WithParam("dateFrom", "2026-12-20")
+                .WithParam("dateTo", "2026-12-21")
+                .WithHeader("Authorization", Token)
+                .UsingGet())
+            .RespondWith(Response.Create().WithStatusCode(200).WithBody(responseBody));
+        var rateLimiter = new RecordingRateLimiter();
+        var client = CreateClient(server, rateLimiter: rateLimiter);
+
+        var page = await client.GetFunnelAsync(
+            Token,
+            new DateOnly(2026, 12, 20),
+            new DateOnly(2026, 12, 21),
+            CancellationToken.None);
+
+        var item = Assert.Single(page.Items);
+        Assert.Equal(new DateOnly(2026, 12, 20), item.Date);
+        Assert.Equal("100001", item.ProductExternalId);
+        Assert.Equal("WB-1", item.VendorCode);
+        Assert.Equal("Футболки", item.Category);
+        Assert.Equal(100, item.Views);
+        Assert.Equal(20, item.AddToCart);
+        Assert.Equal(10, item.Orders);
+        Assert.Equal(8, item.Buyouts);
+        Assert.Equal(responseBody, page.RawJson);
+        Assert.Equal([WbRateLimitedMethod.Funnel], rateLimiter.Calls);
+    }
+
+    [Fact]
+    public async Task GetFinanceOperationsAsync_ParsesSnakeCaseTypesAndSkipsInvalidRows()
+    {
+        const string responseBody = """
+            {
+              "items": [
+                {
+                  "external_id": "op-1",
+                  "operation_date": "2026-12-20T10:00:00Z",
+                  "operation_type": "commission",
+                  "order_number": "ORD-1",
+                  "product_external_id": "100001",
+                  "vendor_code": "WB-1",
+                  "amount": "150.50",
+                  "description": "Комиссия"
+                },
+                {
+                  "operation_date": "2026-12-20T11:00:00Z",
+                  "operation_type": "sale",
+                  "amount": 100
+                }
+              ]
+            }
+            """;
+        using var server = WireMockServer.Start();
+        server
+            .Given(Request.Create()
+                .WithPath("/api/v1/analytics/finance")
+                .WithHeader("Authorization", Token)
+                .UsingGet())
+            .RespondWith(Response.Create().WithStatusCode(200).WithBody(responseBody));
+        var rateLimiter = new RecordingRateLimiter();
+        var client = CreateClient(server, rateLimiter: rateLimiter);
+
+        var page = await client.GetFinanceOperationsAsync(
+            Token,
+            new DateTimeOffset(2026, 12, 20, 0, 0, 0, TimeSpan.Zero),
+            new DateTimeOffset(2026, 12, 21, 0, 0, 0, TimeSpan.Zero),
+            CancellationToken.None);
+
+        var item = Assert.Single(page.Items);
+        Assert.Equal("op-1", item.ExternalId);
+        Assert.Equal(FinanceOperationTypes.Commission, item.OperationType);
+        Assert.Equal("ORD-1", item.OrderNumber);
+        Assert.Equal("100001", item.ProductExternalId);
+        Assert.Equal(150.50m, item.Amount);
+        Assert.Equal("Комиссия", item.Description);
+        Assert.Equal([WbRateLimitedMethod.Finance], rateLimiter.Calls);
     }
 
     private static LiveWbClient CreateClient(

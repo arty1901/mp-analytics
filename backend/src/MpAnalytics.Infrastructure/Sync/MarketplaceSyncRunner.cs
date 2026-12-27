@@ -214,6 +214,9 @@ internal abstract partial class MarketplaceSyncRunner(
         return true;
     }
 
+    protected void LogAnalyticsSkipped(Guid runId, string stage, int statusCode)
+        => LogAnalyticsStageSkippedCore(logger, DisplayName, stage, runId, statusCode);
+
     private async Task TryFailRunAsync(SyncRun run, string errorMessage, SyncCounts counts)
     {
         LogSyncCannotStart(logger, DisplayName, run.Id, errorMessage);
@@ -339,4 +342,13 @@ internal abstract partial class MarketplaceSyncRunner(
         Guid runId,
         int days,
         int snapshots);
+
+    [LoggerMessage(EventId = 2019, Level = LogLevel.Warning,
+        Message = "{Marketplace} analytics stage '{Stage}' skipped for run {RunId}: access denied or unavailable (status {StatusCode})")]
+    private static partial void LogAnalyticsStageSkippedCore(
+        ILogger logger,
+        string marketplace,
+        string stage,
+        Guid runId,
+        int statusCode);
 }

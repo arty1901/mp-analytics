@@ -1,7 +1,9 @@
 using System.Globalization;
 using System.Text.Json;
+using MpAnalytics.Core.Analytics;
 using MpAnalytics.Core.Metrics;
 using MpAnalytics.Core.Ozon;
+using MpAnalytics.Infrastructure.Integrations.Common;
 
 namespace MpAnalytics.Infrastructure.Integrations.Ozon;
 
@@ -338,6 +340,131 @@ public sealed class MockOzonClient(TimeProvider timeProvider) : IOzonClient, IOz
             RawJsonOptions);
         return Task.FromResult(new OzonAdStatsPage(items, rawJson));
     }
+
+    public Task<OzonDataPage<FunnelStatRecord>> GetFunnelAsync(
+        OzonCredentials credentials,
+        DateOnly fromDate,
+        DateOnly toDate,
+        CancellationToken cancellationToken)
+    {
+        var today = MoscowTime.ToDate(timeProvider.GetUtcNow());
+        var items = MockAnalyticsData.Funnel("ozon", AnalyticsProducts(), fromDate, toDate, today);
+        return Task.FromResult(Page(items));
+    }
+
+    public Task<OzonDataPage<ReviewRecord>> GetReviewsAsync(
+        OzonCredentials credentials,
+        DateTimeOffset fromDate,
+        CancellationToken cancellationToken)
+    {
+        var now = timeProvider.GetUtcNow();
+        var items = MockAnalyticsData.Reviews("ozon", AnalyticsProducts(), fromDate, now);
+        return Task.FromResult(Page(items));
+    }
+
+    public Task<OzonDataPage<QuestionRecord>> GetQuestionsAsync(
+        OzonCredentials credentials,
+        DateTimeOffset fromDate,
+        CancellationToken cancellationToken)
+    {
+        var now = timeProvider.GetUtcNow();
+        var items = MockAnalyticsData.Questions("ozon", AnalyticsProducts(), fromDate, now);
+        return Task.FromResult(Page(items));
+    }
+
+    public Task<OzonDataPage<SearchQueryRecord>> GetSearchQueriesAsync(
+        OzonCredentials credentials,
+        DateOnly fromDate,
+        DateOnly toDate,
+        CancellationToken cancellationToken)
+    {
+        var today = MoscowTime.ToDate(timeProvider.GetUtcNow());
+        var items = MockAnalyticsData.SearchQueries("ozon", AnalyticsProducts(), fromDate, toDate, today);
+        return Task.FromResult(Page(items));
+    }
+
+    public Task<OzonDataPage<FinanceOperationRecord>> GetFinanceOperationsAsync(
+        OzonCredentials credentials,
+        DateTimeOffset fromDate,
+        DateTimeOffset toDate,
+        CancellationToken cancellationToken)
+    {
+        var history = GenerateHistory(timeProvider.GetUtcNow());
+        var sales = new List<MockFinanceSale>();
+        foreach (var entry in history.Where(entry =>
+            string.Equals(entry.Posting.Status, "delivered", StringComparison.OrdinalIgnoreCase)))
+        {
+            var soldAt = entry.Posting.DeliveringDate ?? entry.Posting.InProcessAt;
+            foreach (var item in entry.Posting.Items)
+            {
+                var product = Products.Single(candidate => candidate.ProductId == item.ProductId);
+                sales.Add(new MockFinanceSale(
+                    $"{entry.Posting.PostingNumber}:{item.ProductId}",
+                    entry.Posting.PostingNumber,
+                    FormatId(item.ProductId),
+                    item.OfferId ?? product.OfferId,
+                    product.Title,
+                    product.Category,
+                    soldAt,
+                    RoundMoney(item.Price * item.Quantity),
+                    item.Quantity));
+            }
+        }
+
+        var operations = MockAnalyticsData.FinanceOperations(
+            "ozon",
+            sales,
+            fromDate,
+            toDate,
+            commissionRate: 0.15m);
+        return Task.FromResult(Page(operations));
+    }
+
+    public Task<OzonDataPage<SupplyRecord>> GetSuppliesAsync(
+        OzonCredentials credentials,
+        DateTimeOffset fromDate,
+        DateTimeOffset toDate,
+        CancellationToken cancellationToken)
+    {
+        var now = timeProvider.GetUtcNow();
+        var items = MockAnalyticsData.Supplies("ozon", ["Хоргос", "Тула", "Электросталь"], now)
+            .Where(supply => supply.PlannedAt >= fromDate && supply.PlannedAt <= toDate)
+            .ToList();
+        return Task.FromResult(Page(items));
+    }
+
+    public Task<OzonDataPage<CompetitorPriceRecord>> GetCompetitorPricesAsync(
+        OzonCredentials credentials,
+        DateOnly fromDate,
+        DateOnly toDate,
+        CancellationToken cancellationToken)
+    {
+        var today = MoscowTime.ToDate(timeProvider.GetUtcNow());
+        var items = MockAnalyticsData.CompetitorPrices(
+            "ozon",
+            AnalyticsProducts(),
+            ["Конкурент A", "Конкурент B"],
+            fromDate,
+            toDate,
+            today);
+        return Task.FromResult(Page(items));
+    }
+
+    private static List<MockAnalyticsProduct> AnalyticsProducts()
+        => Products
+            .Select(product => new MockAnalyticsProduct(
+                FormatId(product.ProductId),
+                product.OfferId,
+                product.Title,
+                product.Category,
+                product.FinalPrice))
+            .ToList();
+
+    private static OzonDataPage<T> Page<T>(IReadOnlyList<T> items)
+        => new(items, JsonSerializer.Serialize(new { items }, RawJsonOptions));
+
+    private static string FormatId(long productId)
+        => productId.ToString(CultureInfo.InvariantCulture);
 
     public Task<IReadOnlyList<OzonStockHistoryDay>> GetStockHistoryAsync(
         OzonCredentials credentials,

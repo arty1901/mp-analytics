@@ -8,6 +8,12 @@ public enum WbRateLimitedMethod
     Orders,
     Sales,
     Ads,
+    Funnel,
+    Reviews,
+    Questions,
+    Search,
+    Finance,
+    Supplies,
 }
 
 public interface IWbRateLimiter

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using MpAnalytics.Core.Analytics;
 using MpAnalytics.Core.Metrics;
 using MpAnalytics.Core.Wb;
 using MpAnalytics.Infrastructure.Integrations.Wb;
@@ -288,6 +289,68 @@ public sealed class MockWbClientTests
             Assert.All(day.Items, item => Assert.True(item.Quantity >= 0));
             Assert.Equal(day.Items, repeated.Single(other => other.Date == day.Date).Items);
         });
+    }
+
+    [Fact]
+    public async Task GetFunnelAsync_Generates30DaysForAllProductsDeterministically()
+    {
+        var client = CreateClient();
+        var today = MoscowTime.Today(Now);
+        var from = today.AddDays(-29);
+
+        var page = await client.GetFunnelAsync(Token, from, today, CancellationToken.None);
+        var repeated = await client.GetFunnelAsync(Token, from, today, CancellationToken.None);
+
+        Assert.Equal(360, page.Items.Count);
+        Assert.Equal(12, page.Items.Select(item => item.ProductExternalId).Distinct().Count());
+        Assert.Equal(30, page.Items.Select(item => item.Date).Distinct().Count());
+        Assert.All(page.Items, item =>
+        {
+            Assert.True(item.Views > 0);
+            Assert.True(item.AddToCart <= item.Views);
+            Assert.True(item.Orders <= item.AddToCart);
+            Assert.True(item.Buyouts <= item.Orders);
+            Assert.False(string.IsNullOrWhiteSpace(item.VendorCode));
+            Assert.False(string.IsNullOrWhiteSpace(item.Category));
+        });
+        Assert.Equal(page.Items, repeated.Items);
+        using var raw = JsonDocument.Parse(page.RawJson);
+        Assert.Equal(JsonValueKind.Array, raw.RootElement.GetProperty("items").ValueKind);
+    }
+
+    [Fact]
+    public async Task AnalyticsCollections_GenerateDeterministicReviewsQuestionsSearchFinanceAndSupplies()
+    {
+        var client = CreateClient();
+        var today = MoscowTime.Today(Now);
+        var fromDate = today.AddDays(-29);
+        var from = MoscowTime.DayStartUtc(fromDate);
+
+        var reviews = await client.GetReviewsAsync(Token, from, CancellationToken.None);
+        var questions = await client.GetQuestionsAsync(Token, from, CancellationToken.None);
+        var search = await client.GetSearchQueriesAsync(Token, fromDate, today, CancellationToken.None);
+        var finance = await client.GetFinanceOperationsAsync(Token, from, Now, CancellationToken.None);
+        var supplies = await client.GetSuppliesAsync(Token, from, Now, CancellationToken.None);
+
+        Assert.NotEmpty(reviews.Items);
+        Assert.Contains(reviews.Items, item => item.RespondedAt is not null);
+        Assert.Contains(reviews.Items, item => item.Rating is >= 1 and <= 5);
+        Assert.NotEmpty(questions.Items);
+        Assert.Contains(questions.Items, item => item.AnsweredAt is not null);
+        Assert.True(search.Items.Count > 360);
+        Assert.Contains(search.Items, item => item.Position is null);
+        Assert.All(search.Items, item =>
+        {
+            Assert.False(string.IsNullOrWhiteSpace(item.Query));
+            Assert.True(item.Clicks <= item.Impressions);
+            Assert.True(item.Orders <= item.Clicks);
+        });
+        Assert.NotEmpty(finance.Items);
+        Assert.Contains(finance.Items, item => item.OperationType == FinanceOperationTypes.Sale);
+        Assert.Contains(finance.Items, item => item.OperationType == FinanceOperationTypes.Commission);
+        Assert.All(finance.Items, item => Assert.True(item.Amount >= 0m));
+        Assert.NotEmpty(supplies.Items);
+        Assert.Contains(supplies.Items, item => item.Status == SupplyStatuses.Accepted);
     }
 
     private static MockWbClient CreateClient()

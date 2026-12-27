@@ -7,6 +7,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using MpAnalytics.Core.Accounts;
+using MpAnalytics.Core.Analytics;
 using MpAnalytics.Core.Ozon;
 using MpAnalytics.Core.Sync;
 using MpAnalytics.Infrastructure.Integrations.Ozon;
@@ -561,5 +562,52 @@ public sealed class OzonSyncEndpointsTests(ApiFactory factory)
             DateTimeOffset to,
             CancellationToken cancellationToken)
             => inner.GetAdStatsAsync(credentials, from, to, cancellationToken);
+
+        public Task<OzonDataPage<FunnelStatRecord>> GetFunnelAsync(
+            OzonCredentials credentials,
+            DateOnly fromDate,
+            DateOnly toDate,
+            CancellationToken cancellationToken)
+            => inner.GetFunnelAsync(credentials, fromDate, toDate, cancellationToken);
+
+        public Task<OzonDataPage<ReviewRecord>> GetReviewsAsync(
+            OzonCredentials credentials,
+            DateTimeOffset fromDate,
+            CancellationToken cancellationToken)
+            => inner.GetReviewsAsync(credentials, fromDate, cancellationToken);
+
+        public Task<OzonDataPage<QuestionRecord>> GetQuestionsAsync(
+            OzonCredentials credentials,
+            DateTimeOffset fromDate,
+            CancellationToken cancellationToken)
+            => inner.GetQuestionsAsync(credentials, fromDate, cancellationToken);
+
+        public Task<OzonDataPage<SearchQueryRecord>> GetSearchQueriesAsync(
+            OzonCredentials credentials,
+            DateOnly fromDate,
+            DateOnly toDate,
+            CancellationToken cancellationToken)
+            => inner.GetSearchQueriesAsync(credentials, fromDate, toDate, cancellationToken);
+
+        public Task<OzonDataPage<FinanceOperationRecord>> GetFinanceOperationsAsync(
+            OzonCredentials credentials,
+            DateTimeOffset fromDate,
+            DateTimeOffset toDate,
+            CancellationToken cancellationToken)
+            => inner.GetFinanceOperationsAsync(credentials, fromDate, toDate, cancellationToken);
+
+        public Task<OzonDataPage<SupplyRecord>> GetSuppliesAsync(
+            OzonCredentials credentials,
+            DateTimeOffset fromDate,
+            DateTimeOffset toDate,
+            CancellationToken cancellationToken)
+            => inner.GetSuppliesAsync(credentials, fromDate, toDate, cancellationToken);
+
+        public Task<OzonDataPage<CompetitorPriceRecord>> GetCompetitorPricesAsync(
+            OzonCredentials credentials,
+            DateOnly fromDate,
+            DateOnly toDate,
+            CancellationToken cancellationToken)
+            => inner.GetCompetitorPricesAsync(credentials, fromDate, toDate, cancellationToken);
     }
 }

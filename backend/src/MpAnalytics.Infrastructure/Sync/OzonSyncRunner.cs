@@ -67,6 +67,13 @@ internal sealed class OzonSyncRunner(
             {
                 Ads = await SyncAdsAsync(run, account, credentials, now, cancellationToken),
             });
+            await SyncAnalyticsAsync(
+                run,
+                account,
+                credentials,
+                now,
+                progress,
+                cancellationToken);
             await BackfillStockHistoryAsync(run, account, credentials, now, cancellationToken);
         }
 
@@ -349,6 +356,154 @@ internal sealed class OzonSyncRunner(
         catch (OzonApiException exception) when (exception.StatusCode is 401 or 403)
         {
             LogAdsAccessDenied(run.Id, exception.StatusCode ?? 0);
+            return 0;
+        }
+    }
+
+    private async Task SyncAnalyticsAsync(
+        SyncRun run,
+        Account account,
+        OzonCredentials credentials,
+        DateTimeOffset now,
+        SyncProgress progress,
+        CancellationToken cancellationToken)
+    {
+        var from = run.StartedAt - TimeSpan.FromDays(Options.InitialBackfillDays);
+        var fromDate = MoscowTime.ToDate(from);
+        var toDate = MoscowTime.ToDate(now);
+
+        progress.Set(progress.Counts with
+        {
+            Funnel = await RunAnalyticsStageAsync(run, "funnel", async () =>
+            {
+                var page = await ozonClient.GetFunnelAsync(
+                    credentials,
+                    fromDate,
+                    toDate,
+                    cancellationToken);
+                StoreRawPayload(run, account, "ozon.funnel", FormatDateKey(from), page.RawJson);
+                return await Store.UpsertFunnelAsync(
+                    account,
+                    Marketplace.Ozon,
+                    page.Items,
+                    now,
+                    cancellationToken);
+            }),
+        });
+        progress.Set(progress.Counts with
+        {
+            Reviews = await RunAnalyticsStageAsync(run, "reviews", async () =>
+            {
+                var page = await ozonClient.GetReviewsAsync(credentials, from, cancellationToken);
+                StoreRawPayload(run, account, "ozon.reviews", FormatDateKey(from), page.RawJson);
+                return await Store.UpsertReviewsAsync(
+                    account,
+                    Marketplace.Ozon,
+                    page.Items,
+                    now,
+                    cancellationToken);
+            }),
+        });
+        progress.Set(progress.Counts with
+        {
+            Questions = await RunAnalyticsStageAsync(run, "questions", async () =>
+            {
+                var page = await ozonClient.GetQuestionsAsync(credentials, from, cancellationToken);
+                StoreRawPayload(run, account, "ozon.questions", FormatDateKey(from), page.RawJson);
+                return await Store.UpsertQuestionsAsync(
+                    account,
+                    Marketplace.Ozon,
+                    page.Items,
+                    now,
+                    cancellationToken);
+            }),
+        });
+        progress.Set(progress.Counts with
+        {
+            SearchQueries = await RunAnalyticsStageAsync(run, "search", async () =>
+            {
+                var page = await ozonClient.GetSearchQueriesAsync(
+                    credentials,
+                    fromDate,
+                    toDate,
+                    cancellationToken);
+                StoreRawPayload(run, account, "ozon.search", FormatDateKey(from), page.RawJson);
+                return await Store.UpsertSearchQueriesAsync(
+                    account,
+                    Marketplace.Ozon,
+                    page.Items,
+                    now,
+                    cancellationToken);
+            }),
+        });
+        progress.Set(progress.Counts with
+        {
+            FinanceOperations = await RunAnalyticsStageAsync(run, "finance", async () =>
+            {
+                var page = await ozonClient.GetFinanceOperationsAsync(
+                    credentials,
+                    from,
+                    now,
+                    cancellationToken);
+                StoreRawPayload(run, account, "ozon.finance", FormatDateKey(from), page.RawJson);
+                return await Store.UpsertFinanceOperationsAsync(
+                    account,
+                    Marketplace.Ozon,
+                    page.Items,
+                    now,
+                    cancellationToken);
+            }),
+        });
+        progress.Set(progress.Counts with
+        {
+            Supplies = await RunAnalyticsStageAsync(run, "supplies", async () =>
+            {
+                var page = await ozonClient.GetSuppliesAsync(
+                    credentials,
+                    from,
+                    now,
+                    cancellationToken);
+                StoreRawPayload(run, account, "ozon.supplies", FormatDateKey(from), page.RawJson);
+                return await Store.UpsertSuppliesAsync(
+                    account,
+                    Marketplace.Ozon,
+                    page.Items,
+                    now,
+                    cancellationToken);
+            }),
+        });
+        progress.Set(progress.Counts with
+        {
+            CompetitorPrices = await RunAnalyticsStageAsync(run, "competitors", async () =>
+            {
+                var page = await ozonClient.GetCompetitorPricesAsync(
+                    credentials,
+                    fromDate,
+                    toDate,
+                    cancellationToken);
+                StoreRawPayload(run, account, "ozon.competitors", FormatDateKey(from), page.RawJson);
+                return await Store.UpsertCompetitorPricesAsync(
+                    account,
+                    Marketplace.Ozon,
+                    page.Items,
+                    now,
+                    cancellationToken);
+            }),
+        });
+    }
+
+    private async Task<int> RunAnalyticsStageAsync(
+        SyncRun run,
+        string stage,
+        Func<Task<int>> action)
+    {
+        try
+        {
+            return await action();
+        }
+        catch (OzonApiException exception) when (exception.StatusCode is 401 or 403 or 404)
+        {
+            LogAnalyticsSkipped(run.Id, stage, exception.StatusCode ?? 0);
             return 0;
         }
     }

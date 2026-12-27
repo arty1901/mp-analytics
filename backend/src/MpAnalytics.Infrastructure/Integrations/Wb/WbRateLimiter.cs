@@ -13,6 +13,12 @@ public sealed class WbRateLimiter(IOptions<WbOptions> options, TimeProvider time
         [WbRateLimitedMethod.Orders] = new SemaphoreSlim(1, 1),
         [WbRateLimitedMethod.Sales] = new SemaphoreSlim(1, 1),
         [WbRateLimitedMethod.Ads] = new SemaphoreSlim(1, 1),
+        [WbRateLimitedMethod.Funnel] = new SemaphoreSlim(1, 1),
+        [WbRateLimitedMethod.Reviews] = new SemaphoreSlim(1, 1),
+        [WbRateLimitedMethod.Questions] = new SemaphoreSlim(1, 1),
+        [WbRateLimitedMethod.Search] = new SemaphoreSlim(1, 1),
+        [WbRateLimitedMethod.Finance] = new SemaphoreSlim(1, 1),
+        [WbRateLimitedMethod.Supplies] = new SemaphoreSlim(1, 1),
     };
     private readonly Dictionary<WbRateLimitedMethod, DateTimeOffset> nextAllowedAt = [];
 
@@ -48,6 +54,12 @@ public sealed class WbRateLimiter(IOptions<WbOptions> options, TimeProvider time
             WbRateLimitedMethod.Orders => optionsValue.OrdersPerMinute,
             WbRateLimitedMethod.Sales => optionsValue.SalesPerMinute,
             WbRateLimitedMethod.Ads => optionsValue.AdsPerMinute,
+            WbRateLimitedMethod.Funnel => optionsValue.FunnelPerMinute,
+            WbRateLimitedMethod.Reviews => optionsValue.ReviewsPerMinute,
+            WbRateLimitedMethod.Questions => optionsValue.QuestionsPerMinute,
+            WbRateLimitedMethod.Search => optionsValue.SearchPerMinute,
+            WbRateLimitedMethod.Finance => optionsValue.FinancePerMinute,
+            WbRateLimitedMethod.Supplies => optionsValue.SuppliesPerMinute,
             _ => throw new InvalidOperationException($"Unknown WB rate-limited method '{method}'."),
         };
 

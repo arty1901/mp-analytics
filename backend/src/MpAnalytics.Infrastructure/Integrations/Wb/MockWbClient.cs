@@ -1,7 +1,9 @@
 using System.Globalization;
 using System.Text.Json;
+using MpAnalytics.Core.Analytics;
 using MpAnalytics.Core.Metrics;
 using MpAnalytics.Core.Wb;
+using MpAnalytics.Infrastructure.Integrations.Common;
 
 namespace MpAnalytics.Infrastructure.Integrations.Wb;
 
@@ -337,6 +339,110 @@ public sealed class MockWbClient(TimeProvider timeProvider) : IWbClient, IWbStoc
         var rawJson = JsonSerializer.Serialize(rawCampaigns, RawJsonOptions);
         return Task.FromResult(new WbDataPage<WbAdStat>(items, rawJson));
     }
+
+    public Task<WbDataPage<FunnelStatRecord>> GetFunnelAsync(
+        string token,
+        DateOnly fromDate,
+        DateOnly toDate,
+        CancellationToken cancellationToken)
+    {
+        var today = MoscowTime.ToDate(timeProvider.GetUtcNow());
+        var items = MockAnalyticsData.Funnel("wb", AnalyticsProducts(), fromDate, toDate, today);
+        return Task.FromResult(Page(items));
+    }
+
+    public Task<WbDataPage<ReviewRecord>> GetReviewsAsync(
+        string token,
+        DateTimeOffset fromDate,
+        CancellationToken cancellationToken)
+    {
+        var now = timeProvider.GetUtcNow();
+        var items = MockAnalyticsData.Reviews("wb", AnalyticsProducts(), fromDate, now);
+        return Task.FromResult(Page(items));
+    }
+
+    public Task<WbDataPage<QuestionRecord>> GetQuestionsAsync(
+        string token,
+        DateTimeOffset fromDate,
+        CancellationToken cancellationToken)
+    {
+        var now = timeProvider.GetUtcNow();
+        var items = MockAnalyticsData.Questions("wb", AnalyticsProducts(), fromDate, now);
+        return Task.FromResult(Page(items));
+    }
+
+    public Task<WbDataPage<SearchQueryRecord>> GetSearchQueriesAsync(
+        string token,
+        DateOnly fromDate,
+        DateOnly toDate,
+        CancellationToken cancellationToken)
+    {
+        var today = MoscowTime.ToDate(timeProvider.GetUtcNow());
+        var items = MockAnalyticsData.SearchQueries("wb", AnalyticsProducts(), fromDate, toDate, today);
+        return Task.FromResult(Page(items));
+    }
+
+    public Task<WbDataPage<FinanceOperationRecord>> GetFinanceOperationsAsync(
+        string token,
+        DateTimeOffset fromDate,
+        DateTimeOffset toDate,
+        CancellationToken cancellationToken)
+    {
+        var history = GenerateHistory(timeProvider.GetUtcNow());
+        var sales = history.Sales
+            .Where(sale => !sale.IsStorno)
+            .Select(sale =>
+            {
+                var product = Products.Single(candidate => candidate.NmId == sale.NmId);
+                return new MockFinanceSale(
+                    sale.ExternalId,
+                    sale.OrderNumber,
+                    FormatId(product.NmId),
+                    sale.VendorCode ?? product.VendorCode,
+                    product.Title,
+                    product.Category,
+                    sale.SoldAt,
+                    sale.FinishedPrice,
+                    1);
+            })
+            .ToList();
+        var items = MockAnalyticsData.FinanceOperations(
+            "wb",
+            sales,
+            fromDate,
+            toDate,
+            commissionRate: 0.20m);
+        return Task.FromResult(Page(items));
+    }
+
+    public Task<WbDataPage<SupplyRecord>> GetSuppliesAsync(
+        string token,
+        DateTimeOffset fromDate,
+        DateTimeOffset toDate,
+        CancellationToken cancellationToken)
+    {
+        var now = timeProvider.GetUtcNow();
+        var items = MockAnalyticsData.Supplies("wb", Warehouses, now)
+            .Where(supply => supply.PlannedAt >= fromDate && supply.PlannedAt <= toDate)
+            .ToList();
+        return Task.FromResult(Page(items));
+    }
+
+    private static List<MockAnalyticsProduct> AnalyticsProducts()
+        => Products
+            .Select(product => new MockAnalyticsProduct(
+                FormatId(product.NmId),
+                product.VendorCode,
+                product.Title,
+                product.Category,
+                product.FinalPrice))
+            .ToList();
+
+    private static WbDataPage<T> Page<T>(IReadOnlyList<T> items)
+        => new(items, JsonSerializer.Serialize(new { items }, RawJsonOptions));
+
+    private static string FormatId(long nmId)
+        => nmId.ToString(CultureInfo.InvariantCulture);
 
     public Task<IReadOnlyList<WbStockHistoryDay>> GetStockHistoryAsync(
         string token,

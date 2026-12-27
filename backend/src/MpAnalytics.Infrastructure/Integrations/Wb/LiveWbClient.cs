@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using MpAnalytics.Core.Analytics;
 using MpAnalytics.Core.Metrics;
 using MpAnalytics.Core.Wb;
 using MpAnalytics.Infrastructure.Integrations.Common;
@@ -188,6 +189,114 @@ public sealed class LiveWbClient(
             ["fullstats"] = rawFullStats,
         }.ToJsonString();
         return new WbDataPage<WbAdStat>(stats, rawJson);
+    }
+
+    public async Task<WbDataPage<FunnelStatRecord>> GetFunnelAsync(
+        string token,
+        DateOnly fromDate,
+        DateOnly toDate,
+        CancellationToken cancellationToken)
+    {
+        var query = string.Create(
+            CultureInfo.InvariantCulture,
+            $"dateFrom={fromDate:yyyy-MM-dd}&dateTo={toDate:yyyy-MM-dd}");
+        var body = await SendAsync(
+            HttpMethod.Get,
+            BuildUri(Options.StatisticsBaseUrl, "/api/v1/analytics/funnel", query),
+            token,
+            jsonBody: null,
+            WbRateLimitedMethod.Funnel,
+            cancellationToken);
+        return new WbDataPage<FunnelStatRecord>(AnalyticsJsonParser.ParseFunnel(body), body);
+    }
+
+    public async Task<WbDataPage<ReviewRecord>> GetReviewsAsync(
+        string token,
+        DateTimeOffset fromDate,
+        CancellationToken cancellationToken)
+    {
+        var query = $"dateFrom={Uri.EscapeDataString(FormatDateFrom(fromDate))}";
+        var body = await SendAsync(
+            HttpMethod.Get,
+            BuildUri(Options.StatisticsBaseUrl, "/api/v1/analytics/reviews", query),
+            token,
+            jsonBody: null,
+            WbRateLimitedMethod.Reviews,
+            cancellationToken);
+        return new WbDataPage<ReviewRecord>(AnalyticsJsonParser.ParseReviews(body), body);
+    }
+
+    public async Task<WbDataPage<QuestionRecord>> GetQuestionsAsync(
+        string token,
+        DateTimeOffset fromDate,
+        CancellationToken cancellationToken)
+    {
+        var query = $"dateFrom={Uri.EscapeDataString(FormatDateFrom(fromDate))}";
+        var body = await SendAsync(
+            HttpMethod.Get,
+            BuildUri(Options.StatisticsBaseUrl, "/api/v1/analytics/questions", query),
+            token,
+            jsonBody: null,
+            WbRateLimitedMethod.Questions,
+            cancellationToken);
+        return new WbDataPage<QuestionRecord>(AnalyticsJsonParser.ParseQuestions(body), body);
+    }
+
+    public async Task<WbDataPage<SearchQueryRecord>> GetSearchQueriesAsync(
+        string token,
+        DateOnly fromDate,
+        DateOnly toDate,
+        CancellationToken cancellationToken)
+    {
+        var query = string.Create(
+            CultureInfo.InvariantCulture,
+            $"dateFrom={fromDate:yyyy-MM-dd}&dateTo={toDate:yyyy-MM-dd}");
+        var body = await SendAsync(
+            HttpMethod.Get,
+            BuildUri(Options.StatisticsBaseUrl, "/api/v1/analytics/search-queries", query),
+            token,
+            jsonBody: null,
+            WbRateLimitedMethod.Search,
+            cancellationToken);
+        return new WbDataPage<SearchQueryRecord>(AnalyticsJsonParser.ParseSearchQueries(body), body);
+    }
+
+    public async Task<WbDataPage<FinanceOperationRecord>> GetFinanceOperationsAsync(
+        string token,
+        DateTimeOffset fromDate,
+        DateTimeOffset toDate,
+        CancellationToken cancellationToken)
+    {
+        var query = $"dateFrom={Uri.EscapeDataString(FormatDateFrom(fromDate))}"
+            + $"&dateTo={Uri.EscapeDataString(FormatDateFrom(toDate))}";
+        var body = await SendAsync(
+            HttpMethod.Get,
+            BuildUri(Options.StatisticsBaseUrl, "/api/v1/analytics/finance", query),
+            token,
+            jsonBody: null,
+            WbRateLimitedMethod.Finance,
+            cancellationToken);
+        return new WbDataPage<FinanceOperationRecord>(
+            AnalyticsJsonParser.ParseFinanceOperations(body),
+            body);
+    }
+
+    public async Task<WbDataPage<SupplyRecord>> GetSuppliesAsync(
+        string token,
+        DateTimeOffset fromDate,
+        DateTimeOffset toDate,
+        CancellationToken cancellationToken)
+    {
+        var query = $"dateFrom={Uri.EscapeDataString(FormatDateFrom(fromDate))}"
+            + $"&dateTo={Uri.EscapeDataString(FormatDateFrom(toDate))}";
+        var body = await SendAsync(
+            HttpMethod.Get,
+            BuildUri(Options.StatisticsBaseUrl, "/api/v1/analytics/supplies", query),
+            token,
+            jsonBody: null,
+            WbRateLimitedMethod.Supplies,
+            cancellationToken);
+        return new WbDataPage<SupplyRecord>(AnalyticsJsonParser.ParseSupplies(body), body);
     }
 
     private static JsonNode? ParseRawNode(string body)

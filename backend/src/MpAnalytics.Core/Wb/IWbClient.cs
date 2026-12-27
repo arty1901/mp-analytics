@@ -1,3 +1,5 @@
+using MpAnalytics.Core.Analytics;
+
 namespace MpAnalytics.Core.Wb;
 
 public interface IWbClient : IWbTokenValidator
@@ -30,6 +32,40 @@ public interface IWbClient : IWbTokenValidator
         CancellationToken cancellationToken);
 
     Task<WbDataPage<WbAdStat>> GetAdStatsAsync(
+        string token,
+        DateTimeOffset fromDate,
+        DateTimeOffset toDate,
+        CancellationToken cancellationToken);
+
+    Task<WbDataPage<FunnelStatRecord>> GetFunnelAsync(
+        string token,
+        DateOnly fromDate,
+        DateOnly toDate,
+        CancellationToken cancellationToken);
+
+    Task<WbDataPage<ReviewRecord>> GetReviewsAsync(
+        string token,
+        DateTimeOffset fromDate,
+        CancellationToken cancellationToken);
+
+    Task<WbDataPage<QuestionRecord>> GetQuestionsAsync(
+        string token,
+        DateTimeOffset fromDate,
+        CancellationToken cancellationToken);
+
+    Task<WbDataPage<SearchQueryRecord>> GetSearchQueriesAsync(
+        string token,
+        DateOnly fromDate,
+        DateOnly toDate,
+        CancellationToken cancellationToken);
+
+    Task<WbDataPage<FinanceOperationRecord>> GetFinanceOperationsAsync(
+        string token,
+        DateTimeOffset fromDate,
+        DateTimeOffset toDate,
+        CancellationToken cancellationToken);
+
+    Task<WbDataPage<SupplyRecord>> GetSuppliesAsync(
         string token,
         DateTimeOffset fromDate,
         DateTimeOffset toDate,

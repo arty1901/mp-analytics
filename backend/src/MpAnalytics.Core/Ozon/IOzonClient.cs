@@ -1,3 +1,5 @@
+using MpAnalytics.Core.Analytics;
+
 namespace MpAnalytics.Core.Ozon;
 
 public interface IOzonClient : IOzonCredentialsValidator
@@ -38,5 +40,45 @@ public interface IOzonClient : IOzonCredentialsValidator
         OzonCredentials credentials,
         DateTimeOffset fromDate,
         DateTimeOffset toDate,
+        CancellationToken cancellationToken);
+
+    Task<OzonDataPage<FunnelStatRecord>> GetFunnelAsync(
+        OzonCredentials credentials,
+        DateOnly fromDate,
+        DateOnly toDate,
+        CancellationToken cancellationToken);
+
+    Task<OzonDataPage<ReviewRecord>> GetReviewsAsync(
+        OzonCredentials credentials,
+        DateTimeOffset fromDate,
+        CancellationToken cancellationToken);
+
+    Task<OzonDataPage<QuestionRecord>> GetQuestionsAsync(
+        OzonCredentials credentials,
+        DateTimeOffset fromDate,
+        CancellationToken cancellationToken);
+
+    Task<OzonDataPage<SearchQueryRecord>> GetSearchQueriesAsync(
+        OzonCredentials credentials,
+        DateOnly fromDate,
+        DateOnly toDate,
+        CancellationToken cancellationToken);
+
+    Task<OzonDataPage<FinanceOperationRecord>> GetFinanceOperationsAsync(
+        OzonCredentials credentials,
+        DateTimeOffset fromDate,
+        DateTimeOffset toDate,
+        CancellationToken cancellationToken);
+
+    Task<OzonDataPage<SupplyRecord>> GetSuppliesAsync(
+        OzonCredentials credentials,
+        DateTimeOffset fromDate,
+        DateTimeOffset toDate,
+        CancellationToken cancellationToken);
+
+    Task<OzonDataPage<CompetitorPriceRecord>> GetCompetitorPricesAsync(
+        OzonCredentials credentials,
+        DateOnly fromDate,
+        DateOnly toDate,
         CancellationToken cancellationToken);
 }

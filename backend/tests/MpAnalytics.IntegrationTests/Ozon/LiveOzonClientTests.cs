@@ -4,6 +4,7 @@ using System.Net.Http.Headers;
 using System.Text.Json;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using MpAnalytics.Core.Analytics;
 using MpAnalytics.Core.Ozon;
 using MpAnalytics.Infrastructure.Integrations.Ozon;
 using WireMock.RequestBuilders;
@@ -692,6 +693,137 @@ public sealed class LiveOzonClientTests
 
         Assert.DoesNotContain(ApiKey, exception.Message, StringComparison.Ordinal);
         Assert.DoesNotContain(ClientId, exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task GetFunnelAsync_PostsDateRangeParsesAndUsesRateLimiter()
+    {
+        const string responseBody = """
+            {
+              "items": [
+                {
+                  "date": "2026-12-20",
+                  "product_id": 300001,
+                  "offer_id": "OZ-1",
+                  "category_name": "Футболки",
+                  "views": 80,
+                  "add_to_cart": 16,
+                  "orders": 8,
+                  "buyouts": 6
+                }
+              ]
+            }
+            """;
+        using var server = WireMockServer.Start();
+        server
+            .Given(Request.Create()
+                .WithPath("/v1/analytics/funnel")
+                .WithHeader("Client-Id", ClientId)
+                .WithHeader("Api-Key", ApiKey)
+                .UsingPost())
+            .RespondWith(Response.Create().WithStatusCode(200).WithBody(responseBody));
+        var rateLimiter = new RecordingRateLimiter();
+        var client = CreateClient(server, rateLimiter: rateLimiter);
+
+        var page = await client.GetFunnelAsync(
+            Credentials,
+            new DateOnly(2026, 12, 20),
+            new DateOnly(2026, 12, 21),
+            CancellationToken.None);
+
+        var item = Assert.Single(page.Items);
+        Assert.Equal(new DateOnly(2026, 12, 20), item.Date);
+        Assert.Equal("300001", item.ProductExternalId);
+        Assert.Equal("OZ-1", item.VendorCode);
+        Assert.Equal(80, item.Views);
+        Assert.Equal(16, item.AddToCart);
+        Assert.Equal(8, item.Orders);
+        Assert.Equal(6, item.Buyouts);
+        Assert.Equal([OzonRateLimitedMethod.Funnel], rateLimiter.Calls);
+        using var body = JsonDocument.Parse(
+            server.LogEntries.Single().RequestMessage!.Body ?? string.Empty);
+        Assert.Equal("2026-12-20", body.RootElement.GetProperty("date_from").GetString());
+        Assert.Equal("2026-12-21", body.RootElement.GetProperty("date_to").GetString());
+    }
+
+    [Fact]
+    public async Task GetCompetitorPricesAsync_ParsesCompetitorsAndUsesRateLimiter()
+    {
+        const string responseBody = """
+            {
+              "rows": [
+                {
+                  "observed_date": "2026-12-20",
+                  "product_external_id": "300001",
+                  "offer_id": "OZ-1",
+                  "category": "Футболки",
+                  "competitor_name": "Конкурент A",
+                  "own_price": 1000,
+                  "competitor_price": "899.90"
+                }
+              ]
+            }
+            """;
+        using var server = WireMockServer.Start();
+        server
+            .Given(Request.Create()
+                .WithPath("/v1/pricing/competitors")
+                .UsingPost())
+            .RespondWith(Response.Create().WithStatusCode(200).WithBody(responseBody));
+        var rateLimiter = new RecordingRateLimiter();
+        var client = CreateClient(server, rateLimiter: rateLimiter);
+
+        var page = await client.GetCompetitorPricesAsync(
+            Credentials,
+            new DateOnly(2026, 12, 20),
+            new DateOnly(2026, 12, 21),
+            CancellationToken.None);
+
+        var item = Assert.Single(page.Items);
+        Assert.Equal(new DateOnly(2026, 12, 20), item.ObservedDate);
+        Assert.Equal("300001", item.ProductExternalId);
+        Assert.Equal("OZ-1", item.VendorCode);
+        Assert.Equal("Конкурент A", item.CompetitorName);
+        Assert.Equal(1000m, item.OwnPrice);
+        Assert.Equal(899.90m, item.CompetitorPrice);
+        Assert.Equal([OzonRateLimitedMethod.Competitors], rateLimiter.Calls);
+    }
+
+    [Fact]
+    public async Task GetFinanceOperationsAsync_ParsesOperationTypes()
+    {
+        const string responseBody = """
+            {
+              "items": [
+                {
+                  "external_id": "fin-1",
+                  "operation_date": "2026-12-20T10:00:00Z",
+                  "operation_type": "storage",
+                  "product_external_id": "300001",
+                  "offer_id": "OZ-1",
+                  "amount": 45.20
+                }
+              ]
+            }
+            """;
+        using var server = WireMockServer.Start();
+        server
+            .Given(Request.Create().WithPath("/v1/finance/operations").UsingPost())
+            .RespondWith(Response.Create().WithStatusCode(200).WithBody(responseBody));
+        var rateLimiter = new RecordingRateLimiter();
+        var client = CreateClient(server, rateLimiter: rateLimiter);
+
+        var page = await client.GetFinanceOperationsAsync(
+            Credentials,
+            new DateTimeOffset(2026, 12, 20, 0, 0, 0, TimeSpan.Zero),
+            new DateTimeOffset(2026, 12, 21, 0, 0, 0, TimeSpan.Zero),
+            CancellationToken.None);
+
+        var item = Assert.Single(page.Items);
+        Assert.Equal(FinanceOperationTypes.Storage, item.OperationType);
+        Assert.Equal(45.20m, item.Amount);
+        Assert.Equal("OZ-1", item.VendorCode);
+        Assert.Equal([OzonRateLimitedMethod.Finance], rateLimiter.Calls);
     }
 
     private static LiveOzonClient CreateClient(

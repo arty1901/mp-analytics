@@ -9,6 +9,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using MpAnalytics.Core.Accounts;
+using MpAnalytics.Core.Analytics;
 using MpAnalytics.Core.Ozon;
 using MpAnalytics.Core.Wb;
 using MpAnalytics.Infrastructure.Integrations.Ozon;
@@ -278,6 +279,46 @@ public sealed class DashboardSyncTests(ApiFactory factory)
             DateTimeOffset toDate,
             CancellationToken cancellationToken)
             => adsFactory();
+
+        public Task<WbDataPage<FunnelStatRecord>> GetFunnelAsync(
+            string token,
+            DateOnly fromDate,
+            DateOnly toDate,
+            CancellationToken cancellationToken)
+            => inner.GetFunnelAsync(token, fromDate, toDate, cancellationToken);
+
+        public Task<WbDataPage<ReviewRecord>> GetReviewsAsync(
+            string token,
+            DateTimeOffset fromDate,
+            CancellationToken cancellationToken)
+            => inner.GetReviewsAsync(token, fromDate, cancellationToken);
+
+        public Task<WbDataPage<QuestionRecord>> GetQuestionsAsync(
+            string token,
+            DateTimeOffset fromDate,
+            CancellationToken cancellationToken)
+            => inner.GetQuestionsAsync(token, fromDate, cancellationToken);
+
+        public Task<WbDataPage<SearchQueryRecord>> GetSearchQueriesAsync(
+            string token,
+            DateOnly fromDate,
+            DateOnly toDate,
+            CancellationToken cancellationToken)
+            => inner.GetSearchQueriesAsync(token, fromDate, toDate, cancellationToken);
+
+        public Task<WbDataPage<FinanceOperationRecord>> GetFinanceOperationsAsync(
+            string token,
+            DateTimeOffset fromDate,
+            DateTimeOffset toDate,
+            CancellationToken cancellationToken)
+            => inner.GetFinanceOperationsAsync(token, fromDate, toDate, cancellationToken);
+
+        public Task<WbDataPage<SupplyRecord>> GetSuppliesAsync(
+            string token,
+            DateTimeOffset fromDate,
+            DateTimeOffset toDate,
+            CancellationToken cancellationToken)
+            => inner.GetSuppliesAsync(token, fromDate, toDate, cancellationToken);
     }
 
     private sealed class ThrowingAdsWbClient(MockWbClient inner, int statusCode) : IWbClient
@@ -323,6 +364,46 @@ public sealed class DashboardSyncTests(ApiFactory factory)
             DateTimeOffset toDate,
             CancellationToken cancellationToken)
             => throw new WbApiException(statusCode, $"Wildberries API request failed with status {statusCode}.");
+
+        public Task<WbDataPage<FunnelStatRecord>> GetFunnelAsync(
+            string token,
+            DateOnly fromDate,
+            DateOnly toDate,
+            CancellationToken cancellationToken)
+            => inner.GetFunnelAsync(token, fromDate, toDate, cancellationToken);
+
+        public Task<WbDataPage<ReviewRecord>> GetReviewsAsync(
+            string token,
+            DateTimeOffset fromDate,
+            CancellationToken cancellationToken)
+            => inner.GetReviewsAsync(token, fromDate, cancellationToken);
+
+        public Task<WbDataPage<QuestionRecord>> GetQuestionsAsync(
+            string token,
+            DateTimeOffset fromDate,
+            CancellationToken cancellationToken)
+            => inner.GetQuestionsAsync(token, fromDate, cancellationToken);
+
+        public Task<WbDataPage<SearchQueryRecord>> GetSearchQueriesAsync(
+            string token,
+            DateOnly fromDate,
+            DateOnly toDate,
+            CancellationToken cancellationToken)
+            => inner.GetSearchQueriesAsync(token, fromDate, toDate, cancellationToken);
+
+        public Task<WbDataPage<FinanceOperationRecord>> GetFinanceOperationsAsync(
+            string token,
+            DateTimeOffset fromDate,
+            DateTimeOffset toDate,
+            CancellationToken cancellationToken)
+            => inner.GetFinanceOperationsAsync(token, fromDate, toDate, cancellationToken);
+
+        public Task<WbDataPage<SupplyRecord>> GetSuppliesAsync(
+            string token,
+            DateTimeOffset fromDate,
+            DateTimeOffset toDate,
+            CancellationToken cancellationToken)
+            => inner.GetSuppliesAsync(token, fromDate, toDate, cancellationToken);
     }
 
     private sealed class ThrowingAdsOzonClient(MockOzonClient inner, int statusCode) : IOzonClient
@@ -375,5 +456,52 @@ public sealed class DashboardSyncTests(ApiFactory factory)
             DateTimeOffset toDate,
             CancellationToken cancellationToken)
             => throw new OzonApiException(statusCode, $"Ozon API request failed with status {statusCode}.");
+
+        public Task<OzonDataPage<FunnelStatRecord>> GetFunnelAsync(
+            OzonCredentials credentials,
+            DateOnly fromDate,
+            DateOnly toDate,
+            CancellationToken cancellationToken)
+            => inner.GetFunnelAsync(credentials, fromDate, toDate, cancellationToken);
+
+        public Task<OzonDataPage<ReviewRecord>> GetReviewsAsync(
+            OzonCredentials credentials,
+            DateTimeOffset fromDate,
+            CancellationToken cancellationToken)
+            => inner.GetReviewsAsync(credentials, fromDate, cancellationToken);
+
+        public Task<OzonDataPage<QuestionRecord>> GetQuestionsAsync(
+            OzonCredentials credentials,
+            DateTimeOffset fromDate,
+            CancellationToken cancellationToken)
+            => inner.GetQuestionsAsync(credentials, fromDate, cancellationToken);
+
+        public Task<OzonDataPage<SearchQueryRecord>> GetSearchQueriesAsync(
+            OzonCredentials credentials,
+            DateOnly fromDate,
+            DateOnly toDate,
+            CancellationToken cancellationToken)
+            => inner.GetSearchQueriesAsync(credentials, fromDate, toDate, cancellationToken);
+
+        public Task<OzonDataPage<FinanceOperationRecord>> GetFinanceOperationsAsync(
+            OzonCredentials credentials,
+            DateTimeOffset fromDate,
+            DateTimeOffset toDate,
+            CancellationToken cancellationToken)
+            => inner.GetFinanceOperationsAsync(credentials, fromDate, toDate, cancellationToken);
+
+        public Task<OzonDataPage<SupplyRecord>> GetSuppliesAsync(
+            OzonCredentials credentials,
+            DateTimeOffset fromDate,
+            DateTimeOffset toDate,
+            CancellationToken cancellationToken)
+            => inner.GetSuppliesAsync(credentials, fromDate, toDate, cancellationToken);
+
+        public Task<OzonDataPage<CompetitorPriceRecord>> GetCompetitorPricesAsync(
+            OzonCredentials credentials,
+            DateOnly fromDate,
+            DateOnly toDate,
+            CancellationToken cancellationToken)
+            => inner.GetCompetitorPricesAsync(credentials, fromDate, toDate, cancellationToken);
     }
 }

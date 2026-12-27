@@ -13,6 +13,13 @@ public sealed class OzonRateLimiter(IOptions<OzonOptions> options, TimeProvider 
         [OzonRateLimitedMethod.Stocks] = new SemaphoreSlim(1, 1),
         [OzonRateLimitedMethod.Postings] = new SemaphoreSlim(1, 1),
         [OzonRateLimitedMethod.Ads] = new SemaphoreSlim(1, 1),
+        [OzonRateLimitedMethod.Funnel] = new SemaphoreSlim(1, 1),
+        [OzonRateLimitedMethod.Reviews] = new SemaphoreSlim(1, 1),
+        [OzonRateLimitedMethod.Questions] = new SemaphoreSlim(1, 1),
+        [OzonRateLimitedMethod.Search] = new SemaphoreSlim(1, 1),
+        [OzonRateLimitedMethod.Finance] = new SemaphoreSlim(1, 1),
+        [OzonRateLimitedMethod.Supplies] = new SemaphoreSlim(1, 1),
+        [OzonRateLimitedMethod.Competitors] = new SemaphoreSlim(1, 1),
     };
     private readonly Dictionary<OzonRateLimitedMethod, DateTimeOffset> nextAllowedAt = [];
 
@@ -48,6 +55,13 @@ public sealed class OzonRateLimiter(IOptions<OzonOptions> options, TimeProvider 
             OzonRateLimitedMethod.Stocks => optionsValue.StocksPerMinute,
             OzonRateLimitedMethod.Postings => optionsValue.PostingsPerMinute,
             OzonRateLimitedMethod.Ads => optionsValue.AdsPerMinute,
+            OzonRateLimitedMethod.Funnel => optionsValue.FunnelPerMinute,
+            OzonRateLimitedMethod.Reviews => optionsValue.ReviewsPerMinute,
+            OzonRateLimitedMethod.Questions => optionsValue.QuestionsPerMinute,
+            OzonRateLimitedMethod.Search => optionsValue.SearchPerMinute,
+            OzonRateLimitedMethod.Finance => optionsValue.FinancePerMinute,
+            OzonRateLimitedMethod.Supplies => optionsValue.SuppliesPerMinute,
+            OzonRateLimitedMethod.Competitors => optionsValue.CompetitorsPerMinute,
             _ => throw new InvalidOperationException($"Unknown Ozon rate-limited method '{method}'."),
         };
 

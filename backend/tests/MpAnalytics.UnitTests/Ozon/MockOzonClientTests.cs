@@ -1,4 +1,5 @@
 using System.Text.Json;
+using MpAnalytics.Core.Analytics;
 using MpAnalytics.Core.Metrics;
 using MpAnalytics.Core.Ozon;
 using MpAnalytics.Core.Wb;
@@ -385,6 +386,45 @@ public sealed class MockOzonClientTests
                 day.Items.Select(item => item.WarehouseName).Distinct().Order(StringComparer.Ordinal));
             Assert.All(day.Items, item => Assert.True(item.Quantity >= 0));
             Assert.Equal(day.Items, repeated.Single(other => other.Date == day.Date).Items);
+        });
+    }
+
+    [Fact]
+    public async Task AnalyticsEndpoints_GenerateDeterministicDataIncludingCompetitorPrices()
+    {
+        var client = CreateClient();
+        var today = MoscowTime.Today(Now);
+        var fromDate = today.AddDays(-29);
+        var from = MoscowTime.DayStartUtc(fromDate);
+
+        var funnel = await client.GetFunnelAsync(Credentials, fromDate, today, CancellationToken.None);
+        var repeatedFunnel = await client.GetFunnelAsync(Credentials, fromDate, today, CancellationToken.None);
+        var reviews = await client.GetReviewsAsync(Credentials, from, CancellationToken.None);
+        var questions = await client.GetQuestionsAsync(Credentials, from, CancellationToken.None);
+        var search = await client.GetSearchQueriesAsync(Credentials, fromDate, today, CancellationToken.None);
+        var finance = await client.GetFinanceOperationsAsync(Credentials, from, Now, CancellationToken.None);
+        var supplies = await client.GetSuppliesAsync(Credentials, from, Now, CancellationToken.None);
+        var competitors = await client.GetCompetitorPricesAsync(Credentials, fromDate, today, CancellationToken.None);
+
+        Assert.Equal(360, funnel.Items.Count);
+        Assert.Equal(funnel.Items, repeatedFunnel.Items);
+        Assert.NotEmpty(reviews.Items);
+        Assert.NotEmpty(questions.Items);
+        Assert.True(search.Items.Count > 360);
+        Assert.NotEmpty(finance.Items);
+        Assert.Contains(finance.Items, item => item.OperationType == FinanceOperationTypes.Sale);
+        Assert.NotEmpty(supplies.Items);
+        Assert.True(competitors.Items.Count > 360);
+        Assert.Equal(
+            ["Конкурент A", "Конкурент B"],
+            competitors.Items.Select(item => item.CompetitorName).Distinct().Order(StringComparer.Ordinal));
+        Assert.All(competitors.Items, item =>
+        {
+            Assert.True(item.OwnPrice > 0m);
+            Assert.True(item.CompetitorPrice > 0m);
+            Assert.False(string.IsNullOrWhiteSpace(item.VendorCode));
+            Assert.False(string.IsNullOrWhiteSpace(item.ProductExternalId));
+            Assert.False(string.IsNullOrWhiteSpace(item.Category));
         });
     }
 
