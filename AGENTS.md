@@ -38,6 +38,7 @@ Infrastructure`; `Contracts` без зависимостей. Циклы зап�
 ```bash
 # локальная инфраструктура
 ./scripts/dev-up.sh
+./scripts/seed-demo.sh
 ./scripts/dev-down.sh
 
 # backend

@@ -4,8 +4,8 @@
 > implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for
 > tracking.
 
-**Статус:** в работе; ветка `feat/sprint-1-wb-connector`. Итог — в
-`CHANGELOG.md`, решения — в ADR 0004.
+**Статус:** реализовано 2026-12-27 в ветке `feat/sprint-1-wb-connector`; итог —
+в `CHANGELOG.md`, решения — в ADR 0004.
 
 **Goal:** коннектор Wildberries с шифрованным хранением токена, каталогом,
 ценами, остатками, заказами/продажами, журналом `sync_runs`, raw-слоем и
@@ -117,11 +117,11 @@ WireMock.Net 2.x (тесты HTTP-клиента), xUnit, Testcontainers.
   fetchedAt, expiresAt)`; `payload` — `jsonb`.
 - `IRawPayloadRepository`: `DeleteExpiredAsync(now, ct)`.
 
-- [ ] **Step 1: Write failing unit tests for Account and SyncRun entities**
-- [ ] **Step 2: Implement entities and repository interfaces**
-- [ ] **Step 3: Add EF configurations and DbSets**
-- [ ] **Step 4: Generate migration `AddWbIntegration` and verify model in sync**
-- [ ] **Step 5: Run unit tests and commit**
+- [x] **Step 1: Write failing unit tests for Account and SyncRun entities**
+- [x] **Step 2: Implement entities and repository interfaces**
+- [x] **Step 3: Add EF configurations and DbSets**
+- [x] **Step 4: Generate migration `AddWbIntegration` and verify model in sync**
+- [x] **Step 5: Run unit tests and commit**
 
 ---
 
@@ -156,11 +156,11 @@ WireMock.Net 2.x (тесты HTTP-клиента), xUnit, Testcontainers.
 - Конфиг `Security:TokenEncryptionKey`: base64 32 байта; в Production
   обязателен; в Development задан явно помеченным placeholder-ключом.
 
-- [ ] **Step 1: Write failing unit tests for protector and token service**
-- [ ] **Step 2: Implement protector, codec, service, repository, options**
-- [ ] **Step 3: Write failing integration tests for settings endpoints**
-- [ ] **Step 4: Implement endpoints and DI wiring**
-- [ ] **Step 5: Run tests and commit**
+- [x] **Step 1: Write failing unit tests for protector and token service**
+- [x] **Step 2: Implement protector, codec, service, repository, options**
+- [x] **Step 3: Write failing integration tests for settings endpoints**
+- [x] **Step 4: Implement endpoints and DI wiring**
+- [x] **Step 5: Run tests and commit**
 
 ---
 
@@ -207,12 +207,14 @@ WireMock.Net 2.x (тесты HTTP-клиента), xUnit, Testcontainers.
   429/500; `Retry-After`; отсутствие retry на 401 → `ValidateTokenAsync`
   возвращает `false`; 403 → `false`; прочие ошибки → `WbApiException` без
   токена в сообщении.
+- Integration: эндпоинты `/api/v1/settings/wb/token` (шифрование в БД, замена,
+  удаление, 400/502, 401) — `WbTokenEndpointsTests`.
 
-- [ ] **Step 1: Write failing unit tests for MockWbClient**
-- [ ] **Step 2: Implement IWbClient models, options and MockWbClient; green**
-- [ ] **Step 3: Write failing WireMock tests for LiveWbClient**
-- [ ] **Step 4: Implement LiveWbClient, rate limiter and DI switch; green**
-- [ ] **Step 5: Commit**
+- [x] **Step 1: Write failing unit tests for MockWbClient**
+- [x] **Step 2: Implement IWbClient models, options and MockWbClient; green**
+- [x] **Step 3: Write failing WireMock tests for LiveWbClient**
+- [x] **Step 4: Implement LiveWbClient, rate limiter and DI switch; green**
+- [x] **Step 5: Commit**
 
 ---
 
@@ -228,7 +230,7 @@ WireMock.Net 2.x (тесты HTTP-клиента), xUnit, Testcontainers.
   `Core/Auth/Options/DevOptions.cs`, `appsettings*.json`
 - Create: `scripts/seed-demo.sh`
 - Create: `backend/tests/MpAnalytics.UnitTests/Sync/{SyncCountsTests,SyncWindowTests}.cs`
-- Create: `backend/tests/MpAnalytics.IntegrationTests/Sync/{SyncEndpointsTests,SyncIdempotencyTests,SyncConcurrencyTests}.cs`
+- Create: `backend/tests/MpAnalytics.IntegrationTests/Sync/{SyncEndpointsTests,SyncConcurrencyTests,SyncLoggingTests}.cs`
 
 **Interfaces:**
 - `IWbSyncRunner`:
@@ -270,25 +272,28 @@ WireMock.Net 2.x (тесты HTTP-клиента), xUnit, Testcontainers.
   уникальный индекс); статус отражает свежесть; без аккаунта → 409; без JWT →
   401; в логах нет токена.
 
-- [ ] **Step 1: Write failing unit tests for counts/window**
-- [ ] **Step 2: Implement repositories, status service and sync runner**
-- [ ] **Step 3: Write failing integration tests for sync API and idempotency**
-- [ ] **Step 4: Implement API endpoints, queue/worker, dev seed, demo script**
-- [ ] **Step 5: Run tests and commit**
+- [x] **Step 1: Write failing unit tests for counts/window**
+- [x] **Step 2: Implement repositories, status service and sync runner**
+- [x] **Step 3: Write failing integration tests for sync API and idempotency**
+- [x] **Step 4: Implement API endpoints, queue/worker, dev seed, demo script**
+- [x] **Step 5: Run tests and commit**
 
 ---
 
 ### Task 5: Quartz Scheduling and Raw Payload Retention
 
 **Files:**
-- Create: `backend/src/MpAnalytics.Jobs/Sync/{WbFullSyncJob,WbOrdersStocksSyncJob,RawPayloadCleanupJob,JobsServiceCollectionExtensions}.cs`
+- Create: `backend/src/MpAnalytics.Jobs/Sync/{WbFullSyncJob,WbOrdersStocksSyncJob,RawPayloadCleanupJob,SyncSchedulerHostedService,SyncScheduling,JobsServiceCollectionExtensions}.cs`
 - Modify: `Program.cs`, `Directory.Packages.props`, `MpAnalytics.Jobs.csproj`,
   `appsettings.json`, `TestConfiguration.cs`, `ApiFactory.cs`
-- Create: `backend/tests/MpAnalytics.UnitTests/Sync/SchedulingOptionsTests.cs`
+- Create: `backend/tests/MpAnalytics.UnitTests/Sync/{SchedulingOptionsTests,SyncSchedulerTests}.cs`
 - Create: `backend/tests/MpAnalytics.IntegrationTests/Sync/RawPayloadCleanupTests.cs`
 
 **Interfaces:**
-- Quartz 3.x (`Quartz`, `Quartz.Extensions.Hosting`), cron в `Sync:Scheduling`:
+- Quartz 3.x (`Quartz`, `Quartz.Extensions.Hosting`); планировщик запускает
+  `SyncSchedulerHostedService`, который читает `IOptions<SyncOptions>` на старте
+  хоста (поэтому `Sync:Scheduling:Enabled=false` полностью отключает Quartz).
+  Cron в `Sync:Scheduling`:
   `Enabled`, `TimeZone` (`Europe/Moscow`), `FullSyncCron` (`0 0 3 * * ?`),
   `OrdersStocksCron` (`0 0/30 9-21 * * ?`), `RawCleanupCron` (`0 30 3 * * ?`).
 - `WbFullSyncJob` → `IWbSyncRunner.RunNowAsync(Full, Scheduled)`;
@@ -302,10 +307,10 @@ WireMock.Net 2.x (тесты HTTP-клиента), xUnit, Testcontainers.
   Quartz (`CronExpression.IsValidExpression`).
 - Integration: `DeleteExpiredAsync` удаляет только просроченные raw-записи.
 
-- [ ] **Step 1: Write failing tests**
-- [ ] **Step 2: Implement Quartz jobs and registration**
-- [ ] **Step 3: Wire startup/options/tests config; green**
-- [ ] **Step 4: Commit**
+- [x] **Step 1: Write failing tests**
+- [x] **Step 2: Implement Quartz jobs and registration**
+- [x] **Step 3: Wire startup/options/tests config; green**
+- [x] **Step 4: Commit**
 
 ---
 
@@ -315,18 +320,18 @@ WireMock.Net 2.x (тесты HTTP-клиента), xUnit, Testcontainers.
 - Create: `docs/adr/0004-wb-connector-and-sync.md`
 - Modify: `README.md`, `CHANGELOG.md`, `AGENTS.md` (если нужно), `docs/tasks/sprint-1.md`
 
-- [ ] **Step 1: Write ADR 0004 (шифрование токенов, коннектор, sync/raw/mock,
+- [x] **Step 1: Write ADR 0004 (шифрование токенов, коннектор, sync/raw/mock,
   расписание)**
-- [ ] **Step 2: Update README (конфиг, эндпоинты, демо mock-синхронизации,
+- [x] **Step 2: Update README (конфиг, эндпоинты, демо mock-синхронизации,
   ограничения спринта 1) и CHANGELOG**
-- [ ] **Step 3: Run full verification**
+- [x] **Step 3: Run full verification**
   - `dotnet restore backend/MpAnalytics.sln`
   - `dotnet build backend/MpAnalytics.sln -c Release`
   - `dotnet test backend/MpAnalytics.sln -c Release --no-build`
   - `dotnet format backend/MpAnalytics.sln --verify-no-changes`
   - `dotnet ef migrations has-pending-model-changes --project backend/src/MpAnalytics.Infrastructure --startup-project backend/src/MpAnalytics.Api --no-build --configuration Release`
   - `docker compose config --quiet`
-- [ ] **Step 4: Demonstrate mock sync on local Postgres (optional when Docker
+- [x] **Step 4: Demonstrate mock sync on local Postgres (optional when Docker
   available), update checkboxes and commit**
 
 ---
