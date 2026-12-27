@@ -15,6 +15,7 @@ public enum ReportCreateStatus
     Created,
     InvalidType,
     InvalidPeriod,
+    QueueUnavailable,
 }
 
 public sealed record ReportCreateResult(ReportCreateStatus Status, ReportJob? Job);

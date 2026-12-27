@@ -10,9 +10,24 @@ public sealed partial class SyncBackgroundWorker(
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        await Task.WhenAll(
+            ConsumeAsync(Marketplace.Wb, stoppingToken),
+            ConsumeAsync(Marketplace.Ozon, stoppingToken));
+    }
+
+    public override async Task StopAsync(CancellationToken cancellationToken)
+    {
+        await base.StopAsync(cancellationToken);
+        await Task.WhenAll(
+            FailPendingAsync(Marketplace.Wb),
+            FailPendingAsync(Marketplace.Ozon));
+    }
+
+    private async Task ConsumeAsync(Marketplace marketplace, CancellationToken stoppingToken)
+    {
         try
         {
-            await foreach (var item in queue.ReadAllAsync(stoppingToken))
+            await foreach (var item in queue.ReadAllAsync(marketplace, stoppingToken))
             {
                 await using var scope = scopeFactory.CreateAsyncScope();
                 try
@@ -24,6 +39,7 @@ public sealed partial class SyncBackgroundWorker(
                 }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
                 {
+                    await FailRunsAsync(item.Marketplace, [item.RunId]);
                     break;
                 }
                 catch (Exception exception)
@@ -36,6 +52,55 @@ public sealed partial class SyncBackgroundWorker(
         {
             // Host is shutting down.
         }
+        finally
+        {
+            await FailPendingAsync(marketplace);
+        }
+    }
+
+    private async Task FailPendingAsync(Marketplace marketplace)
+    {
+        var pending = new List<Guid>();
+        while (queue.TryDequeue(marketplace, out var item))
+        {
+            pending.Add(item.RunId);
+        }
+
+        if (pending.Count > 0)
+        {
+            await FailRunsAsync(marketplace, pending);
+        }
+    }
+
+    private async Task FailRunsAsync(Marketplace marketplace, IReadOnlyCollection<Guid> runIds)
+    {
+        try
+        {
+            await using var scope = scopeFactory.CreateAsyncScope();
+            var repository = scope.ServiceProvider.GetRequiredService<ISyncRunRepository>();
+            var timeProvider = scope.ServiceProvider.GetRequiredService<TimeProvider>();
+            var now = timeProvider.GetUtcNow();
+            var failed = 0;
+            foreach (var runId in runIds)
+            {
+                var run = await repository.GetAsync(runId, CancellationToken.None);
+                if (run is { Status: SyncRunStatus.Running })
+                {
+                    run.FailAbandoned(now);
+                    await repository.SaveAsync(run, CancellationToken.None);
+                    failed++;
+                }
+            }
+
+            if (failed > 0)
+            {
+                LogPendingRunsFailed(logger, marketplace, failed);
+            }
+        }
+        catch (Exception exception)
+        {
+            LogPendingRunsFailureUpdateFailed(logger, exception, marketplace);
+        }
     }
 
     [LoggerMessage(EventId = 2020, Level = LogLevel.Error,
@@ -45,4 +110,18 @@ public sealed partial class SyncBackgroundWorker(
         Exception exception,
         Marketplace marketplace,
         Guid runId);
+
+    [LoggerMessage(EventId = 2024, Level = LogLevel.Warning,
+        Message = "Marked {Count} pending {Marketplace} sync runs as failed on shutdown")]
+    private static partial void LogPendingRunsFailed(
+        ILogger logger,
+        Marketplace marketplace,
+        int count);
+
+    [LoggerMessage(EventId = 2025, Level = LogLevel.Error,
+        Message = "Failed to mark pending {Marketplace} sync runs as failed on shutdown")]
+    private static partial void LogPendingRunsFailureUpdateFailed(
+        ILogger logger,
+        Exception exception,
+        Marketplace marketplace);
 }

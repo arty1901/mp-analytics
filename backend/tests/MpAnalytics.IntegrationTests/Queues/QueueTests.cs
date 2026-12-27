@@ -1,0 +1,184 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using MpAnalytics.Api.Bot;
+using MpAnalytics.Api.Reports;
+using MpAnalytics.Api.Sync;
+using MpAnalytics.Core.Accounts;
+using MpAnalytics.Core.Bot;
+using MpAnalytics.Core.Reports;
+using MpAnalytics.Core.Sync;
+using MpAnalytics.Infrastructure.Persistence;
+
+namespace MpAnalytics.IntegrationTests.Queues;
+
+public sealed class QueueDispatcherTests
+{
+    [Fact]
+    public async Task ReportJobDispatcher_IsBoundedAndRejectsWritesAfterComplete()
+    {
+        var dispatcher = new ReportJobDispatcher(capacity: 1);
+
+        Assert.True(dispatcher.TryEnqueue(Guid.NewGuid()));
+        Assert.False(dispatcher.TryEnqueue(Guid.NewGuid()));
+
+        await dispatcher.StopAsync(CancellationToken.None);
+
+        Assert.False(dispatcher.TryEnqueue(Guid.NewGuid()));
+    }
+
+    [Fact]
+    public async Task SyncRunDispatcher_IsBoundedPerMarketplaceAndRejectsWritesAfterComplete()
+    {
+        var dispatcher = new SyncRunDispatcher(capacityPerMarketplace: 1);
+
+        Assert.True(dispatcher.TryEnqueue(Guid.NewGuid(), Marketplace.Wb));
+        Assert.False(dispatcher.TryEnqueue(Guid.NewGuid(), Marketplace.Wb));
+        Assert.True(dispatcher.TryEnqueue(Guid.NewGuid(), Marketplace.Ozon));
+
+        await dispatcher.StopAsync(CancellationToken.None);
+
+        Assert.False(dispatcher.TryEnqueue(Guid.NewGuid(), Marketplace.Ozon));
+    }
+
+    [Fact]
+    public async Task TelegramUpdateDispatcher_IsBoundedAndRejectsWritesAfterComplete()
+    {
+        var dispatcher = new TelegramUpdateDispatcher(capacity: 1);
+        var update = new TelegramIncomingUpdate(1, 2, 2, "/start");
+
+        Assert.True(dispatcher.TryEnqueue(update));
+        Assert.False(dispatcher.TryEnqueue(update));
+
+        await dispatcher.StopAsync(CancellationToken.None);
+
+        Assert.False(dispatcher.TryEnqueue(update));
+    }
+}
+
+[Collection(ApiTestGroup.Name)]
+public sealed class QueueWorkerTests(ApiFactory factory)
+{
+    [Fact]
+    public async Task ReportBackgroundWorker_OnShutdown_FailsPendingJobs()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var jobs = new[]
+        {
+            ReportJob.Create(
+                ReportJob.SummaryType,
+                null,
+                new DateOnly(2026, 12, 1),
+                new DateOnly(2026, 12, 7),
+                null,
+                null,
+                now),
+            ReportJob.Create(
+                ReportJob.SummaryType,
+                null,
+                new DateOnly(2026, 12, 8),
+                new DateOnly(2026, 12, 14),
+                null,
+                null,
+                now),
+        };
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.ReportJobs.AddRange(jobs);
+            await db.SaveChangesAsync();
+        }
+
+        try
+        {
+            var dispatcher = new ReportJobDispatcher(capacity: 10);
+            foreach (var job in jobs)
+            {
+                Assert.True(dispatcher.TryEnqueue(job.Id));
+            }
+
+            using var stopping = new CancellationTokenSource();
+            var worker = new ReportBackgroundWorker(
+                dispatcher,
+                factory.Services.GetRequiredService<IServiceScopeFactory>(),
+                NullLogger<ReportBackgroundWorker>.Instance);
+            await worker.StartAsync(stopping.Token);
+            stopping.Cancel();
+            await worker.StopAsync(CancellationToken.None);
+
+            await using var verifyScope = factory.Services.CreateAsyncScope();
+            var verifyDb = verifyScope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var reloaded = await verifyDb.ReportJobs
+                .AsNoTracking()
+                .Where(job => job.Id == jobs[0].Id || job.Id == jobs[1].Id)
+                .ToListAsync();
+            Assert.Equal(2, reloaded.Count);
+            Assert.All(reloaded, job =>
+            {
+                Assert.Equal(ReportStatus.Failed, job.Status);
+                Assert.Equal(ReportJob.ShutdownFailureMessage, job.Error);
+                Assert.NotNull(job.CompletedAt);
+            });
+        }
+        finally
+        {
+            await using var cleanupScope = factory.Services.CreateAsyncScope();
+            var db = cleanupScope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var ids = jobs.Select(job => job.Id).ToArray();
+            await db.ReportJobs.Where(job => ids.Contains(job.Id)).ExecuteDeleteAsync();
+        }
+    }
+
+    [Fact]
+    public async Task SyncBackgroundWorker_OnShutdown_FailsPendingRunsPerMarketplace()
+    {
+        var now = DateTimeOffset.UtcNow;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var accounts = await db.Accounts
+                .Where(account => account.Name == Account.DefaultName)
+                .ToListAsync();
+            var wbAccount = accounts.Single(account => account.Marketplace == Marketplace.Wb);
+            var ozonAccount = accounts.Single(account => account.Marketplace == Marketplace.Ozon);
+            var wbRun = SyncRun.Start(wbAccount.Id, SyncRunType.Full, SyncTrigger.Manual, now);
+            var ozonRun = SyncRun.Start(ozonAccount.Id, SyncRunType.Full, SyncTrigger.Manual, now);
+            db.SyncRuns.AddRange(wbRun, ozonRun);
+            await db.SaveChangesAsync();
+
+            try
+            {
+                var dispatcher = new SyncRunDispatcher(capacityPerMarketplace: 4);
+                Assert.True(dispatcher.TryEnqueue(wbRun.Id, Marketplace.Wb));
+                Assert.True(dispatcher.TryEnqueue(ozonRun.Id, Marketplace.Ozon));
+
+                using var stopping = new CancellationTokenSource();
+                var worker = new SyncBackgroundWorker(
+                    factory.Services.GetRequiredService<IServiceScopeFactory>(),
+                    dispatcher,
+                    NullLogger<SyncBackgroundWorker>.Instance);
+                await worker.StartAsync(stopping.Token);
+                stopping.Cancel();
+                await worker.StopAsync(CancellationToken.None);
+
+                await using var verifyScope = factory.Services.CreateAsyncScope();
+                var verifyDb = verifyScope.ServiceProvider.GetRequiredService<AppDbContext>();
+                var reloaded = await verifyDb.SyncRuns
+                    .AsNoTracking()
+                    .Where(run => run.Id == wbRun.Id || run.Id == ozonRun.Id)
+                    .ToListAsync();
+                Assert.Equal(2, reloaded.Count);
+                Assert.All(reloaded, run =>
+                {
+                    Assert.Equal(SyncRunStatus.Failed, run.Status);
+                    Assert.NotNull(run.FinishedAt);
+                });
+            }
+            finally
+            {
+                var ids = new[] { wbRun.Id, ozonRun.Id };
+                await db.SyncRuns.Where(run => ids.Contains(run.Id)).ExecuteDeleteAsync();
+            }
+        }
+    }
+}

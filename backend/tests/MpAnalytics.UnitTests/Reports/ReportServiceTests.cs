@@ -38,6 +38,25 @@ public sealed class ReportServiceTests
     }
 
     [Fact]
+    public async Task CreateAsync_WhenQueueRejectsJob_MarksJobFailedAndReturnsQueueUnavailable()
+    {
+        var repository = new FakeReportJobRepository();
+        var queue = new FakeReportJobEnqueuer { Accept = false };
+        var service = new ReportService(repository, new FakeFileStorage(), queue, new ReportOptions(), new FixedTimeProvider(Now));
+
+        var result = await service.CreateAsync(
+            new ReportCreateRequest(ReportJob.SummaryType, null, From, To, null, null),
+            CancellationToken.None);
+
+        Assert.Equal(ReportCreateStatus.QueueUnavailable, result.Status);
+        var job = Assert.Single(repository.Jobs);
+        Assert.Equal(ReportStatus.Failed, job.Status);
+        Assert.Equal(ReportJob.QueueUnavailableFailureMessage, job.Error);
+        Assert.Equal(Now, job.CompletedAt);
+        Assert.Equal([job.Id], queue.Enqueued);
+    }
+
+    [Fact]
     public async Task CreateAsync_RejectsUnknownType()
     {
         var repository = new FakeReportJobRepository();

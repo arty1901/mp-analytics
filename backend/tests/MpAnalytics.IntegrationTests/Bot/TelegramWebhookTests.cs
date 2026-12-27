@@ -1,6 +1,10 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using MpAnalytics.Api.Bot;
 using MpAnalytics.Core.Reports;
 
 namespace MpAnalytics.IntegrationTests.Bot;
@@ -238,6 +242,32 @@ public sealed class TelegramWebhookTests(ApiFactory factory)
         Assert.Contains("sendMessage", entry.RequestMessage?.Path);
         using var body = ParseJsonBody(GetSingleBotRequest("sendMessage"));
         Assert.Equal(privateChatId, body.RootElement.GetProperty("chat_id").GetInt64());
+    }
+
+    [Fact]
+    public async Task Webhook_WhenQueueUnavailable_Returns503()
+    {
+        BotTestApi.ResetTelegramApi(factory.TelegramApi);
+        using var rejectingFactory = factory.WithWebHostBuilder(builder =>
+            builder.ConfigureTestServices(services =>
+            {
+                var dispatcher = new TelegramUpdateDispatcher(capacity: 1);
+                dispatcher.StopAsync(CancellationToken.None).GetAwaiter().GetResult();
+                services.RemoveAll<TelegramUpdateDispatcher>();
+                services.AddSingleton(dispatcher);
+            }));
+        using var client = rejectingFactory.CreateClient();
+        var userId = BotTestApi.NextUserId();
+        var chatId = BotTestApi.NextChatId();
+
+        using var response = await BotTestApi.PostUpdateAsync(
+            client,
+            BotTestApi.MessageUpdate(chatId, userId, "/start"));
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("Очередь обновлений недоступна", await ReadTitleAsync(response));
+        Assert.Empty(factory.TelegramApi.LogEntries);
     }
 
     private static async Task<HttpResponseMessage> PostRawAsync(HttpClient client, string json)

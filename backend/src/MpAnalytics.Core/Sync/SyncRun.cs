@@ -3,6 +3,7 @@ namespace MpAnalytics.Core.Sync;
 public sealed class SyncRun
 {
     public const int MaxErrorMessageLength = 2000;
+    public const string QueueUnavailableFailureMessage = "Sync queue is unavailable.";
 
     private SyncRun()
     {

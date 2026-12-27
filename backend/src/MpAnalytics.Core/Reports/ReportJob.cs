@@ -8,6 +8,8 @@ public sealed class ReportJob
     public const int MaxTypeLength = 32;
     public const string DefaultFailureMessage = "Не удалось сформировать отчёт.";
     public const string AbandonedFailureMessage = "Приложение перезапущено до формирования отчёта.";
+    public const string QueueUnavailableFailureMessage = "Очередь отчётов переполнена. Попробуйте позже.";
+    public const string ShutdownFailureMessage = "Приложение остановлено до формирования отчёта.";
 
     private ReportJob()
     {

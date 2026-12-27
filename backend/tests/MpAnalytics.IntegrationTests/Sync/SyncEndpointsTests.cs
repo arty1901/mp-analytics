@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using MpAnalytics.Api.Sync;
 using MpAnalytics.Core.Accounts;
 using MpAnalytics.Core.Sync;
 using MpAnalytics.Core.Wb;
@@ -281,6 +282,43 @@ public sealed class SyncEndpointsTests(ApiFactory factory)
         {
             await WbTestApi.EnsureWbTokenConfiguredAsync(client);
         }
+    }
+
+    [Fact]
+    public async Task PostSync_WhenQueueUnavailable_Returns503AndFailsRun()
+    {
+        using var rejectingFactory = factory.WithWebHostBuilder(builder =>
+            builder.ConfigureTestServices(services =>
+            {
+                var dispatcher = new SyncRunDispatcher(capacityPerMarketplace: 1);
+                dispatcher.StopAsync(CancellationToken.None).GetAwaiter().GetResult();
+                services.RemoveAll<SyncRunDispatcher>();
+                services.AddSingleton(dispatcher);
+            }));
+        using var client = rejectingFactory.CreateClient();
+        var accessToken = await WbTestApi.SignInAsDevAsync(client);
+        client.DefaultRequestHeaders.Authorization =
+            new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", accessToken);
+        await WbTestApi.EnsureWbTokenConfiguredAsync(client);
+        await WbTestApi.WaitForIdleAsync(client);
+
+        using var response = await client.PostAsJsonAsync("/api/v1/sync", new { type = "full" });
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("Очередь синхронизации недоступна", body.RootElement.GetProperty("title").GetString());
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var run = await db.SyncRuns
+            .AsNoTracking()
+            .Where(candidate => candidate.ErrorMessage == SyncRun.QueueUnavailableFailureMessage)
+            .OrderByDescending(candidate => candidate.StartedAt)
+            .FirstOrDefaultAsync();
+        Assert.NotNull(run);
+        Assert.Equal(SyncRunStatus.Failed, run.Status);
+        Assert.NotNull(run.FinishedAt);
+        await db.SyncRuns.Where(candidate => candidate.Id == run.Id).ExecuteDeleteAsync();
     }
 
     [Fact]

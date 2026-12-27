@@ -1,9 +1,12 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using ClosedXML.Excel;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using MpAnalytics.Core.Reports;
 using MpAnalytics.Core.Storage;
 using MpAnalytics.Infrastructure.Persistence;
@@ -101,6 +104,37 @@ public sealed class ReportEndpointsTests(ApiFactory factory)
         var first = listDocument.RootElement.EnumerateArray().First();
         Assert.Equal(reportId, first.GetProperty("id").GetGuid());
         Assert.Equal("succeeded", first.GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public async Task PostReport_WhenQueueUnavailable_Returns503AndMarksJobFailed()
+    {
+        using var rejectingFactory = factory.WithWebHostBuilder(builder =>
+            builder.ConfigureTestServices(services =>
+            {
+                services.RemoveAll<IReportJobEnqueuer>();
+                services.AddSingleton<IReportJobEnqueuer>(new RejectingReportEnqueuer());
+            }));
+        using var client = rejectingFactory.CreateClient();
+        var accessToken = await WbTestApi.SignInAsDevAsync(client);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+
+        using var response = await client.PostAsJsonAsync("/api/v1/reports", new { type = "summary" });
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("Очередь отчётов недоступна", body.RootElement.GetProperty("title").GetString());
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var job = await db.ReportJobs
+            .AsNoTracking()
+            .Where(candidate => candidate.Error == ReportJob.QueueUnavailableFailureMessage)
+            .OrderByDescending(candidate => candidate.CreatedAt)
+            .FirstOrDefaultAsync();
+        Assert.NotNull(job);
+        Assert.Equal(ReportStatus.Failed, job.Status);
+        await db.ReportJobs.Where(candidate => candidate.Id == job.Id).ExecuteDeleteAsync();
     }
 
     [Fact]
@@ -237,6 +271,11 @@ public sealed class ReportEndpointsTests(ApiFactory factory)
             Assert.Equal(ReportJob.AbandonedFailureMessage, running.Error);
             Assert.Equal(ReportStatus.Succeeded, succeeded.Status);
         }
+    }
+
+    private sealed class RejectingReportEnqueuer : IReportJobEnqueuer
+    {
+        public bool TryEnqueue(Guid reportId) => false;
     }
 
     private static async Task<JsonElement> WaitForReportAsync(

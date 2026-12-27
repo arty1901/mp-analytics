@@ -36,7 +36,13 @@ public sealed class ReportService(
             request.NotifyChatId,
             timeProvider.GetUtcNow());
         await repository.AddAsync(job, cancellationToken);
-        queue.TryEnqueue(job.Id);
+        if (!queue.TryEnqueue(job.Id))
+        {
+            job.FailAbandoned(ReportJob.QueueUnavailableFailureMessage, timeProvider.GetUtcNow());
+            await repository.SaveChangesAsync(CancellationToken.None);
+            return new ReportCreateResult(ReportCreateStatus.QueueUnavailable, job);
+        }
+
         return new ReportCreateResult(ReportCreateStatus.Created, job);
     }
 

@@ -130,6 +130,15 @@ public sealed class TelegramBotService(
                 user.Id,
                 NotifyChatId: update.ChatId),
             cancellationToken);
+        if (result.Status == ReportCreateStatus.QueueUnavailable)
+        {
+            await messenger.SendMessageAsync(
+                update.ChatId,
+                "Очередь отчётов переполнена. Попробуйте позже.",
+                cancellationToken);
+            return;
+        }
+
         if (result.Status != ReportCreateStatus.Created)
         {
             await messenger.SendMessageAsync(

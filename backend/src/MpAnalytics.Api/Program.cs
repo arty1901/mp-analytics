@@ -32,11 +32,14 @@ builder.Services.AddReporting(builder.Configuration);
 builder.Services.AddTelegramBot();
 builder.Services.AddSingleton<SyncRunDispatcher>();
 builder.Services.AddHostedService<SyncBackgroundWorker>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<SyncRunDispatcher>());
 builder.Services.AddSingleton<ReportJobDispatcher>();
 builder.Services.AddSingleton<IReportJobEnqueuer>(sp => sp.GetRequiredService<ReportJobDispatcher>());
 builder.Services.AddHostedService<ReportBackgroundWorker>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<ReportJobDispatcher>());
 builder.Services.AddSingleton<TelegramUpdateDispatcher>();
 builder.Services.AddHostedService<TelegramUpdateWorker>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<TelegramUpdateDispatcher>());
 builder.Services.AddSyncJobs(builder.Configuration);
 
 builder.Services.AddDbContext<AppDbContext>((services, options) =>

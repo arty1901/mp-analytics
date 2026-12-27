@@ -108,6 +108,10 @@ public static partial class ReportEndpoints
                 return Results.Problem(
                     statusCode: StatusCodes.Status400BadRequest,
                     title: "Неизвестный тип отчёта");
+            case ReportCreateStatus.QueueUnavailable:
+                return Results.Problem(
+                    statusCode: StatusCodes.Status503ServiceUnavailable,
+                    title: "Очередь отчётов недоступна");
             default:
                 return Results.Problem(
                     statusCode: StatusCodes.Status400BadRequest,

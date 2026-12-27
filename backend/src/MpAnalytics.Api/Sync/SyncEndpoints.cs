@@ -24,6 +24,8 @@ public static partial class SyncEndpoints
         SyncRequest? request,
         IEnumerable<ISyncRunner> runners,
         SyncRunDispatcher queue,
+        ISyncRunRepository syncRunRepository,
+        TimeProvider timeProvider,
         ILogger<SyncLogCategory> logger,
         CancellationToken cancellationToken)
     {
@@ -67,6 +69,11 @@ public static partial class SyncEndpoints
                 if (!queue.TryEnqueue(run.Id, marketplace))
                 {
                     LogQueueUnavailable(logger, run.Id);
+                    await TryFailQueuedRunAsync(
+                        syncRunRepository,
+                        timeProvider,
+                        logger,
+                        run.Id);
                     return Results.Problem(
                         statusCode: StatusCodes.Status503ServiceUnavailable,
                         title: "Очередь синхронизации недоступна");
@@ -125,6 +132,30 @@ public static partial class SyncEndpoints
         return Results.Ok(response);
     }
 
+    private static async Task TryFailQueuedRunAsync(
+        ISyncRunRepository syncRunRepository,
+        TimeProvider timeProvider,
+        ILogger logger,
+        Guid runId)
+    {
+        try
+        {
+            var run = await syncRunRepository.GetAsync(runId, CancellationToken.None);
+            if (run is { Status: SyncRunStatus.Running })
+            {
+                run.Fail(
+                    SyncRun.QueueUnavailableFailureMessage,
+                    SyncCounts.Zero,
+                    timeProvider.GetUtcNow());
+                await syncRunRepository.SaveAsync(run, CancellationToken.None);
+            }
+        }
+        catch (Exception exception)
+        {
+            LogQueueCleanupFailed(logger, exception, runId);
+        }
+    }
+
     [LoggerMessage(EventId = 2021, Level = LogLevel.Information,
         Message = "{Marketplace} sync run {RunId} queued: type={SyncType}")]
     private static partial void LogSyncQueued(
@@ -136,6 +167,13 @@ public static partial class SyncEndpoints
     [LoggerMessage(EventId = 2022, Level = LogLevel.Error,
         Message = "Failed to queue sync run {RunId}")]
     private static partial void LogQueueUnavailable(ILogger logger, Guid runId);
+
+    [LoggerMessage(EventId = 2023, Level = LogLevel.Error,
+        Message = "Failed to mark unqueued sync run {RunId} as failed")]
+    private static partial void LogQueueCleanupFailed(
+        ILogger logger,
+        Exception exception,
+        Guid runId);
 }
 
 internal sealed class SyncLogCategory;

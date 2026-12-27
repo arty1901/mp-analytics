@@ -20,6 +20,61 @@ public sealed partial class ReportBackgroundWorker(
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
         }
+        finally
+        {
+            await FailPendingAsync();
+        }
+    }
+
+    public override async Task StopAsync(CancellationToken cancellationToken)
+    {
+        await base.StopAsync(cancellationToken);
+        await FailPendingAsync();
+    }
+
+    private async Task FailPendingAsync()
+    {
+        var pending = new List<Guid>();
+        while (dispatcher.TryDequeue(out var reportId))
+        {
+            pending.Add(reportId);
+        }
+
+        if (pending.Count > 0)
+        {
+            await FailReportsAsync(pending);
+        }
+    }
+
+    private async Task FailReportsAsync(IReadOnlyCollection<Guid> reportIds)
+    {
+        try
+        {
+            await using var scope = scopeFactory.CreateAsyncScope();
+            var repository = scope.ServiceProvider.GetRequiredService<IReportJobRepository>();
+            var timeProvider = scope.ServiceProvider.GetRequiredService<TimeProvider>();
+            var now = timeProvider.GetUtcNow();
+            var failed = 0;
+            foreach (var reportId in reportIds)
+            {
+                var job = await repository.FindByIdAsync(reportId, CancellationToken.None);
+                if (job is not null && job.Status is ReportStatus.Queued or ReportStatus.Running)
+                {
+                    job.FailAbandoned(ReportJob.ShutdownFailureMessage, now);
+                    failed++;
+                }
+            }
+
+            if (failed > 0)
+            {
+                await repository.SaveChangesAsync(CancellationToken.None);
+                LogPendingFailed(logger, failed);
+            }
+        }
+        catch (Exception exception)
+        {
+            LogPendingFailureError(logger, exception.GetType().Name);
+        }
     }
 
     private async Task ProcessAsync(Guid reportId, CancellationToken cancellationToken)
@@ -56,6 +111,7 @@ public sealed partial class ReportBackgroundWorker(
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
+            await FailReportsAsync([reportId]);
         }
         catch (Exception exception)
         {
@@ -120,4 +176,12 @@ public sealed partial class ReportBackgroundWorker(
         ILogger logger,
         Guid reportId,
         string error);
+
+    [LoggerMessage(EventId = 2099, Level = LogLevel.Warning,
+        Message = "Marked {Count} pending report jobs as failed on shutdown")]
+    private static partial void LogPendingFailed(ILogger logger, int count);
+
+    [LoggerMessage(EventId = 2094, Level = LogLevel.Error,
+        Message = "Failed to mark pending report jobs as failed on shutdown: exception={ExceptionType}")]
+    private static partial void LogPendingFailureError(ILogger logger, string exceptionType);
 }

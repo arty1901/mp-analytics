@@ -139,10 +139,12 @@ internal sealed class FakeReportJobEnqueuer : IReportJobEnqueuer
 {
     public List<Guid> Enqueued { get; } = [];
 
+    public bool Accept { get; set; } = true;
+
     public bool TryEnqueue(Guid reportId)
     {
         Enqueued.Add(reportId);
-        return true;
+        return Accept;
     }
 }
 

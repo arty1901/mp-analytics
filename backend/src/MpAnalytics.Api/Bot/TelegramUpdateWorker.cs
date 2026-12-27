@@ -20,6 +20,19 @@ public sealed partial class TelegramUpdateWorker(
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
         }
+        finally
+        {
+            var dropped = 0;
+            while (dispatcher.TryDequeue(out _))
+            {
+                dropped++;
+            }
+
+            if (dropped > 0)
+            {
+                LogDroppedOnShutdown(logger, dropped);
+            }
+        }
     }
 
     private async Task ProcessAsync(
@@ -107,4 +120,8 @@ public sealed partial class TelegramUpdateWorker(
         string command,
         string error,
         string exceptionType);
+
+    [LoggerMessage(EventId = 2116, Level = LogLevel.Warning,
+        Message = "Dropped {Count} unprocessed Telegram updates on shutdown")]
+    private static partial void LogDroppedOnShutdown(ILogger logger, int count);
 }

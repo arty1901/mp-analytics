@@ -64,7 +64,14 @@ public static partial class TelegramWebhookEndpoints
 
             if (TryParseUpdate(root, out var update))
             {
-                dispatcher.TryEnqueue(update);
+                if (!dispatcher.TryEnqueue(update))
+                {
+                    LogQueueUnavailable(logger);
+                    return Results.Problem(
+                        statusCode: StatusCodes.Status503ServiceUnavailable,
+                        title: "Очередь обновлений недоступна");
+                }
+
                 LogUpdateQueued(logger);
             }
         }
@@ -126,6 +133,10 @@ public static partial class TelegramWebhookEndpoints
     [LoggerMessage(EventId = 2115, Level = LogLevel.Warning,
         Message = "Telegram webhook request rejected: invalid secret")]
     private static partial void LogSecretRejected(ILogger logger);
+
+    [LoggerMessage(EventId = 2117, Level = LogLevel.Error,
+        Message = "Telegram webhook update rejected: queue is unavailable")]
+    private static partial void LogQueueUnavailable(ILogger logger);
 }
 
 internal sealed class TelegramWebhookLogCategory;
