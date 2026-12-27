@@ -9,8 +9,14 @@ public sealed record DataFreshness(
     DateTimeOffset? OrdersSyncedAt,
     DateTimeOffset? SalesSyncedAt);
 
+public sealed record SyncAccount(
+    Guid Id,
+    Marketplace Marketplace,
+    bool IsActive,
+    bool HasCredentials);
+
 public sealed record SyncStatus(
-    Account? Account,
+    SyncAccount? Account,
     SyncRun? ActiveRun,
     SyncRun? LatestRun,
     SyncRun? LastSuccessfulFull,

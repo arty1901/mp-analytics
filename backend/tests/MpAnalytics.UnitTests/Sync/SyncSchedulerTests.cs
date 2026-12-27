@@ -4,6 +4,7 @@ using Microsoft.Extensions.Hosting;
 using MpAnalytics.Core.Accounts;
 using MpAnalytics.Core.Auth;
 using MpAnalytics.Core.Bot;
+using MpAnalytics.Core.Catalog;
 using MpAnalytics.Core.Metrics;
 using MpAnalytics.Core.Raw;
 using MpAnalytics.Core.Reports;
@@ -25,6 +26,7 @@ public sealed class SyncSchedulerTests
         var runner = new RecordingSyncRunner();
         var ozonRunner = new RecordingOzonSyncRunner();
         var rawPayloads = new RecordingRawPayloadRepository();
+        var snapshots = new RecordingSnapshotCleanupRepository();
         var allowlist = new FakeAllowlistRepository();
         var metrics = new FakeMetricsRepository();
         var reportJobs = new FakeReportJobRepository();
@@ -49,6 +51,7 @@ public sealed class SyncSchedulerTests
         services.AddSingleton<IWbSyncRunner>(runner);
         services.AddSingleton<IOzonSyncRunner>(ozonRunner);
         services.AddSingleton<IRawPayloadRepository>(rawPayloads);
+        services.AddSingleton<ISnapshotCleanupRepository>(snapshots);
         services.AddSingleton<IAllowlistRepository>(allowlist);
         services.AddSingleton<IMetricsRepository>(metrics);
         services.AddSingleton<IReportJobRepository>(reportJobs);
@@ -103,6 +106,8 @@ public sealed class SyncSchedulerTests
             Assert.Equal(SyncTrigger.Scheduled, ozonCall.Trigger);
             await rawPayloads.CleanupCalled.Task.WaitAsync(TimeSpan.FromSeconds(5));
             Assert.Equal(1, rawPayloads.DeleteCalls);
+            await snapshots.CleanupCalled.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Equal(1, snapshots.DeleteCalls);
             await WaitUntilAsync(
                 () => allowlist.ListCalls >= 2,
                 "Daily digest and weekly report jobs did not run.");
@@ -207,6 +212,24 @@ public sealed class SyncSchedulerTests
             DeleteCalls++;
             CleanupCalled.TrySetResult();
             return Task.FromResult(0);
+        }
+    }
+
+    private sealed class RecordingSnapshotCleanupRepository : ISnapshotCleanupRepository
+    {
+        public TaskCompletionSource CleanupCalled { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public int DeleteCalls { get; private set; }
+
+        public Task<SnapshotCleanupResult> DeleteOlderThanAsync(
+            DateTimeOffset cutoff,
+            int batchSize,
+            CancellationToken cancellationToken)
+        {
+            DeleteCalls++;
+            CleanupCalled.TrySetResult();
+            return Task.FromResult(new SnapshotCleanupResult(0, 0));
         }
     }
 }

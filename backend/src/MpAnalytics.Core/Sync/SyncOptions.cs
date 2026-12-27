@@ -10,6 +10,8 @@ public sealed class SyncOptions
 
     public int RawRetentionDays { get; set; } = 90;
 
+    public int SnapshotRetentionDays { get; set; } = 90;
+
     public SyncSchedulingOptions Scheduling { get; set; } = new();
 }
 

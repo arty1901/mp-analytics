@@ -104,6 +104,7 @@ public sealed class ReportEndpointsTests(ApiFactory factory)
         var first = listDocument.RootElement.EnumerateArray().First();
         Assert.Equal(reportId, first.GetProperty("id").GetGuid());
         Assert.Equal("succeeded", first.GetProperty("status").GetString());
+        Assert.Equal(JsonValueKind.Null, first.GetProperty("downloadUrl").ValueKind);
     }
 
     [Fact]

@@ -125,7 +125,7 @@ public static partial class ReportEndpoints
     {
         var jobs = await reportService.ListAsync(ListLimit, cancellationToken);
         return Results.Ok(jobs
-            .Select(job => ReportResponseMapper.ToResponse(job, reportService.GetDownloadUrl(job)))
+            .Select(job => ReportResponseMapper.ToResponse(job, downloadUrl: null))
             .ToList());
     }
 

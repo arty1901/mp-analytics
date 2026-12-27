@@ -40,6 +40,9 @@ public static class IntegrationsServiceCollectionExtensions
                 options => options.RawRetentionDays >= 1,
                 "Sync:RawRetentionDays must be positive.")
             .Validate(
+                options => options.SnapshotRetentionDays >= 1,
+                "Sync:SnapshotRetentionDays must be positive.")
+            .Validate(
                 options => options.Scheduling is not null
                     && !string.IsNullOrWhiteSpace(options.Scheduling.TimeZone)
                     && TimeZoneInfo.TryFindSystemTimeZoneById(
@@ -59,6 +62,7 @@ public static class IntegrationsServiceCollectionExtensions
         services.AddScoped<IAccountRepository, AccountRepository>();
         services.AddScoped<ISyncRunRepository, SyncRunRepository>();
         services.AddScoped<IRawPayloadRepository, RawPayloadRepository>();
+        services.AddScoped<ISnapshotCleanupRepository, SnapshotCleanupRepository>();
         services.AddScoped<ISyncStatusService, SyncStatusService>();
         services.AddScoped<IProductLinkRepository, ProductLinkRepository>();
         services.AddScoped<ProductCatalogService>();

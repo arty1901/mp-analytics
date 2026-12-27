@@ -4,16 +4,70 @@ using MpAnalytics.Core.Sync;
 
 namespace MpAnalytics.Infrastructure.Persistence;
 
-public sealed class SyncStatusService(
-    AppDbContext dbContext,
-    IAccountRepository accountRepository,
-    ISyncRunRepository syncRunRepository) : ISyncStatusService
+public sealed class SyncStatusService(AppDbContext dbContext) : ISyncStatusService
 {
+    private const string StatusRunsSql = """
+        SELECT run.*
+        FROM sync_runs run
+        WHERE run.id IN (
+            SELECT id FROM (
+                SELECT id FROM sync_runs
+                WHERE account_id = {0}
+                ORDER BY started_at DESC
+                LIMIT 10
+            ) recent
+            UNION
+            SELECT id FROM sync_runs
+            WHERE account_id = {0} AND status = 'running'
+            UNION
+            SELECT id FROM (
+                SELECT id FROM sync_runs
+                WHERE account_id = {0} AND status = 'succeeded' AND type = 'full'
+                ORDER BY finished_at DESC NULLS LAST, started_at DESC
+                LIMIT 1
+            ) latest_full
+            UNION
+            SELECT id FROM (
+                SELECT id FROM sync_runs
+                WHERE account_id = {0} AND status = 'succeeded' AND type = 'orders_stocks'
+                ORDER BY finished_at DESC NULLS LAST, started_at DESC
+                LIMIT 1
+            ) latest_orders_stocks
+        )
+        """;
+
     public async Task<SyncStatus> GetAsync(
         Marketplace marketplace,
         CancellationToken cancellationToken)
     {
-        var account = await accountRepository.FindDefaultAsync(marketplace, cancellationToken);
+        var account = await dbContext.Accounts
+            .AsNoTracking()
+            .Where(candidate => candidate.Marketplace == marketplace
+                && candidate.Name == Account.DefaultName)
+            .Select(candidate => new
+            {
+                candidate.Id,
+                candidate.Marketplace,
+                candidate.IsActive,
+                HasCredentials = candidate.EncryptedCredentials != null
+                    && candidate.EncryptedCredentials != "",
+                ProductsUpdatedAt = dbContext.Products
+                    .Where(product => product.AccountId == candidate.Id)
+                    .Max(product => (DateTimeOffset?)product.UpdatedAt),
+                PricesCapturedAt = dbContext.PriceSnapshots
+                    .Where(snapshot => snapshot.AccountId == candidate.Id)
+                    .Max(snapshot => (DateTimeOffset?)snapshot.CapturedAt),
+                StocksCapturedAt = dbContext.StockSnapshots
+                    .Where(snapshot => snapshot.AccountId == candidate.Id)
+                    .Max(snapshot => (DateTimeOffset?)snapshot.CapturedAt),
+                OrdersSyncedAt = dbContext.Orders
+                    .Where(order => order.AccountId == candidate.Id)
+                    .Max(order => (DateTimeOffset?)order.UpdatedAt),
+                SalesSyncedAt = dbContext.Sales
+                    .Where(sale => sale.AccountId == candidate.Id)
+                    .Max(sale => (DateTimeOffset?)sale.UpdatedAt),
+            })
+            .FirstOrDefaultAsync(cancellationToken);
         if (account is null)
         {
             return new SyncStatus(
@@ -26,41 +80,39 @@ public sealed class SyncStatusService(
                 Freshness: new DataFreshness(null, null, null, null, null));
         }
 
-        var activeRun = await syncRunRepository.GetActiveAsync(account.Id, cancellationToken);
-        var recentRuns = await syncRunRepository.GetRecentAsync(account.Id, limit: 10, cancellationToken);
-        var lastSuccessfulFull = await syncRunRepository.GetLatestSuccessfulAsync(
-            account.Id,
-            SyncRunType.Full,
-            cancellationToken);
-        var lastSuccessfulOrdersStocks = await syncRunRepository.GetLatestSuccessfulAsync(
-            account.Id,
-            SyncRunType.OrdersStocks,
-            cancellationToken);
-
-        var freshness = new DataFreshness(
-            await dbContext.Products
-                .Where(product => product.AccountId == account.Id)
-                .MaxAsync(product => (DateTimeOffset?)product.UpdatedAt, cancellationToken),
-            await dbContext.PriceSnapshots
-                .Where(snapshot => snapshot.AccountId == account.Id)
-                .MaxAsync(snapshot => (DateTimeOffset?)snapshot.CapturedAt, cancellationToken),
-            await dbContext.StockSnapshots
-                .Where(snapshot => snapshot.AccountId == account.Id)
-                .MaxAsync(snapshot => (DateTimeOffset?)snapshot.CapturedAt, cancellationToken),
-            await dbContext.Orders
-                .Where(order => order.AccountId == account.Id)
-                .MaxAsync(order => (DateTimeOffset?)order.UpdatedAt, cancellationToken),
-            await dbContext.Sales
-                .Where(sale => sale.AccountId == account.Id)
-                .MaxAsync(sale => (DateTimeOffset?)sale.UpdatedAt, cancellationToken));
+        var runs = await dbContext.SyncRuns
+            .FromSqlRaw(StatusRunsSql, account.Id)
+            .AsNoTracking()
+            .ToListAsync(cancellationToken);
+        var recentRuns = runs
+            .OrderByDescending(run => run.StartedAt)
+            .ThenByDescending(run => run.Id)
+            .Take(10)
+            .ToList();
 
         return new SyncStatus(
-            account,
-            activeRun,
+            new SyncAccount(
+                account.Id,
+                account.Marketplace,
+                account.IsActive,
+                account.HasCredentials),
+            runs.FirstOrDefault(run => run.Status == SyncRunStatus.Running),
             recentRuns.Count > 0 ? recentRuns[0] : null,
-            lastSuccessfulFull,
-            lastSuccessfulOrdersStocks,
+            FindLatestSuccessful(runs, SyncRunType.Full),
+            FindLatestSuccessful(runs, SyncRunType.OrdersStocks),
             recentRuns,
-            freshness);
+            new DataFreshness(
+                account.ProductsUpdatedAt,
+                account.PricesCapturedAt,
+                account.StocksCapturedAt,
+                account.OrdersSyncedAt,
+                account.SalesSyncedAt));
     }
+
+    private static SyncRun? FindLatestSuccessful(IEnumerable<SyncRun> runs, SyncRunType type)
+        => runs
+            .Where(run => run.Status == SyncRunStatus.Succeeded && run.Type == type)
+            .OrderByDescending(run => run.FinishedAt)
+            .ThenByDescending(run => run.StartedAt)
+            .FirstOrDefault();
 }
