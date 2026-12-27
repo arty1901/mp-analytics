@@ -49,7 +49,7 @@ public sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.HasIndex(order => new { order.AccountId, order.ExternalId })
             .IsUnique()
             .HasDatabaseName("ux_orders_account_external");
-        builder.HasIndex(order => new { order.AccountId, order.OrderedAt })
-            .HasDatabaseName("ix_orders_account_ordered_at");
+        builder.HasIndex(order => new { order.AccountId, order.UpdatedAt })
+            .HasDatabaseName("ix_orders_account_updated_at");
     }
 }

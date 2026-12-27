@@ -79,6 +79,8 @@ public sealed class SyncRunConfiguration : IEntityTypeConfiguration<SyncRun>
             .HasDatabaseName("ux_sync_runs_running_account");
         builder.HasIndex(run => new { run.AccountId, run.StartedAt })
             .HasDatabaseName("ix_sync_runs_account_started_at");
+        builder.HasIndex(run => new { run.AccountId, run.Status, run.Type, run.FinishedAt })
+            .HasDatabaseName("ix_sync_runs_account_status_type_finished_at");
         builder.Ignore(run => run.Counts);
     }
 }

@@ -107,5 +107,9 @@ public sealed class SaleConfiguration : IEntityTypeConfiguration<Sale>
             .HasDatabaseName("ux_sales_account_external");
         builder.HasIndex(sale => new { sale.AccountId, sale.SoldAt })
             .HasDatabaseName("ix_sales_account_sold_at");
+        builder.HasIndex(sale => sale.SoldAt)
+            .HasDatabaseName("ix_sales_sold_at");
+        builder.HasIndex(sale => new { sale.AccountId, sale.UpdatedAt })
+            .HasDatabaseName("ix_sales_account_updated_at");
     }
 }

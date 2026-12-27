@@ -62,5 +62,7 @@ public sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
             .HasDatabaseName("ux_products_account_marketplace_external");
         builder.HasIndex(product => new { product.AccountId, product.VendorCode })
             .HasDatabaseName("ix_products_account_vendor_code");
+        builder.HasIndex(product => new { product.AccountId, product.UpdatedAt })
+            .HasDatabaseName("ix_products_account_updated_at");
     }
 }

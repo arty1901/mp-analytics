@@ -108,5 +108,7 @@ public sealed class OrderItemConfiguration : IEntityTypeConfiguration<OrderItem>
         builder.HasIndex(item => new { item.AccountId, item.ExternalId })
             .IsUnique()
             .HasDatabaseName("ux_order_items_account_external");
+        builder.HasIndex(item => item.OrderedAt)
+            .HasDatabaseName("ix_order_items_ordered_at");
     }
 }

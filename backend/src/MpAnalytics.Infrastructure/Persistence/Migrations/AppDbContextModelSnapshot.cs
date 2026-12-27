@@ -216,6 +216,9 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("AccountId", "UpdatedAt")
+                        .HasDatabaseName("ix_products_account_updated_at");
+
                     b.HasIndex("AccountId", "VendorCode")
                         .HasDatabaseName("ix_products_account_vendor_code");
 
@@ -455,8 +458,8 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasDatabaseName("ux_orders_account_external");
 
-                    b.HasIndex("AccountId", "OrderedAt")
-                        .HasDatabaseName("ix_orders_account_ordered_at");
+                    b.HasIndex("AccountId", "UpdatedAt")
+                        .HasDatabaseName("ix_orders_account_updated_at");
 
                     b.ToTable("orders", (string)null);
                 });
@@ -561,6 +564,9 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
                         .HasColumnName("warehouse_name");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("OrderedAt")
+                        .HasDatabaseName("ix_order_items_ordered_at");
 
                     b.HasIndex("ProductId");
 
@@ -825,12 +831,18 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("ProductId");
 
+                    b.HasIndex("SoldAt")
+                        .HasDatabaseName("ix_sales_sold_at");
+
                     b.HasIndex("AccountId", "ExternalId")
                         .IsUnique()
                         .HasDatabaseName("ux_sales_account_external");
 
                     b.HasIndex("AccountId", "SoldAt")
                         .HasDatabaseName("ix_sales_account_sold_at");
+
+                    b.HasIndex("AccountId", "UpdatedAt")
+                        .HasDatabaseName("ix_sales_account_updated_at");
 
                     b.ToTable("sales", (string)null);
                 });
@@ -914,6 +926,9 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("AccountId", "StartedAt")
                         .HasDatabaseName("ix_sync_runs_account_started_at");
+
+                    b.HasIndex("AccountId", "Status", "Type", "FinishedAt")
+                        .HasDatabaseName("ix_sync_runs_account_status_type_finished_at");
 
                     b.ToTable("sync_runs", (string)null);
                 });
