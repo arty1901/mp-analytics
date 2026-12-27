@@ -1,5 +1,13 @@
 <section class="reports">
-  <h1>Отчёты</h1>
+  <div class="page-title-row">
+    <h1>Отчёты</h1>
+    <app-ask-ai-button
+      context="reports"
+      [from]="period().from"
+      [to]="period().to"
+      [marketplace]="marketplace() || null"
+    />
+  </div>
 
   <mat-card appearance="outlined" class="report-form">
     <mat-card-header>

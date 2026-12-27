@@ -1,5 +1,13 @@
 <section class="dashboard-page">
-  <h1>Стоки и OOS</h1>
+  <div class="page-title-row">
+    <h1>Стоки и OOS</h1>
+    <app-ask-ai-button
+      context="dashboards/stocks"
+      [from]="period().from"
+      [to]="period().to"
+      [marketplace]="marketplace() || null"
+    />
+  </div>
 
   <div class="dashboard-filters">
     <app-period-selector [period]="period()" (periodChange)="onPeriodChange($event)" />

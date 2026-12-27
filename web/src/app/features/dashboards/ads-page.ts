@@ -17,6 +17,7 @@ import type { AdCampaignOption, AdsResponse, MarketplaceValue } from '../../core
 import { DashboardsApi } from '../../core/api/dashboards-api.service';
 import { ReportsApi } from '../../core/api/reports-api.service';
 import { problemTitle } from '../../core/http/problem-details';
+import { AskAiButton } from '../../shared/ask-ai-button/ask-ai-button';
 import type { LineChartDatasetInput } from '../../shared/chart/chart-factory';
 import { LineChart } from '../../shared/chart/line-chart';
 import { CountPipe } from '../../shared/format/count.pipe';
@@ -39,6 +40,7 @@ interface FilterChip {
 @Component({
   selector: 'app-ads-page',
   imports: [
+    AskAiButton,
     CountPipe,
     DecimalPipe,
     LineChart,

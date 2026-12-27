@@ -12,10 +12,11 @@ const START_PARAM_ROUTES = new Set([
   'stocks',
   'ads',
   'reports',
+  'ai',
   'settings',
 ]);
 
-const NO_BACK_BUTTON_PATHS = new Set(['/', '', '/summary', '/dashboards']);
+const NO_BACK_BUTTON_PATHS = new Set(['/', '', '/summary', '/dashboards', '/ai']);
 const DASHBOARD_PATHS = new Set(['/assortment', '/stocks', '/ads']);
 
 @Component({

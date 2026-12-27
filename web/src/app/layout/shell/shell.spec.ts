@@ -44,6 +44,7 @@ describe('Shell', () => {
           { path: 'stocks', component: StubPage },
           { path: 'ads', component: StubPage },
           { path: 'reports', component: StubPage },
+          { path: 'ai', component: StubPage },
           { path: 'settings', component: StubPage },
         ]),
       ],
@@ -68,12 +69,16 @@ describe('Shell', () => {
     expect(element.querySelector('.shell-user')?.textContent).toContain('dev');
     expect(
       Array.from(element.querySelectorAll('.shell-nav a')).map((a) => a.textContent?.trim()),
-    ).toEqual(['Сводка', 'Дашборды', 'Отчёты', 'Настройки']);
+    ).toEqual(['Сводка', 'Дашборды', 'Отчёты', 'Настройки', 'ИИ']);
     expect(backButton.hide).toHaveBeenCalled();
 
     await router.navigateByUrl('/dashboards');
     fixture.detectChanges();
     expect(backButton.hide).toHaveBeenCalledTimes(2);
+
+    await router.navigateByUrl('/ai');
+    fixture.detectChanges();
+    expect(backButton.hide).toHaveBeenCalledTimes(3);
 
     await router.navigateByUrl('/stocks');
     fixture.detectChanges();
@@ -95,7 +100,7 @@ describe('Shell', () => {
     fixture.destroy();
   });
 
-  it.each(['reports', 'dashboards', 'assortment', 'stocks', 'ads'])(
+  it.each(['reports', 'dashboards', 'assortment', 'stocks', 'ads', 'ai'])(
     'opens the screen from Telegram start_param %s',
     async (screen) => {
       installTelegram(screen);

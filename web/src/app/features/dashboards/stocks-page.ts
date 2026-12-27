@@ -17,6 +17,7 @@ import type { MarketplaceValue, StocksResponse, StockSku } from '../../core/api/
 import { DashboardsApi } from '../../core/api/dashboards-api.service';
 import { ReportsApi } from '../../core/api/reports-api.service';
 import { problemTitle } from '../../core/http/problem-details';
+import { AskAiButton } from '../../shared/ask-ai-button/ask-ai-button';
 import type { LineChartDatasetInput } from '../../shared/chart/chart-factory';
 import { LineChart } from '../../shared/chart/line-chart';
 import { CountPipe } from '../../shared/format/count.pipe';
@@ -37,6 +38,7 @@ interface FilterChip {
 @Component({
   selector: 'app-stocks-page',
   imports: [
+    AskAiButton,
     CountPipe,
     DecimalPipe,
     LineChart,

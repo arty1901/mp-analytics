@@ -128,7 +128,15 @@ describe('StocksPage', () => {
     await fixture.whenStable();
     const element = fixture.nativeElement as HTMLElement;
     const text = element.textContent ?? '';
+    const askUrl = new URL(
+      element.querySelector<HTMLAnchorElement>('app-ask-ai-button a.ask-ai-button')?.href ?? '',
+    );
 
+    expect(askUrl.pathname).toBe('/ai');
+    expect(askUrl.searchParams.get('context')).toBe('dashboards/stocks');
+    expect(askUrl.searchParams.get('from')).toBe('2026-11-29');
+    expect(askUrl.searchParams.get('to')).toBe('2026-12-28');
+    expect(askUrl.searchParams.has('marketplace')).toBe(false);
     expect(text).toContain('1\u00A0250');
     expect(text).toContain('98\u00A0765,50\u00A0₽');
     expect(text).toContain('без себестоимости: 3 ед.');

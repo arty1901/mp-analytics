@@ -1,5 +1,13 @@
 <section class="summary">
-  <h1>Сводка</h1>
+  <div class="page-title-row">
+    <h1>Сводка</h1>
+    <app-ask-ai-button
+      context="summary"
+      [from]="period().from"
+      [to]="period().to"
+      [marketplace]="marketplace() || null"
+    />
+  </div>
 
   <div class="summary-filters">
     <app-period-selector [period]="period()" (periodChange)="onPeriodChange($event)" />

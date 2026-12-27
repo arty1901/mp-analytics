@@ -17,6 +17,7 @@ import type { DailyMetrics, MarketplaceValue, SummaryResponse } from '../../core
 import { ReportsApi } from '../../core/api/reports-api.service';
 import { SummaryApi } from '../../core/api/summary-api.service';
 import { problemTitle } from '../../core/http/problem-details';
+import { AskAiButton } from '../../shared/ask-ai-button/ask-ai-button';
 import type { LineChartDatasetInput } from '../../shared/chart/chart-factory';
 import { LineChart } from '../../shared/chart/line-chart';
 import { MskDatePipe } from '../../shared/format/msk-date.pipe';
@@ -37,6 +38,7 @@ const TOP_SKU_LIMIT = 20;
 @Component({
   selector: 'app-summary-page',
   imports: [
+    AskAiButton,
     LineChart,
     MatButtonModule,
     MatButtonToggleModule,

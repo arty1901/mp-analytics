@@ -452,3 +452,48 @@ export interface SyncStartResponse {
   status: string;
   startedAt: string;
 }
+
+export type AiColumnFormat = 'text' | 'money' | 'count' | 'percent' | 'number' | 'date';
+
+export interface AiTableColumn {
+  key: string;
+  label: string;
+  format: AiColumnFormat;
+}
+
+export type AiTableRow = Record<string, string>;
+
+export interface AiTable {
+  title: string;
+  columns: AiTableColumn[];
+  rows: AiTableRow[];
+}
+
+export interface AiUsage {
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+  questionsToday: number;
+  dailyLimit: number;
+}
+
+export interface AskAiRequest {
+  question: string;
+  context?: string;
+  from?: string;
+  to?: string;
+  marketplace?: MarketplaceValue;
+}
+
+export interface AskAiResponse {
+  answer: string;
+  table: AiTable | null;
+  tools: string[];
+  usage: AiUsage;
+  cached: boolean;
+  fallback: boolean;
+  from: string;
+  to: string;
+  marketplace: string | null;
+  generatedAt: string;
+}

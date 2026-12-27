@@ -19,6 +19,7 @@ import type {
 } from '../../core/api/api.models';
 import { ReportsApi } from '../../core/api/reports-api.service';
 import { problemTitle } from '../../core/http/problem-details';
+import { AskAiButton } from '../../shared/ask-ai-button/ask-ai-button';
 import { MskDatePipe, MskDateTimePipe } from '../../shared/format/msk-date.pipe';
 import {
   periodForPreset,
@@ -54,6 +55,7 @@ const TYPE_LABELS: Record<string, string> = {
 @Component({
   selector: 'app-reports-page',
   imports: [
+    AskAiButton,
     MatButtonModule,
     MatButtonToggleModule,
     MatCardModule,

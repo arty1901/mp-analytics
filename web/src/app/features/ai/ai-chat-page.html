@@ -1,0 +1,152 @@
+<section class="ai-chat">
+  <div class="page-title-row">
+    <h1>ИИ-ассистент</h1>
+    @if (contextBadge(); as badge) {
+      <span class="ai-context-badge">{{ badge }}</span>
+    }
+  </div>
+
+  <p class="ai-lead">
+    Задайте вопрос о продажах, остатках, рекламе или отзывах — числа рассчитывает детерминированный
+    слой MP Analytics.
+  </p>
+
+  <div class="ai-messages" aria-live="polite" aria-relevant="additions text">
+    @if (messages().length === 0) {
+      <mat-card appearance="outlined" class="ai-welcome">
+        <mat-card-content>
+          <p>Здравствуйте! С чего начнём?</p>
+          <div class="ai-suggestions" role="group" aria-label="Примеры вопросов">
+            @for (question of suggestions; track question) {
+              <button
+                mat-stroked-button
+                type="button"
+                class="ai-suggestion"
+                [disabled]="sending()"
+                (click)="askSuggestion(question)"
+              >
+                {{ question }}
+              </button>
+            }
+          </div>
+        </mat-card-content>
+      </mat-card>
+    }
+
+    @for (message of messages(); track message.id) {
+      @if (message.role === 'user') {
+        <div class="ai-message ai-message-user">
+          <span class="visually-hidden">Вы:</span>
+          <p>{{ message.text }}</p>
+        </div>
+      } @else {
+        <article class="ai-message ai-message-assistant">
+          <span class="visually-hidden">Ответ ИИ:</span>
+          <p class="ai-answer-text">{{ message.text }}</p>
+          @if (message.answer; as answer) {
+            @if (answer.table; as table) {
+              <div
+                class="ai-table-scroll"
+                tabindex="0"
+                role="region"
+                [attr.aria-label]="'Таблица ответа: ' + table.title"
+              >
+                <table class="ai-table">
+                  <caption class="visually-hidden">
+                    {{
+                      table.title
+                    }}
+                  </caption>
+                  <thead>
+                    <tr>
+                      @for (column of table.columns; track column.key) {
+                        <th scope="col">{{ column.label }}</th>
+                      }
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (row of table.rows; track $index) {
+                      <tr>
+                        @for (column of table.columns; track column.key) {
+                          <td [class.ai-cell-numeric]="isNumericFormat(column.format)">
+                            {{ row[column.key] ?? '—' }}
+                          </td>
+                        }
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+            <div class="ai-message-meta">
+              @if (answer.cached) {
+                <span class="ai-meta-badge">Из кэша</span>
+              }
+              @if (answer.fallback) {
+                <span class="ai-meta-badge ai-meta-badge-warn">Резервный ответ</span>
+              }
+              @if (answer.tools.length > 0) {
+                <span class="ai-meta-item">Инструменты: {{ answer.tools.join(', ') }}</span>
+              }
+              <span class="ai-meta-item">
+                Осталось вопросов сегодня: {{ remainingFor(answer) }} из
+                {{ answer.usage.dailyLimit }}
+              </span>
+              <span class="ai-meta-item">
+                Период: {{ answer.from | appMskDate }} – {{ answer.to | appMskDate }}
+              </span>
+            </div>
+          }
+        </article>
+      }
+    }
+
+    @if (sending()) {
+      <div class="ai-loading" aria-live="polite">
+        <mat-spinner diameter="24" />
+        <span>ИИ анализирует данные…</span>
+      </div>
+    }
+  </div>
+
+  @if (error(); as message) {
+    <mat-card appearance="outlined" class="ai-error" role="alert">
+      <mat-card-content>
+        <p>{{ message }}</p>
+      </mat-card-content>
+      <mat-card-actions>
+        <button mat-stroked-button type="button" (click)="retry()" [disabled]="sending()">
+          Повторить
+        </button>
+      </mat-card-actions>
+    </mat-card>
+  }
+
+  <form class="ai-form" (submit)="onSubmit($event)">
+    <label class="visually-hidden" for="ai-question">Вопрос ИИ-ассистенту</label>
+    <textarea
+      id="ai-question"
+      class="ai-input"
+      rows="2"
+      placeholder="Напишите вопрос…"
+      [value]="draft()"
+      [disabled]="sending()"
+      (input)="onDraftInput($event)"
+      (keydown)="onKeydown($event)"
+      aria-describedby="ai-input-hint"
+    ></textarea>
+    <div class="ai-form-row">
+      <span id="ai-input-hint" class="ai-input-hint">
+        Enter — отправить, Shift+Enter — новая строка
+      </span>
+      <button
+        mat-flat-button
+        type="submit"
+        class="ai-send"
+        [disabled]="sending() || draft().trim().length === 0"
+      >
+        {{ sending() ? 'Отправляем…' : 'Отправить' }}
+      </button>
+    </div>
+  </form>
+</section>

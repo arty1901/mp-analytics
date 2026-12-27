@@ -147,7 +147,15 @@ describe('AdsPage', () => {
     await fixture.whenStable();
     const element = fixture.nativeElement as HTMLElement;
     const text = element.textContent ?? '';
+    const askUrl = new URL(
+      element.querySelector<HTMLAnchorElement>('app-ask-ai-button a.ask-ai-button')?.href ?? '',
+    );
 
+    expect(askUrl.pathname).toBe('/ai');
+    expect(askUrl.searchParams.get('context')).toBe('dashboards/ads');
+    expect(askUrl.searchParams.get('from')).toBe('2026-11-29');
+    expect(askUrl.searchParams.get('to')).toBe('2026-12-28');
+    expect(askUrl.searchParams.has('marketplace')).toBe(false);
     expect(text).toContain('29.11.2026 – 28.12.2026');
     expect(text).toContain('1\u00A0200,00\u00A0₽');
     expect(text).toContain('4\u00A0500,00\u00A0₽');

@@ -57,6 +57,12 @@ export const routes: Routes = [
           import('./features/reports/reports-page').then((component) => component.ReportsPage),
       },
       {
+        path: 'ai',
+        title: 'ИИ — MP Analytics',
+        loadComponent: () =>
+          import('./features/ai/ai-chat-page').then((component) => component.AiChatPage),
+      },
+      {
         path: 'settings',
         title: 'Настройки — MP Analytics',
         loadComponent: () =>

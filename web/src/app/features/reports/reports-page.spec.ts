@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { vi } from 'vitest';
 import type { ReportJobResponse } from '../../core/api/api.models';
 import { periodForPreset } from '../../shared/format/period';
@@ -39,7 +40,7 @@ describe('ReportsPage', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
       imports: [ReportsPage],
-      providers: [provideHttpClient(), provideHttpClientTesting()],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
     });
     http = TestBed.inject(HttpTestingController);
   });
@@ -72,7 +73,16 @@ describe('ReportsPage', () => {
     fixture.detectChanges();
     const element = fixture.nativeElement as HTMLElement;
     const text = element.textContent ?? '';
+    const askUrl = new URL(
+      element.querySelector<HTMLAnchorElement>('app-ask-ai-button a.ask-ai-button')?.href ?? '',
+    );
+    const expectedPeriod = periodForPreset(30);
 
+    expect(askUrl.pathname).toBe('/ai');
+    expect(askUrl.searchParams.get('context')).toBe('reports');
+    expect(askUrl.searchParams.get('from')).toBe(expectedPeriod.from);
+    expect(askUrl.searchParams.get('to')).toBe(expectedPeriod.to);
+    expect(askUrl.searchParams.has('marketplace')).toBe(false);
     expect(text).toContain('Готов');
     expect(text).toContain('В очереди');
     expect(text).toContain('Ошибка');
