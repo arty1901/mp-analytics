@@ -2,6 +2,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using MpAnalytics.Core.Accounts;
+using MpAnalytics.Core.Catalog;
 using MpAnalytics.Core.Raw;
 using MpAnalytics.Core.Sync;
 using MpAnalytics.Infrastructure.Integrations.Ozon;
@@ -56,6 +57,8 @@ public static class IntegrationsServiceCollectionExtensions
         services.AddScoped<ISyncRunRepository, SyncRunRepository>();
         services.AddScoped<IRawPayloadRepository, RawPayloadRepository>();
         services.AddScoped<ISyncStatusService, SyncStatusService>();
+        services.AddScoped<IProductLinkRepository, ProductLinkRepository>();
+        services.AddScoped<ProductCatalogService>();
 
         services.AddWbIntegration(configuration);
         services.AddOzonIntegration(configuration);

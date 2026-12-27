@@ -226,6 +226,100 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
                     b.ToTable("products", (string)null);
                 });
 
+            modelBuilder.Entity("MpAnalytics.Core.Catalog.ProductLink", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("ConfirmedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("confirmed_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("MatchRule")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("match_rule");
+
+                    b.Property<Guid>("OzonProductId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("ozon_product_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid>("WbProductId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("wb_product_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OzonProductId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_product_links_active_ozon")
+                        .HasFilter("status <> 'unlinked'");
+
+                    b.HasIndex("Status")
+                        .HasDatabaseName("ix_product_links_status");
+
+                    b.HasIndex("WbProductId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_product_links_active_wb")
+                        .HasFilter("status <> 'unlinked'");
+
+                    b.ToTable("product_links", (string)null);
+                });
+
+            modelBuilder.Entity("MpAnalytics.Core.Catalog.ProductLinkHistory", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("action");
+
+                    b.Property<Guid?>("ActorUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_user_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("LinkId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("link_id");
+
+                    b.Property<string>("MatchRule")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("match_rule");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LinkId", "CreatedAt")
+                        .HasDatabaseName("ix_product_link_history_link_created");
+
+                    b.ToTable("product_link_history", (string)null);
+                });
+
             modelBuilder.Entity("MpAnalytics.Core.Catalog.StockSnapshot", b =>
                 {
                     b.Property<Guid>("Id")
@@ -689,6 +783,30 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
                     b.HasOne("MpAnalytics.Core.Accounts.Account", null)
                         .WithMany()
                         .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("MpAnalytics.Core.Catalog.ProductLink", b =>
+                {
+                    b.HasOne("MpAnalytics.Core.Catalog.Product", null)
+                        .WithMany()
+                        .HasForeignKey("OzonProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("MpAnalytics.Core.Catalog.Product", null)
+                        .WithMany()
+                        .HasForeignKey("WbProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("MpAnalytics.Core.Catalog.ProductLinkHistory", b =>
+                {
+                    b.HasOne("MpAnalytics.Core.Catalog.ProductLink", null)
+                        .WithMany()
+                        .HasForeignKey("LinkId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

@@ -1,4 +1,5 @@
 using MpAnalytics.Core.Accounts;
+using MpAnalytics.Core.Catalog;
 using MpAnalytics.Core.Sync;
 
 namespace MpAnalytics.Infrastructure.Persistence.Configurations;
@@ -72,5 +73,64 @@ internal static class SyncRunConverters
             "manual" => SyncTrigger.Manual,
             "scheduled" => SyncTrigger.Scheduled,
             _ => throw new InvalidOperationException($"Unknown sync trigger '{value}'."),
+        };
+}
+
+internal static class CatalogConverters
+{
+    public static string ToDb(ProductLinkStatus status)
+        => status switch
+        {
+            ProductLinkStatus.Suggested => "suggested",
+            ProductLinkStatus.Confirmed => "confirmed",
+            ProductLinkStatus.Unlinked => "unlinked",
+            _ => throw new InvalidOperationException($"Unknown product link status '{status}'."),
+        };
+
+    public static ProductLinkStatus StatusFromDb(string value)
+        => value switch
+        {
+            "suggested" => ProductLinkStatus.Suggested,
+            "confirmed" => ProductLinkStatus.Confirmed,
+            "unlinked" => ProductLinkStatus.Unlinked,
+            _ => throw new InvalidOperationException($"Unknown product link status '{value}'."),
+        };
+
+    public static string ToDb(ProductLinkMatchRule rule)
+        => rule switch
+        {
+            ProductLinkMatchRule.VendorCode => "vendor_code",
+            ProductLinkMatchRule.Barcode => "barcode",
+            ProductLinkMatchRule.Manual => "manual",
+            _ => throw new InvalidOperationException($"Unknown product link match rule '{rule}'."),
+        };
+
+    public static ProductLinkMatchRule RuleFromDb(string value)
+        => value switch
+        {
+            "vendor_code" => ProductLinkMatchRule.VendorCode,
+            "barcode" => ProductLinkMatchRule.Barcode,
+            "manual" => ProductLinkMatchRule.Manual,
+            _ => throw new InvalidOperationException($"Unknown product link match rule '{value}'."),
+        };
+
+    public static string ToDb(ProductLinkHistoryAction action)
+        => action switch
+        {
+            ProductLinkHistoryAction.Suggested => "suggested",
+            ProductLinkHistoryAction.Confirmed => "confirmed",
+            ProductLinkHistoryAction.Unlinked => "unlinked",
+            ProductLinkHistoryAction.ManualLinked => "manual_linked",
+            _ => throw new InvalidOperationException($"Unknown product link history action '{action}'."),
+        };
+
+    public static ProductLinkHistoryAction ActionFromDb(string value)
+        => value switch
+        {
+            "suggested" => ProductLinkHistoryAction.Suggested,
+            "confirmed" => ProductLinkHistoryAction.Confirmed,
+            "unlinked" => ProductLinkHistoryAction.Unlinked,
+            "manual_linked" => ProductLinkHistoryAction.ManualLinked,
+            _ => throw new InvalidOperationException($"Unknown product link history action '{value}'."),
         };
 }

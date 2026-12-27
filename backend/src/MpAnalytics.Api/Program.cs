@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using MpAnalytics.Api.Auth;
+using MpAnalytics.Api.Catalog;
 using MpAnalytics.Api.Ozon;
 using MpAnalytics.Api.Startup;
 using MpAnalytics.Api.Sync;
@@ -54,6 +55,7 @@ api.MapMeEndpoints();
 api.MapWbSettingsEndpoints();
 api.MapOzonSettingsEndpoints();
 api.MapSyncEndpoints();
+api.MapCatalogEndpoints();
 
 app.Run();
 

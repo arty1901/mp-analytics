@@ -31,6 +31,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
 
     public DbSet<RawPayload> RawPayloads => Set<RawPayload>();
 
+    public DbSet<ProductLink> ProductLinks => Set<ProductLink>();
+
+    public DbSet<ProductLinkHistory> ProductLinkHistories => Set<ProductLinkHistory>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
