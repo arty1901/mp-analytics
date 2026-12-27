@@ -360,6 +360,59 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
                     b.ToTable("stocks_snapshot", (string)null);
                 });
 
+            modelBuilder.Entity("MpAnalytics.Core.Costs.CostHistory", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Cost")
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("cost");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateOnly>("EffectiveFrom")
+                        .HasColumnType("date")
+                        .HasColumnName("effective_from");
+
+                    b.Property<string>("Note")
+                        .HasColumnType("text")
+                        .HasColumnName("note");
+
+                    b.Property<decimal>("OtherCosts")
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("other_costs");
+
+                    b.Property<decimal>("PackagingCost")
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("packaging_cost");
+
+                    b.Property<string>("Sku")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("sku");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Sku", "EffectiveFrom")
+                        .IsUnique()
+                        .HasDatabaseName("ux_cost_history_sku_effective");
+
+                    b.ToTable("cost_history", (string)null);
+                });
+
             modelBuilder.Entity("MpAnalytics.Core.Orders.Order", b =>
                 {
                     b.Property<Guid>("Id")

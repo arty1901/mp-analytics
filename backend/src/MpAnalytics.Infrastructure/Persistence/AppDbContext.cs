@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using MpAnalytics.Core.Accounts;
 using MpAnalytics.Core.Auth;
 using MpAnalytics.Core.Catalog;
+using MpAnalytics.Core.Costs;
 using MpAnalytics.Core.Orders;
 using MpAnalytics.Core.Raw;
 using MpAnalytics.Core.Sales;
@@ -34,6 +35,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<ProductLink> ProductLinks => Set<ProductLink>();
 
     public DbSet<ProductLinkHistory> ProductLinkHistories => Set<ProductLinkHistory>();
+
+    public DbSet<CostHistory> CostHistories => Set<CostHistory>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
