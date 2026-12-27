@@ -245,7 +245,8 @@ internal sealed class OzonSyncRunner(
         SyncProgress progress,
         CancellationToken cancellationToken)
     {
-        var postings = new List<OzonPostingEntry>();
+        var ordersSynced = 0;
+        var salesSynced = 0;
         foreach (var type in PostingTypes)
         {
             var offset = 0;
@@ -266,9 +267,31 @@ internal sealed class OzonSyncRunner(
                     CultureInfo.InvariantCulture,
                     $"offset:{offset}:from:{ordersFrom.UtcDateTime:yyyy-MM-ddTHH:mm:ss}");
                 StoreRawPayload(run, account, endpoint, requestKey, page.RawJson);
-                foreach (var posting in page.Items)
+
+                var orders = page.Items
+                    .SelectMany(posting => BuildOrderItems(type, posting))
+                    .ToList();
+                ordersSynced += await Store.UpsertOrdersAsync(
+                    account,
+                    Marketplace.Ozon,
+                    orders,
+                    now,
+                    cancellationToken);
+                progress.Set(progress.Counts with { Orders = ordersSynced });
+
+                var sales = page.Items
+                    .Where(posting => IsDelivered(posting.Status))
+                    .SelectMany(posting => BuildSales(type, posting))
+                    .ToList();
+                if (sales.Count > 0)
                 {
-                    postings.Add(new OzonPostingEntry(type, posting));
+                    salesSynced += await Store.UpsertSalesAsync(
+                        account,
+                        Marketplace.Ozon,
+                        sales,
+                        now,
+                        cancellationToken);
+                    progress.Set(progress.Counts with { Sales = salesSynced });
                 }
 
                 if (!page.HasMore || page.Items.Count == 0)
@@ -279,29 +302,6 @@ internal sealed class OzonSyncRunner(
                 offset += page.Items.Count;
             }
         }
-
-        var orders = postings
-            .SelectMany(entry => BuildOrderItems(entry.Type, entry.Posting))
-            .ToList();
-        var ordersSynced = await Store.UpsertOrdersAsync(
-            account,
-            Marketplace.Ozon,
-            orders,
-            now,
-            cancellationToken);
-        progress.Set(progress.Counts with { Orders = ordersSynced });
-
-        var sales = postings
-            .Where(entry => IsDelivered(entry.Posting.Status))
-            .SelectMany(entry => BuildSales(entry.Type, entry.Posting))
-            .ToList();
-        var salesSynced = await Store.UpsertSalesAsync(
-            account,
-            Marketplace.Ozon,
-            sales,
-            now,
-            cancellationToken);
-        progress.Set(progress.Counts with { Sales = salesSynced });
     }
 
     private static IEnumerable<OrderSyncData> BuildOrderItems(
@@ -390,6 +390,4 @@ internal sealed class OzonSyncRunner(
 
     private static decimal RoundMoney(decimal value)
         => decimal.Round(value, 2, MidpointRounding.AwayFromZero);
-
-    private sealed record OzonPostingEntry(OzonPostingType Type, OzonPosting Posting);
 }

@@ -127,6 +127,7 @@ internal sealed class SyncUpsertStore(AppDbContext dbContext)
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        dbContext.ChangeTracker.Clear();
         return products.Count;
     }
 
@@ -183,6 +184,7 @@ internal sealed class SyncUpsertStore(AppDbContext dbContext)
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        dbContext.ChangeTracker.Clear();
         return prices.Count;
     }
 
@@ -238,6 +240,7 @@ internal sealed class SyncUpsertStore(AppDbContext dbContext)
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        dbContext.ChangeTracker.Clear();
         return stocks.Count;
     }
 
@@ -351,6 +354,7 @@ internal sealed class SyncUpsertStore(AppDbContext dbContext)
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        dbContext.ChangeTracker.Clear();
         return orders.Count;
     }
 
@@ -419,6 +423,7 @@ internal sealed class SyncUpsertStore(AppDbContext dbContext)
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        dbContext.ChangeTracker.Clear();
         return sales.Count;
     }
 

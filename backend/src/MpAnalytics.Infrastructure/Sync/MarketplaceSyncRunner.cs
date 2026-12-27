@@ -141,7 +141,7 @@ internal abstract partial class MarketplaceSyncRunner(
             var counts = progress.Counts;
             var finishedAt = timeProvider.GetUtcNow();
             run.Complete(counts, finishedAt);
-            await dbContext.SaveChangesAsync(cancellationToken);
+            await syncRunRepository.SaveAsync(run, cancellationToken);
             LogSyncSucceeded(
                 logger,
                 DisplayName,
@@ -210,7 +210,7 @@ internal abstract partial class MarketplaceSyncRunner(
         try
         {
             run.Fail(errorMessage, counts, timeProvider.GetUtcNow());
-            await dbContext.SaveChangesAsync(CancellationToken.None);
+            await syncRunRepository.SaveAsync(run, CancellationToken.None);
         }
         catch (Exception exception)
         {
