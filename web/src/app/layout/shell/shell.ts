@@ -25,6 +25,7 @@ const START_PARAM_ROUTES: Record<string, string> = {
   supplies: '/dashboards/supplies',
   prices: '/dashboards/prices',
   reports: '/reports',
+  costs: '/costs',
   ai: '/ai',
   settings: '/settings',
 };

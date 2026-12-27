@@ -93,6 +93,12 @@ export const routes: Routes = [
           import('./features/reports/reports-page').then((component) => component.ReportsPage),
       },
       {
+        path: 'costs',
+        title: 'Себестоимость — MP Analytics',
+        loadComponent: () =>
+          import('./features/costs/costs-page').then((component) => component.CostsPage),
+      },
+      {
         path: 'ai',
         title: 'ИИ — MP Analytics',
         loadComponent: () =>

@@ -1,0 +1,395 @@
+<section class="dashboard-page costs-page">
+  <div class="page-title-row">
+    <h1>Себестоимость</h1>
+  </div>
+
+  <p class="dashboard-lead">
+    Загрузите файл XLSX, CSV или 1С (до 2 МБ и 5000 строк) либо внесите себестоимость вручную.
+    Валидные строки импортируются, ошибки показываются в отчёте.
+  </p>
+
+  <mat-card appearance="outlined" class="dashboard-section costs-import-card">
+    <mat-card-header>
+      <mat-card-title>Импорт из файла</mat-card-title>
+    </mat-card-header>
+    <mat-card-content>
+      <p class="dashboard-table-hint">
+        Поддерживаются XLSX, CSV и 1С-файлы с разделителями «;», «,» или табуляцией. Скачайте
+        шаблон, чтобы увидеть формат колонок.
+      </p>
+      <div class="costs-import-controls">
+        <button
+          mat-stroked-button
+          type="button"
+          [disabled]="templateBusy()"
+          (click)="downloadTemplate()"
+        >
+          {{ templateBusy() ? 'Получаем шаблон…' : 'Скачать шаблон XLSX' }}
+        </button>
+        <label class="filter-field costs-file-field">
+          <span>Файл себестоимости</span>
+          <input
+            #fileInput
+            type="file"
+            accept=".xlsx,.csv,.txt"
+            aria-label="Выбрать файл себестоимости"
+            (change)="onFileSelected($event)"
+          />
+        </label>
+        @if (selectedFile(); as file) {
+          <span class="dashboard-kpi-sub">Выбран файл: {{ file.name }}</span>
+        }
+      </div>
+      @if (importNotice()) {
+        <p class="dashboard-notice" role="status">{{ importNotice() }}</p>
+      }
+      @if (importError()) {
+        <p class="dashboard-error-text" role="alert">{{ importError() }}</p>
+      }
+      @if (importResult(); as result) {
+        <div class="costs-import-result">
+          <p class="dashboard-kpi-sub">
+            {{ result.fileName }} · всего строк: {{ result.totalRows | appCount }} · добавлено:
+            {{ result.createdCount | appCount }} · обновлено: {{ result.updatedCount | appCount }} ·
+            ошибок: {{ result.failedCount | appCount }}
+          </p>
+          @if (result.errors.length > 0) {
+            <p class="dashboard-table-hint">Прокрутите таблицу вбок, чтобы увидеть все колонки.</p>
+            <div
+              class="dashboard-table-scroll"
+              tabindex="0"
+              role="region"
+              aria-label="Ошибки импорта себестоимости"
+            >
+              <table class="dashboard-table">
+                <caption class="visually-hidden">
+                  Строки файла себестоимости, которые не удалось импортировать
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Строка</th>
+                    <th scope="col">SKU</th>
+                    <th scope="col">Ошибка</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (error of result.errors; track $index) {
+                    <tr>
+                      <td>{{ error.rowNumber }}</td>
+                      <td class="cell-ellipsis" [title]="error.sku ?? ''">
+                        {{ error.sku ?? '—' }}
+                      </td>
+                      <td class="cell-wrap">{{ error.message }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        </div>
+      }
+    </mat-card-content>
+    <mat-card-actions>
+      <button
+        mat-flat-button
+        type="button"
+        [disabled]="importing() || selectedFile() === null"
+        (click)="importSelectedFile(fileInput)"
+      >
+        {{ importing() ? 'Загружаем…' : 'Загрузить файл' }}
+      </button>
+    </mat-card-actions>
+  </mat-card>
+
+  <mat-card appearance="outlined" class="dashboard-section costs-manual-card">
+    <mat-card-header>
+      <mat-card-title>Ручная себестоимость</mat-card-title>
+    </mat-card-header>
+    <mat-card-content>
+      <div class="dashboard-filter-grid">
+        <label class="filter-field">
+          <span>SKU</span>
+          <input
+            name="costSku"
+            type="text"
+            placeholder="Артикул или SKU"
+            [value]="formSku()"
+            (input)="onSkuInput($event)"
+          />
+        </label>
+        <label class="filter-field">
+          <span>Себестоимость, ₽</span>
+          <input
+            name="costValue"
+            type="number"
+            min="0"
+            step="0.01"
+            inputmode="decimal"
+            [value]="formCost()"
+            (input)="onCostInput($event)"
+          />
+        </label>
+        <label class="filter-field">
+          <span>Упаковка, ₽</span>
+          <input
+            name="costPackaging"
+            type="number"
+            min="0"
+            step="0.01"
+            inputmode="decimal"
+            [value]="formPackaging()"
+            (input)="onPackagingInput($event)"
+          />
+        </label>
+        <label class="filter-field">
+          <span>Прочие расходы, ₽</span>
+          <input
+            name="costOther"
+            type="number"
+            min="0"
+            step="0.01"
+            inputmode="decimal"
+            [value]="formOther()"
+            (input)="onOtherInput($event)"
+          />
+        </label>
+        <label class="filter-field">
+          <span>Действует с</span>
+          <input
+            name="costEffectiveFrom"
+            type="date"
+            [value]="formEffectiveFrom()"
+            (input)="onEffectiveFromInput($event)"
+          />
+        </label>
+        <label class="filter-field">
+          <span>Заметка</span>
+          <input
+            name="costNote"
+            type="text"
+            placeholder="Необязательно"
+            [value]="formNote()"
+            (input)="onNoteInput($event)"
+          />
+        </label>
+      </div>
+      @if (formNotice()) {
+        <p class="dashboard-notice" role="status">{{ formNotice() }}</p>
+      }
+      @if (formError()) {
+        <p class="dashboard-error-text" role="alert">{{ formError() }}</p>
+      }
+    </mat-card-content>
+    <mat-card-actions>
+      <button mat-flat-button type="button" [disabled]="formBusy()" (click)="saveCost()">
+        {{ formBusy() ? 'Сохраняем…' : 'Сохранить' }}
+      </button>
+      <button mat-stroked-button type="button" [disabled]="formBusy()" (click)="clearForm()">
+        Очистить
+      </button>
+    </mat-card-actions>
+  </mat-card>
+
+  <mat-card appearance="outlined" class="dashboard-section">
+    <mat-card-header>
+      <mat-card-title>Текущие себестоимости</mat-card-title>
+    </mat-card-header>
+    <mat-card-content>
+      @if (costsError()) {
+        <p class="dashboard-error-text" role="alert">{{ costsError() }}</p>
+        <button mat-stroked-button type="button" (click)="loadCurrent()">Повторить</button>
+      } @else if (costsLoading() && costs().length === 0) {
+        <div class="dashboard-loading" aria-live="polite">
+          <mat-spinner diameter="28" />
+          <span>Загружаем себестоимости…</span>
+        </div>
+      } @else if (costs().length === 0) {
+        <p class="dashboard-empty">
+          Себестоимости ещё не заданы. Загрузите файл или добавьте запись вручную.
+        </p>
+      } @else {
+        <p class="dashboard-kpi-sub">Записей: {{ costsCount() | appCount }}</p>
+        <p class="dashboard-table-hint">Прокрутите таблицу вбок, чтобы увидеть все колонки.</p>
+        <div
+          class="dashboard-table-scroll"
+          tabindex="0"
+          role="region"
+          aria-label="Таблица текущих себестоимостей"
+        >
+          <table class="dashboard-table">
+            <caption class="visually-hidden">
+              Текущие себестоимости по SKU
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">SKU</th>
+                <th scope="col">Себестоимость</th>
+                <th scope="col">Упаковка</th>
+                <th scope="col">Прочие</th>
+                <th scope="col">Итого за ед.</th>
+                <th scope="col">Действует с</th>
+                <th scope="col">Заметка</th>
+                <th scope="col">Обновлено</th>
+                <th scope="col">Действия</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of costs(); track row.id) {
+                <tr>
+                  <td class="cell-ellipsis" [title]="row.sku">{{ row.sku }}</td>
+                  <td>{{ row.cost | appMoney }}</td>
+                  <td>{{ row.packagingCost | appMoney }}</td>
+                  <td>{{ row.otherCosts | appMoney }}</td>
+                  <td>{{ row.totalUnitCost | appMoney }}</td>
+                  <td>{{ row.effectiveFrom | appMskDate }}</td>
+                  <td class="cell-ellipsis" [title]="row.note ?? ''">{{ row.note ?? '—' }}</td>
+                  <td>{{ row.updatedAt ?? row.createdAt | appMskDateTime }}</td>
+                  <td>
+                    <button
+                      mat-stroked-button
+                      type="button"
+                      [attr.aria-label]="'Изменить ' + row.sku"
+                      (click)="editCost(row)"
+                    >
+                      Изменить
+                    </button>
+                    <button
+                      mat-stroked-button
+                      type="button"
+                      [attr.aria-label]="'История ' + row.sku"
+                      (click)="loadSkuHistory(row.sku)"
+                    >
+                      История
+                    </button>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </mat-card-content>
+  </mat-card>
+
+  @if (historySku(); as sku) {
+    <mat-card appearance="outlined" class="dashboard-section costs-history-card">
+      <mat-card-header>
+        <mat-card-title>История SKU {{ sku }}</mat-card-title>
+      </mat-card-header>
+      <mat-card-content>
+        @if (historyLoading()) {
+          <div class="dashboard-loading" aria-live="polite">
+            <mat-spinner diameter="28" />
+            <span>Загружаем историю…</span>
+          </div>
+        } @else if (historyError()) {
+          <p class="dashboard-error-text" role="alert">{{ historyError() }}</p>
+        } @else if (selectedHistory(); as history) {
+          <div
+            class="dashboard-table-scroll"
+            tabindex="0"
+            role="region"
+            aria-label="История себестоимости по SKU"
+          >
+            <table class="dashboard-table">
+              <caption class="visually-hidden">
+                История себестоимости SKU
+                {{
+                  sku
+                }}
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Действует с</th>
+                  <th scope="col">Себестоимость</th>
+                  <th scope="col">Упаковка</th>
+                  <th scope="col">Прочие</th>
+                  <th scope="col">Итого за ед.</th>
+                  <th scope="col">Заметка</th>
+                  <th scope="col">Обновлено</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of history.history; track row.id) {
+                  <tr>
+                    <td>{{ row.effectiveFrom | appMskDate }}</td>
+                    <td>{{ row.cost | appMoney }}</td>
+                    <td>{{ row.packagingCost | appMoney }}</td>
+                    <td>{{ row.otherCosts | appMoney }}</td>
+                    <td>{{ row.totalUnitCost | appMoney }}</td>
+                    <td class="cell-ellipsis" [title]="row.note ?? ''">
+                      {{ row.note ?? '—' }}
+                    </td>
+                    <td>{{ row.updatedAt ?? row.createdAt | appMskDateTime }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </mat-card-content>
+      <mat-card-actions>
+        <button mat-stroked-button type="button" (click)="closeHistory()">Закрыть</button>
+      </mat-card-actions>
+    </mat-card>
+  }
+
+  <mat-card appearance="outlined" class="dashboard-section costs-journal-card">
+    <mat-card-header>
+      <mat-card-title>Журнал импортов</mat-card-title>
+    </mat-card-header>
+    <mat-card-content>
+      @if (importsError()) {
+        <p class="dashboard-error-text" role="alert">{{ importsError() }}</p>
+        <button mat-stroked-button type="button" (click)="loadImports()">Повторить</button>
+      } @else if (importsLoading() && imports().length === 0) {
+        <div class="dashboard-loading" aria-live="polite">
+          <mat-spinner diameter="28" />
+          <span>Загружаем журнал импортов…</span>
+        </div>
+      } @else if (imports().length === 0) {
+        <p class="dashboard-empty">Импортов ещё не было</p>
+      } @else {
+        <p class="dashboard-table-hint">Прокрутите таблицу вбок, чтобы увидеть все колонки.</p>
+        <div
+          class="dashboard-table-scroll"
+          tabindex="0"
+          role="region"
+          aria-label="Журнал импортов себестоимости"
+        >
+          <table class="dashboard-table">
+            <caption class="visually-hidden">
+              История импортов файлов себестоимости
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Дата</th>
+                <th scope="col">Файл</th>
+                <th scope="col">Формат</th>
+                <th scope="col">Автор</th>
+                <th scope="col">Строк</th>
+                <th scope="col">Добавлено</th>
+                <th scope="col">Обновлено</th>
+                <th scope="col">Ошибок</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (item of imports(); track item.id) {
+                <tr>
+                  <td>{{ item.createdAt | appMskDateTime }}</td>
+                  <td class="cell-ellipsis" [title]="item.fileName">{{ item.fileName }}</td>
+                  <td>{{ item.format }}</td>
+                  <td [title]="item.importedBy ?? ''">{{ shortId(item.importedBy) }}</td>
+                  <td>{{ item.totalRows | appCount }}</td>
+                  <td>{{ item.createdCount | appCount }}</td>
+                  <td>{{ item.updatedCount | appCount }}</td>
+                  <td>{{ item.failedCount | appCount }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </mat-card-content>
+  </mat-card>
+</section>

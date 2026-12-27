@@ -881,6 +881,13 @@ export interface SyncCounts {
   orders: number;
   sales: number;
   ads: number;
+  funnel: number;
+  reviews: number;
+  questions: number;
+  searchQueries: number;
+  financeOperations: number;
+  supplies: number;
+  competitorPrices: number;
 }
 
 export interface SyncRun {
@@ -909,6 +916,13 @@ export interface SyncFreshness {
   ordersSyncedAt: string | null;
   salesSyncedAt: string | null;
   adsSyncedAt: string | null;
+  funnelSyncedAt: string | null;
+  reviewsSyncedAt: string | null;
+  questionsSyncedAt: string | null;
+  searchQueriesSyncedAt: string | null;
+  financeSyncedAt: string | null;
+  suppliesSyncedAt: string | null;
+  competitorPricesSyncedAt: string | null;
 }
 
 export interface SyncStatusResponse {
@@ -971,4 +985,117 @@ export interface AskAiResponse {
   to: string;
   marketplace: string | null;
   generatedAt: string;
+}
+
+export type AlertType =
+  | 'oos'
+  | 'sales_drop'
+  | 'revenue_drop'
+  | 'drr_high'
+  | 'rating_low'
+  | 'returns_growth'
+  | 'fine'
+  | 'sync_failure'
+  | 'price_low';
+
+export interface SaveAlertRuleRequest {
+  type: AlertType;
+  name: string | null;
+  marketplace: MarketplaceValue | null;
+  isEnabled: boolean;
+  threshold: number;
+  windowDays: number;
+  cooldownMinutes: number;
+  chatId: number | null;
+}
+
+export interface AlertRule {
+  id: string;
+  type: AlertType;
+  typeLabel: string;
+  name: string;
+  marketplace: string | null;
+  isEnabled: boolean;
+  threshold: number;
+  windowDays: number;
+  cooldownMinutes: number;
+  chatId: number | null;
+  lastTriggeredAt: string | null;
+  createdBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AlertEvent {
+  id: string;
+  ruleId: string | null;
+  type: AlertType;
+  typeLabel: string;
+  severity: 'warning' | 'critical' | string;
+  marketplace: string | null;
+  title: string;
+  message: string;
+  triggerValue: number | null;
+  thresholdValue: number | null;
+  entityKey: string | null;
+  triggeredAt: string;
+  deliveredAt: string | null;
+  deliveryError: string | null;
+}
+
+export interface AlertCheckResponse {
+  rulesChecked: number;
+  triggered: number;
+  delivered: number;
+  skipped: number;
+  errors: number;
+  checkedAt: string;
+  events: AlertEvent[];
+}
+
+export interface CostHistory {
+  id: string;
+  sku: string;
+  cost: number;
+  packagingCost: number;
+  otherCosts: number;
+  totalUnitCost: number;
+  effectiveFrom: string;
+  note: string | null;
+  createdBy: string | null;
+  createdAt: string;
+  updatedAt: string | null;
+}
+
+export interface CostSku {
+  sku: string;
+  current: CostHistory | null;
+  history: CostHistory[];
+}
+
+export interface SetCostRequest {
+  cost: number;
+  packagingCost: number;
+  otherCosts: number;
+  effectiveFrom: string | null;
+  note: string | null;
+}
+
+export interface CostImportError {
+  rowNumber: number;
+  sku: string | null;
+  message: string;
+}
+
+export interface CostImport {
+  id: string;
+  fileName: string;
+  format: string;
+  importedBy: string | null;
+  totalRows: number;
+  createdCount: number;
+  updatedCount: number;
+  failedCount: number;
+  errors: CostImportError[];
+  createdAt: string;
 }

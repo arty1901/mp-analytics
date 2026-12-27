@@ -11,7 +11,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatButtonToggleModule, type MatButtonToggleChange } from '@angular/material/button-toggle';
 import { MatCardModule } from '@angular/material/card';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { EMPTY, catchError, map, of, switchMap } from 'rxjs';
 import type { DailyMetrics, MarketplaceValue, SummaryResponse } from '../../core/api/api.models';
 import { ReportsApi } from '../../core/api/reports-api.service';
@@ -48,6 +48,7 @@ const TOP_SKU_LIMIT = 20;
     MoneyPipe,
     PercentPipe,
     PeriodSelector,
+    RouterLink,
     SignedPercentPipe,
   ],
   templateUrl: './summary-page.html',

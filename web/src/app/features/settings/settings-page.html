@@ -1,9 +1,14 @@
 <section class="settings">
   <header class="settings-header">
-    <h1>Настройки</h1>
-    @if (username()) {
-      <p class="settings-user">Пользователь: {{ username() }}</p>
-    }
+    <div class="settings-header-row">
+      <div>
+        <h1>Настройки</h1>
+        @if (username()) {
+          <p class="settings-user">Пользователь: {{ username() }}</p>
+        }
+      </div>
+      <a mat-stroked-button routerLink="/costs">Себестоимость</a>
+    </div>
   </header>
 
   <mat-card appearance="outlined" class="settings-card wb-card">
@@ -212,7 +217,11 @@
             <p class="sync-counts">
               Товары {{ run.counts.products }} · цены {{ run.counts.prices }} · остатки
               {{ run.counts.stocks }} · заказы {{ run.counts.orders }} · продажи
-              {{ run.counts.sales }} · реклама {{ run.counts.ads }}
+              {{ run.counts.sales }} · реклама {{ run.counts.ads }} · воронка
+              {{ run.counts.funnel }} · отзывы {{ run.counts.reviews }} · вопросы
+              {{ run.counts.questions }} · поиск {{ run.counts.searchQueries }} · финансы
+              {{ run.counts.financeOperations }} · поставки {{ run.counts.supplies }} · конкуренты
+              {{ run.counts.competitorPrices }}
             </p>
             @if (run.error) {
               <p class="settings-error" role="alert">{{ run.error }}</p>
@@ -221,10 +230,21 @@
             <p class="settings-hint">Синхронизаций ещё не было</p>
           }
           <p class="settings-hint">
-            Свежесть: товары {{ status.freshness.productsUpdatedAt | appMskDateTime }} · заказы
+            Свежесть продаж: товары {{ status.freshness.productsUpdatedAt | appMskDateTime }} · цены
+            {{ status.freshness.pricesCapturedAt | appMskDateTime }} · остатки
+            {{ status.freshness.stocksCapturedAt | appMskDateTime }} · заказы
             {{ status.freshness.ordersSyncedAt | appMskDateTime }} · продажи
             {{ status.freshness.salesSyncedAt | appMskDateTime }} · реклама
             {{ status.freshness.adsSyncedAt | appMskDateTime }}
+          </p>
+          <p class="settings-hint">
+            Свежесть аналитики: воронка {{ status.freshness.funnelSyncedAt | appMskDateTime }} ·
+            отзывы {{ status.freshness.reviewsSyncedAt | appMskDateTime }} · вопросы
+            {{ status.freshness.questionsSyncedAt | appMskDateTime }} · поиск
+            {{ status.freshness.searchQueriesSyncedAt | appMskDateTime }} · финансы
+            {{ status.freshness.financeSyncedAt | appMskDateTime }} · поставки
+            {{ status.freshness.suppliesSyncedAt | appMskDateTime }} · конкуренты
+            {{ status.freshness.competitorPricesSyncedAt | appMskDateTime }}
           </p>
         } @else if (card.state.loading) {
           <p class="settings-hint">Загружаем статус…</p>
@@ -259,8 +279,297 @@
     </mat-card>
   }
 
+  <h2>Алерты</h2>
+
+  <mat-card appearance="outlined" class="settings-card alerts-card">
+    <mat-card-header>
+      <mat-card-title>Правила алертов</mat-card-title>
+    </mat-card-header>
+    <mat-card-content>
+      <p class="settings-hint">
+        Правила проверяются по расписанию. Получатели — chat ID правила или активные пользователи
+        allowlist с Telegram ID.
+      </p>
+      @if (alertsError()) {
+        <p class="settings-error" role="alert">{{ alertsError() }}</p>
+        <div class="settings-retry">
+          <button mat-stroked-button type="button" (click)="loadAlerts()">Повторить</button>
+        </div>
+      } @else if (alertsLoading() && alertRules().length === 0) {
+        <p class="settings-hint">Загружаем правила…</p>
+      } @else if (alertRules().length === 0) {
+        <p class="settings-hint">Правил пока нет. Создайте первое правило ниже.</p>
+      } @else {
+        <ul class="alert-rule-list">
+          @for (rule of alertRules(); track rule.id) {
+            <li class="alert-rule" [attr.data-rule-id]="rule.id">
+              <div class="alert-rule-main">
+                <div class="alert-rule-head">
+                  <strong>{{ rule.name }}</strong>
+                  <span class="flag-badge">{{ rule.typeLabel }}</span>
+                  <span class="flag-badge">{{ alertMarketplaceLabel(rule.marketplace) }}</span>
+                </div>
+                <p class="alert-rule-meta">
+                  {{ alertThresholdText(rule) }} · окно {{ rule.windowDays }} дн. · кулдаун
+                  {{ rule.cooldownMinutes }} мин.
+                  @if (rule.chatId) {
+                    · чат {{ rule.chatId }}
+                  }
+                  @if (rule.lastTriggeredAt) {
+                    · срабатывало {{ rule.lastTriggeredAt | appMskDateTime }}
+                  }
+                </p>
+              </div>
+              <div class="alert-rule-actions">
+                <button
+                  type="button"
+                  class="alert-switch"
+                  role="switch"
+                  [attr.aria-checked]="rule.isEnabled"
+                  [attr.aria-label]="
+                    (rule.isEnabled ? 'Выключить правило ' : 'Включить правило ') + rule.name
+                  "
+                  [disabled]="alertsBusy() !== null"
+                  (click)="toggleAlertRule(rule)"
+                >
+                  {{ rule.isEnabled ? 'Вкл' : 'Выкл' }}
+                </button>
+                <button
+                  mat-stroked-button
+                  type="button"
+                  [disabled]="alertsBusy() !== null"
+                  (click)="editAlertRule(rule)"
+                >
+                  Изменить
+                </button>
+                @if (deletingRuleId() === rule.id) {
+                  <button
+                    mat-flat-button
+                    type="button"
+                    [disabled]="alertsBusy() !== null"
+                    (click)="deleteAlertRule(rule)"
+                  >
+                    Подтвердить
+                  </button>
+                  <button
+                    mat-stroked-button
+                    type="button"
+                    [disabled]="alertsBusy() !== null"
+                    (click)="cancelDeleteAlertRule()"
+                  >
+                    Отмена
+                  </button>
+                } @else {
+                  <button
+                    mat-stroked-button
+                    type="button"
+                    [disabled]="alertsBusy() !== null"
+                    (click)="requestDeleteAlertRule(rule.id)"
+                  >
+                    Удалить
+                  </button>
+                }
+              </div>
+            </li>
+          }
+        </ul>
+      }
+      @if (alertsActionError()) {
+        <p class="settings-error" role="alert">{{ alertsActionError() }}</p>
+      }
+      @if (alertsNotice()) {
+        <p class="settings-notice" role="status">{{ alertsNotice() }}</p>
+      }
+      @if (alertCheckSummary()) {
+        <p class="settings-notice" role="status">{{ alertCheckSummary() }}</p>
+      }
+    </mat-card-content>
+    <mat-card-actions>
+      <button
+        mat-flat-button
+        type="button"
+        [disabled]="alertsBusy() !== null"
+        (click)="runAlertCheck()"
+      >
+        {{ alertsBusy() === 'check' ? 'Проверяем…' : 'Проверить сейчас' }}
+      </button>
+      <button
+        mat-stroked-button
+        type="button"
+        [disabled]="alertsLoading() || eventsLoading()"
+        (click)="reloadAlertsSection()"
+      >
+        Обновить
+      </button>
+    </mat-card-actions>
+  </mat-card>
+
+  <mat-card appearance="outlined" class="settings-card alerts-form-card">
+    <mat-card-header>
+      <mat-card-title>{{
+        alertEditingId() ? 'Редактирование правила' : 'Новое правило'
+      }}</mat-card-title>
+    </mat-card-header>
+    <mat-card-content>
+      <div class="alert-form-grid">
+        <label class="field">
+          <span>Тип алерта</span>
+          <select name="alertType" [value]="alertFormType()" (change)="onAlertTypeChange($event)">
+            @for (option of alertTypeOptions; track option.value) {
+              <option [value]="option.value">{{ option.label }}</option>
+            }
+          </select>
+        </label>
+        <label class="field">
+          <span>Название</span>
+          <input
+            name="alertName"
+            type="text"
+            autocomplete="off"
+            placeholder="Необязательно"
+            [value]="alertFormName()"
+            (input)="onAlertNameInput($event)"
+          />
+        </label>
+        <label class="field">
+          <span>Маркетплейс</span>
+          <select
+            name="alertMarketplace"
+            [value]="alertFormMarketplace()"
+            (change)="onAlertMarketplaceChange($event)"
+          >
+            <option value="">Все</option>
+            <option value="wb">WB</option>
+            <option value="ozon">Ozon</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>{{ alertTypeMeta().thresholdLabel }}, {{ alertTypeMeta().unit }}</span>
+          <input
+            name="alertThreshold"
+            type="number"
+            step="0.01"
+            inputmode="decimal"
+            [value]="alertFormThreshold()"
+            (input)="onAlertThresholdInput($event)"
+          />
+        </label>
+        <label class="field">
+          <span>Окно, дней (1–90)</span>
+          <input
+            name="alertWindowDays"
+            type="number"
+            min="1"
+            max="90"
+            step="1"
+            inputmode="numeric"
+            [value]="alertFormWindowDays()"
+            (input)="onAlertWindowInput($event)"
+          />
+        </label>
+        <label class="field">
+          <span>Кулдаун, минут (0–43200)</span>
+          <input
+            name="alertCooldownMinutes"
+            type="number"
+            min="0"
+            max="43200"
+            step="1"
+            inputmode="numeric"
+            [value]="alertFormCooldownMinutes()"
+            (input)="onAlertCooldownInput($event)"
+          />
+        </label>
+        <label class="field">
+          <span>Chat ID (необязательно)</span>
+          <input
+            name="alertChatId"
+            type="text"
+            inputmode="numeric"
+            autocomplete="off"
+            placeholder="Например, 123456789"
+            [value]="alertFormChatId()"
+            (input)="onAlertChatIdInput($event)"
+          />
+        </label>
+      </div>
+      <p class="settings-hint">
+        {{ alertTypeMeta().hint }}. Если Chat ID не указан, алерты получат активные пользователи
+        allowlist с Telegram ID.
+      </p>
+      @if (alertFormError()) {
+        <p class="settings-error" role="alert">{{ alertFormError() }}</p>
+      }
+      @if (alertFormNotice()) {
+        <p class="settings-notice" role="status">{{ alertFormNotice() }}</p>
+      }
+    </mat-card-content>
+    <mat-card-actions>
+      <button
+        mat-flat-button
+        type="button"
+        [disabled]="alertsBusy() !== null"
+        (click)="saveAlertRule()"
+      >
+        {{ alertEditingId() ? 'Сохранить правило' : 'Создать правило' }}
+      </button>
+      @if (alertEditingId()) {
+        <button
+          mat-stroked-button
+          type="button"
+          [disabled]="alertsBusy() !== null"
+          (click)="cancelAlertEdit()"
+        >
+          Отмена
+        </button>
+      }
+    </mat-card-actions>
+  </mat-card>
+
+  <mat-card appearance="outlined" class="settings-card alerts-events-card">
+    <mat-card-header>
+      <mat-card-title>Журнал алертов</mat-card-title>
+    </mat-card-header>
+    <mat-card-content>
+      @if (eventsError()) {
+        <p class="settings-error" role="alert">{{ eventsError() }}</p>
+        <div class="settings-retry">
+          <button mat-stroked-button type="button" (click)="loadAlertEvents()">Повторить</button>
+        </div>
+      } @else if (eventsLoading() && alertEvents().length === 0) {
+        <p class="settings-hint">Загружаем журнал…</p>
+      } @else if (alertEvents().length === 0) {
+        <p class="settings-hint">Срабатываний ещё не было</p>
+      } @else {
+        <ul class="alert-event-list">
+          @for (event of alertEvents(); track event.id) {
+            <li class="alert-event">
+              <div class="alert-event-head">
+                <span [class]="'alert-severity severity-' + event.severity">
+                  {{ eventSeverityLabel(event.severity) }}
+                </span>
+                <strong>{{ event.title }}</strong>
+                <span class="alert-event-time">{{ event.triggeredAt | appMskDateTime }}</span>
+              </div>
+              <p class="alert-event-message">{{ event.message }}</p>
+              <p class="settings-hint">
+                @if (event.deliveredAt) {
+                  Доставлен {{ event.deliveredAt | appMskDateTime }}
+                } @else if (event.deliveryError) {
+                  Не доставлен: {{ event.deliveryError }}
+                } @else {
+                  Не доставлен
+                }
+              </p>
+            </li>
+          }
+        </ul>
+      }
+    </mat-card-content>
+  </mat-card>
+
   <p class="settings-hint settings-footnote">
-    Управление allowlist, расписанием и порогами алертов появится после добавления соответствующих
-    API.
+    Себестоимость и импорт файлов — в разделе «Себестоимость». Алерты проверяются по расписанию и
+    вручную.
   </p>
 </section>

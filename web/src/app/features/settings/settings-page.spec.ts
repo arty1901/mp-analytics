@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { vi } from 'vitest';
 import type { SyncStatusResponse } from '../../core/api/api.models';
 import { TokenStore } from '../../core/auth/token-store';
@@ -19,7 +20,21 @@ function syncStatus(overrides: Partial<SyncStatusResponse> = {}): SyncStatusResp
       finishedAt: '2026-12-27T10:01:00Z',
       durationMs: 60000,
       error: null,
-      counts: { products: 12, prices: 12, stocks: 36, orders: 5, sales: 4, ads: 270 },
+      counts: {
+        products: 12,
+        prices: 12,
+        stocks: 36,
+        orders: 5,
+        sales: 4,
+        ads: 270,
+        funnel: 30,
+        reviews: 5,
+        questions: 3,
+        searchQueries: 20,
+        financeOperations: 40,
+        supplies: 2,
+        competitorPrices: 10,
+      },
     },
     lastSuccessfulFull: null,
     lastSuccessfulOrdersStocks: null,
@@ -31,6 +46,13 @@ function syncStatus(overrides: Partial<SyncStatusResponse> = {}): SyncStatusResp
       ordersSyncedAt: '2026-12-27T10:00:00Z',
       salesSyncedAt: null,
       adsSyncedAt: '2026-12-27T10:00:00Z',
+      funnelSyncedAt: '2026-12-27T10:00:00Z',
+      reviewsSyncedAt: null,
+      questionsSyncedAt: null,
+      searchQueriesSyncedAt: null,
+      financeSyncedAt: null,
+      suppliesSyncedAt: null,
+      competitorPricesSyncedAt: null,
     },
     ...overrides,
   };
@@ -42,7 +64,7 @@ describe('SettingsPage', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
       imports: [SettingsPage],
-      providers: [provideHttpClient(), provideHttpClientTesting()],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
     });
     http = TestBed.inject(HttpTestingController);
     TestBed.inject(TokenStore).setSession({
@@ -62,6 +84,8 @@ describe('SettingsPage', () => {
     ozon?: object;
     syncWb?: SyncStatusResponse;
     syncOzon?: SyncStatusResponse;
+    alerts?: object;
+    events?: object;
   }): void {
     http
       .expectOne('/api/v1/settings/wb/token')
@@ -86,6 +110,13 @@ describe('SettingsPage', () => {
     ozonStatus.flush(
       state?.syncOzon ?? syncStatus({ account: { ...syncStatus().account!, marketplace: 'ozon' } }),
     );
+    http.expectOne('/api/v1/alerts/rules').flush(state?.alerts ?? []);
+    http
+      .expectOne(
+        (request) =>
+          request.url === '/api/v1/alerts/events' && request.params.get('limit') === '20',
+      )
+      .flush(state?.events ?? []);
   }
 
   function expectSyncStatus(marketplace: 'wb' | 'ozon') {
@@ -109,7 +140,8 @@ describe('SettingsPage', () => {
       },
     });
     fixture.detectChanges();
-    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    const element = fixture.nativeElement as HTMLElement;
+    const text = element.textContent ?? '';
 
     expect(text).toContain('Пользователь: dev');
     expect(text).toContain('Подключён');
@@ -118,8 +150,16 @@ describe('SettingsPage', () => {
     expect(text).toContain('Performance-ключ добавлен');
     expect(text).toContain('Пустое поле Performance API-Key удалит');
     expect(text).toContain('Последний запуск: полная · успешно');
-    expect(text).toContain('Товары 12 · цены 12 · остатки 36 · заказы 5 · продажи 4 · реклама 270');
-    expect(text).toContain('Управление allowlist, расписанием и порогами алертов');
+    expect(text).toContain(
+      'Товары 12 · цены 12 · остатки 36 · заказы 5 · продажи 4 · реклама 270 · воронка 30 · отзывы 5 · вопросы 3 · поиск 20 · финансы 40 · поставки 2 · конкуренты 10',
+    );
+    expect(text).toContain('Свежесть продаж:');
+    expect(text).toContain('Свежесть аналитики: воронка 27.12.2026 13:00');
+    expect(text).toContain('Правил пока нет');
+    expect(text).toContain('Срабатываний ещё не было');
+    expect(text).toContain('Себестоимость и импорт файлов');
+    const costLink = element.querySelector<HTMLAnchorElement>('.settings-header a');
+    expect(costLink?.getAttribute('href')).toBe('/costs');
   });
 
   it('validates and saves the WB token, then deletes it with confirmation', () => {
@@ -393,6 +433,13 @@ describe('SettingsPage', () => {
           request.url === '/api/v1/sync/status' && request.params.get('marketplace') === 'ozon',
       )
       .flush(syncStatus({ account: { ...syncStatus().account!, marketplace: 'ozon' } }));
+    http.expectOne('/api/v1/alerts/rules').flush([]);
+    http
+      .expectOne(
+        (request) =>
+          request.url === '/api/v1/alerts/events' && request.params.get('limit') === '20',
+      )
+      .flush([]);
     fixture.detectChanges();
 
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
@@ -447,6 +494,13 @@ describe('SettingsPage', () => {
     expectSyncStatus('ozon').flush(
       syncStatus({ account: { ...syncStatus().account!, marketplace: 'ozon' } }),
     );
+    http.expectOne('/api/v1/alerts/rules').flush([]);
+    http
+      .expectOne(
+        (request) =>
+          request.url === '/api/v1/alerts/events' && request.params.get('limit') === '20',
+      )
+      .flush([]);
     fixture.detectChanges();
     const wbCard = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('.wb-card')!;
     const retry = Array.from(wbCard.querySelectorAll<HTMLButtonElement>('button')).find((button) =>
@@ -481,6 +535,13 @@ describe('SettingsPage', () => {
     expectSyncStatus('ozon').flush(
       syncStatus({ account: { ...syncStatus().account!, marketplace: 'ozon' } }),
     );
+    http.expectOne('/api/v1/alerts/rules').flush([]);
+    http
+      .expectOne(
+        (request) =>
+          request.url === '/api/v1/alerts/events' && request.params.get('limit') === '20',
+      )
+      .flush([]);
 
     fixture.destroy();
     expect(wbRequest.cancelled).toBe(true);

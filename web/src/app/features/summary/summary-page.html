@@ -296,6 +296,7 @@
       >
         {{ exporting() ? 'Создаём отчёт…' : 'Скачать XLSX' }}
       </button>
+      <a mat-stroked-button routerLink="/costs">Себестоимость</a>
       @if (exportError()) {
         <p class="summary-error-text" role="alert">{{ exportError() }}</p>
       }

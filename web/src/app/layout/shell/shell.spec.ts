@@ -50,6 +50,7 @@ describe('Shell', () => {
           { path: 'dashboards/supplies', component: StubPage },
           { path: 'dashboards/prices', component: StubPage },
           { path: 'reports', component: StubPage },
+          { path: 'costs', component: StubPage },
           { path: 'ai', component: StubPage },
           { path: 'settings', component: StubPage },
         ]),
@@ -129,6 +130,7 @@ describe('Shell', () => {
     ['finance', '/dashboards/finance'],
     ['supplies', '/dashboards/supplies'],
     ['prices', '/dashboards/prices'],
+    ['costs', '/costs'],
     ['ai', '/ai'],
   ])('opens the screen from Telegram start_param %s', async (screen, expectedUrl) => {
     installTelegram(screen);
