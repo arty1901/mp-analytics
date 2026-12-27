@@ -89,6 +89,12 @@ html[data-theme='dark'] {
   white-space: nowrap !important;
 }
 
+.mat-mdc-button-base,
+.mat-button-toggle,
+.mat-button-toggle-button {
+  min-height: 44px;
+}
+
 body {
   min-height: 100%;
   margin: 0;

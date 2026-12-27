@@ -55,6 +55,7 @@ describe('LineChart', () => {
       gridColor: expect.any(String),
     });
     const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelector('.chart-data-table-wrap table.chart-data-table')).not.toBeNull();
     expect(element.querySelector('table.chart-data-table caption')?.textContent).toContain(
       'График продаж',
     );
