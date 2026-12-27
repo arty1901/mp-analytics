@@ -1,0 +1,375 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { vi } from 'vitest';
+import type { SyncStatusResponse } from '../../core/api/api.models';
+import { TokenStore } from '../../core/auth/token-store';
+import { SettingsPage } from './settings-page';
+
+function syncStatus(overrides: Partial<SyncStatusResponse> = {}): SyncStatusResponse {
+  return {
+    account: { id: 'account-1', marketplace: 'wb', isActive: true, hasCredentials: true },
+    activeRun: null,
+    latestRun: {
+      id: 'run-1',
+      type: 'full',
+      trigger: 'scheduled',
+      status: 'succeeded',
+      startedAt: '2026-12-27T10:00:00Z',
+      finishedAt: '2026-12-27T10:01:00Z',
+      durationMs: 60000,
+      error: null,
+      counts: { products: 12, prices: 12, stocks: 36, orders: 5, sales: 4 },
+    },
+    lastSuccessfulFull: null,
+    lastSuccessfulOrdersStocks: null,
+    recentRuns: [],
+    freshness: {
+      productsUpdatedAt: '2026-12-27T10:00:00Z',
+      pricesCapturedAt: null,
+      stocksCapturedAt: null,
+      ordersSyncedAt: '2026-12-27T10:00:00Z',
+      salesSyncedAt: null,
+    },
+    ...overrides,
+  };
+}
+
+describe('SettingsPage', () => {
+  let http: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      imports: [SettingsPage],
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    http = TestBed.inject(HttpTestingController);
+    TestBed.inject(TokenStore).setSession({
+      accessToken: 'token',
+      expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+      user: { id: 'u1', username: 'dev', telegramUserId: 42 },
+    });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    http.verify();
+  });
+
+  function flushInitial(state?: {
+    wb?: object;
+    ozon?: object;
+    syncWb?: SyncStatusResponse;
+    syncOzon?: SyncStatusResponse;
+  }): void {
+    http
+      .expectOne('/api/v1/settings/wb/token')
+      .flush(state?.wb ?? { configured: false, isActive: false, updatedAt: null });
+    http.expectOne('/api/v1/settings/ozon/credentials').flush(
+      state?.ozon ?? {
+        configured: false,
+        isActive: false,
+        hasPerformanceKey: false,
+        updatedAt: null,
+      },
+    );
+    const wbStatus = http.expectOne(
+      (request) =>
+        request.url === '/api/v1/sync/status' && request.params.get('marketplace') === 'wb',
+    );
+    wbStatus.flush(state?.syncWb ?? syncStatus());
+    const ozonStatus = http.expectOne(
+      (request) =>
+        request.url === '/api/v1/sync/status' && request.params.get('marketplace') === 'ozon',
+    );
+    ozonStatus.flush(
+      state?.syncOzon ?? syncStatus({ account: { ...syncStatus().account!, marketplace: 'ozon' } }),
+    );
+  }
+
+  it('loads account statuses and sync state for both marketplaces', () => {
+    const fixture = TestBed.createComponent(SettingsPage);
+    fixture.detectChanges();
+
+    flushInitial({
+      wb: { configured: true, isActive: true, updatedAt: '2026-12-27T10:00:00Z' },
+      ozon: {
+        configured: true,
+        isActive: true,
+        hasPerformanceKey: true,
+        updatedAt: '2026-12-27T11:00:00Z',
+      },
+    });
+    fixture.detectChanges();
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+
+    expect(text).toContain('Пользователь: dev');
+    expect(text).toContain('Подключён');
+    expect(text).toContain('27.12.2026 13:00');
+    expect(text).toContain('27.12.2026 14:00');
+    expect(text).toContain('Performance-ключ добавлен');
+    expect(text).toContain('Последний запуск: полная · успешно');
+    expect(text).toContain('Товары 12 · цены 12 · остатки 36 · заказы 5 · продажи 4');
+    expect(text).toContain('Управление allowlist, расписанием и порогами алертов');
+  });
+
+  it('validates and saves the WB token, then deletes it with confirmation', () => {
+    const fixture = TestBed.createComponent(SettingsPage);
+    fixture.detectChanges();
+    flushInitial();
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    const input = element.querySelector<HTMLInputElement>('input[name="wbToken"]')!;
+    const saveButton = element.querySelector<HTMLButtonElement>(
+      '.wb-card mat-card-actions button',
+    )!;
+
+    saveButton.click();
+    fixture.detectChanges();
+    expect(element.textContent).toContain('Введите токен Wildberries');
+    http.expectNone('/api/v1/settings/wb/token');
+
+    input.value = 'wb-secret-token';
+    saveButton.click();
+    const saveRequest = http.expectOne('/api/v1/settings/wb/token');
+    expect(saveRequest.request.method).toBe('PUT');
+    expect(saveRequest.request.body).toEqual({ token: 'wb-secret-token' });
+    saveRequest.flush({
+      configured: true,
+      isActive: true,
+      updatedAt: '2026-12-27T10:00:00Z',
+    });
+    fixture.detectChanges();
+    expect(input.value).toBe('');
+    expect(element.textContent).toContain('Токен сохранён');
+    expect(element.textContent).toContain('Подключён');
+
+    const deleteButton = Array.from(
+      element.querySelectorAll<HTMLButtonElement>('.wb-card button'),
+    ).find((button) => button.textContent?.includes('Удалить токен'))!;
+    deleteButton.click();
+    fixture.detectChanges();
+    expect(element.textContent).toContain('Подтвердить удаление');
+    http.expectNone('/api/v1/settings/wb/token');
+
+    const confirmButton = Array.from(
+      element.querySelectorAll<HTMLButtonElement>('.wb-card button'),
+    ).find((button) => button.textContent?.includes('Подтвердить удаление'))!;
+    confirmButton.click();
+    const deleteRequest = http.expectOne('/api/v1/settings/wb/token');
+    expect(deleteRequest.request.method).toBe('DELETE');
+    deleteRequest.flush(null);
+    fixture.detectChanges();
+    expect(element.textContent).toContain('Токен удалён');
+    expect(element.textContent).toContain('Не настроен');
+  });
+
+  it('shows WB token validation errors', () => {
+    const fixture = TestBed.createComponent(SettingsPage);
+    fixture.detectChanges();
+    flushInitial();
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    element.querySelector<HTMLInputElement>('input[name="wbToken"]')!.value = 'bad-token';
+    element.querySelector<HTMLButtonElement>('.wb-card mat-card-actions button')!.click();
+
+    http
+      .expectOne('/api/v1/settings/wb/token')
+      .flush({ title: 'Токен Wildberries отклонён' }, { status: 400, statusText: 'Bad Request' });
+    fixture.detectChanges();
+
+    expect(element.textContent).toContain('Токен Wildberries отклонён');
+  });
+
+  it('validates, saves and deletes Ozon credentials', () => {
+    const fixture = TestBed.createComponent(SettingsPage);
+    fixture.detectChanges();
+    flushInitial();
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    const clientId = element.querySelector<HTMLInputElement>('input[name="ozonClientId"]')!;
+    const apiKey = element.querySelector<HTMLInputElement>('input[name="ozonApiKey"]')!;
+    const performanceKey = element.querySelector<HTMLInputElement>(
+      'input[name="ozonPerformanceKey"]',
+    )!;
+    const saveButton = element.querySelector<HTMLButtonElement>(
+      '.ozon-card mat-card-actions button',
+    )!;
+
+    saveButton.click();
+    fixture.detectChanges();
+    expect(element.textContent).toContain('Укажите Client-Id и Api-Key');
+    http.expectNone('/api/v1/settings/ozon/credentials');
+
+    clientId.value = 'client-1';
+    apiKey.value = 'api-key-1';
+    saveButton.click();
+    const saveRequest = http.expectOne('/api/v1/settings/ozon/credentials');
+    expect(saveRequest.request.method).toBe('PUT');
+    expect(saveRequest.request.body).toEqual({
+      clientId: 'client-1',
+      apiKey: 'api-key-1',
+      performanceApiKey: null,
+    });
+    saveRequest.flush({
+      configured: true,
+      isActive: true,
+      hasPerformanceKey: false,
+      updatedAt: '2026-12-27T10:00:00Z',
+    });
+    fixture.detectChanges();
+    expect(clientId.value).toBe('');
+    expect(apiKey.value).toBe('');
+    expect(performanceKey.value).toBe('');
+    expect(element.textContent).toContain('Ключи Ozon сохранены');
+
+    const deleteButton = Array.from(
+      element.querySelectorAll<HTMLButtonElement>('.ozon-card button'),
+    ).find((button) => button.textContent?.includes('Удалить ключи'))!;
+    deleteButton.click();
+    fixture.detectChanges();
+    const confirmButton = Array.from(
+      element.querySelectorAll<HTMLButtonElement>('.ozon-card button'),
+    ).find((button) => button.textContent?.includes('Подтвердить удаление'))!;
+    confirmButton.click();
+    const deleteRequest = http.expectOne('/api/v1/settings/ozon/credentials');
+    expect(deleteRequest.request.method).toBe('DELETE');
+    deleteRequest.flush(null);
+    fixture.detectChanges();
+    expect(element.textContent).toContain('Ключи Ozon удалены');
+  });
+
+  it('sends optional performance key and shows Ozon API errors', () => {
+    const fixture = TestBed.createComponent(SettingsPage);
+    fixture.detectChanges();
+    flushInitial();
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    element.querySelector<HTMLInputElement>('input[name="ozonClientId"]')!.value = 'client-2';
+    element.querySelector<HTMLInputElement>('input[name="ozonApiKey"]')!.value = 'key-2';
+    element.querySelector<HTMLInputElement>('input[name="ozonPerformanceKey"]')!.value = 'perf-2';
+    element.querySelector<HTMLButtonElement>('.ozon-card mat-card-actions button')!.click();
+
+    const saveRequest = http.expectOne('/api/v1/settings/ozon/credentials');
+    expect(saveRequest.request.body).toEqual({
+      clientId: 'client-2',
+      apiKey: 'key-2',
+      performanceApiKey: 'perf-2',
+    });
+    saveRequest.flush({ title: 'Ozon API недоступен' }, { status: 502, statusText: 'Bad Gateway' });
+    fixture.detectChanges();
+
+    expect(element.textContent).toContain('Ozon API недоступен');
+  });
+
+  it('triggers manual syncs, shows errors and polls active runs', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const fixture = TestBed.createComponent(SettingsPage);
+    fixture.detectChanges();
+    const runningStatus = syncStatus({
+      activeRun: {
+        ...syncStatus().latestRun!,
+        status: 'running',
+        finishedAt: null,
+        durationMs: null,
+      },
+    });
+    flushInitial({ syncWb: runningStatus });
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.textContent).toContain('Выполняется: полная');
+
+    await vi.advanceTimersByTimeAsync(1500);
+    http
+      .expectOne(
+        (request) =>
+          request.url === '/api/v1/sync/status' && request.params.get('marketplace') === 'wb',
+      )
+      .flush(syncStatus());
+    fixture.detectChanges();
+    await vi.advanceTimersByTimeAsync(3000);
+    http.expectNone(
+      (request) =>
+        request.url === '/api/v1/sync/status' && request.params.get('marketplace') === 'wb',
+    );
+
+    const ozonCard = element.querySelector<HTMLElement>('.sync-card[data-marketplace="ozon"]')!;
+    ozonCard.querySelectorAll<HTMLButtonElement>('mat-card-actions button')[0]!.click();
+    const startOzon = http.expectOne('/api/v1/sync');
+    expect(startOzon.request.method).toBe('POST');
+    expect(startOzon.request.body).toEqual({ type: 'full', marketplace: 'ozon' });
+    startOzon.flush({
+      runId: 'run-2',
+      type: 'full',
+      status: 'running',
+      startedAt: '2026-12-27T12:00:00Z',
+    });
+    const ozonRefresh = http.expectOne(
+      (request) =>
+        request.url === '/api/v1/sync/status' && request.params.get('marketplace') === 'ozon',
+    );
+    ozonRefresh.flush(
+      syncStatus({
+        account: { ...syncStatus().account!, marketplace: 'ozon' },
+        activeRun: {
+          ...syncStatus().latestRun!,
+          id: 'run-2',
+          status: 'running',
+          finishedAt: null,
+          durationMs: null,
+        },
+      }),
+    );
+    fixture.detectChanges();
+    await vi.advanceTimersByTimeAsync(1500);
+    http
+      .expectOne(
+        (request) =>
+          request.url === '/api/v1/sync/status' && request.params.get('marketplace') === 'ozon',
+      )
+      .flush(syncStatus({ account: { ...syncStatus().account!, marketplace: 'ozon' } }));
+    fixture.detectChanges();
+
+    const wbCard = element.querySelector<HTMLElement>('.sync-card[data-marketplace="wb"]')!;
+    wbCard.querySelectorAll<HTMLButtonElement>('mat-card-actions button')[1]!.click();
+    const startWb = http.expectOne('/api/v1/sync');
+    expect(startWb.request.body).toEqual({ type: 'orders_stocks', marketplace: 'wb' });
+    startWb.flush(
+      { title: 'Синхронизация уже выполняется' },
+      { status: 409, statusText: 'Conflict' },
+    );
+    fixture.detectChanges();
+    expect(element.textContent).toContain('Синхронизация уже выполняется');
+
+    fixture.destroy();
+  });
+
+  it('keeps other sections working when one status request fails', () => {
+    const fixture = TestBed.createComponent(SettingsPage);
+    fixture.detectChanges();
+    http
+      .expectOne('/api/v1/settings/wb/token')
+      .flush({ title: 'Сервис недоступен' }, { status: 503, statusText: 'Service Unavailable' });
+    http
+      .expectOne('/api/v1/settings/ozon/credentials')
+      .flush({ configured: false, isActive: false, hasPerformanceKey: false, updatedAt: null });
+    http
+      .expectOne(
+        (request) =>
+          request.url === '/api/v1/sync/status' && request.params.get('marketplace') === 'wb',
+      )
+      .flush(syncStatus());
+    http
+      .expectOne(
+        (request) =>
+          request.url === '/api/v1/sync/status' && request.params.get('marketplace') === 'ozon',
+      )
+      .flush(syncStatus({ account: { ...syncStatus().account!, marketplace: 'ozon' } }));
+    fixture.detectChanges();
+
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Сервис недоступен');
+    expect(text).toContain('Ozon');
+    expect(text).toContain('Последний запуск');
+  });
+});
