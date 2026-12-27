@@ -326,6 +326,77 @@ public sealed class SummaryMetricsCalculatorTests
         Assert.Equal(100.00m, result.Current.GrossMarginPercent);
     }
 
+    [Fact]
+    public void Calculate_FullYear_KeepsSeriesAndTotalsConsistent()
+    {
+        var from = new DateOnly(2026, 1, 1);
+        var to = new DateOnly(2026, 12, 31);
+        var previousFrom = new DateOnly(2025, 1, 1);
+        var previousTo = new DateOnly(2025, 12, 31);
+        var product = Guid.NewGuid();
+        var days = to.DayNumber - from.DayNumber + 1;
+        var orders = new List<OrderLineFact>();
+        var sales = new List<SaleLineFact>();
+        for (var day = from; day <= to; day = day.AddDays(1))
+        {
+            var orderedAt = new DateTimeOffset(day.ToDateTime(new TimeOnly(9, 0)), TimeSpan.FromHours(3))
+                .ToUniversalTime();
+            var orderNumber = $"ORDER-{day:yyyyMMdd}";
+            orders.Add(new OrderLineFact(
+                orderedAt,
+                100m,
+                1,
+                false,
+                orderNumber,
+                Marketplace.Wb,
+                product,
+                "SKU"));
+            orders.Add(new OrderLineFact(
+                orderedAt.AddHours(1),
+                50m,
+                1,
+                false,
+                orderNumber,
+                Marketplace.Wb,
+                product,
+                "SKU"));
+            sales.Add(new SaleLineFact(
+                orderedAt.AddHours(2),
+                100m,
+                1,
+                false,
+                Marketplace.Wb,
+                product,
+                "SKU"));
+        }
+
+        var facts = new MetricsFacts(
+            orders,
+            sales,
+            [new ProductFact(product, Marketplace.Wb, "1", "SKU", "Title", "Category")],
+            [new CostFact("SKU", new DateOnly(2025, 1, 1), 40m, 0m, 0m)]);
+
+        var result = SummaryMetricsCalculator.Calculate(
+            facts,
+            from,
+            to,
+            previousFrom,
+            previousTo,
+            marketplace: null);
+
+        Assert.Equal(days, result.Series.Count);
+        Assert.Equal(days, result.Current.Orders);
+        Assert.Equal(days * 150m, result.Current.GmvOrdered);
+        Assert.Equal(days * 100m, result.Current.GmvBought);
+        Assert.Equal(days * 40m, result.Current.Cogs);
+        Assert.Equal(days * 60m, result.Current.GrossProfit);
+        Assert.Equal(result.Current.GmvOrdered, result.Series.Sum(point => point.GmvOrdered));
+        Assert.Equal(result.Current.GmvBought, result.Series.Sum(point => point.GmvBought));
+        Assert.Equal(result.Current.Cogs, result.Series.Sum(point => point.Cogs));
+        var sku = Assert.Single(result.BySku);
+        Assert.Equal(result.Current, sku.Metrics);
+    }
+
     private static MetricsFacts BuildFacts()
     {
         var facts = new MetricsFacts(
