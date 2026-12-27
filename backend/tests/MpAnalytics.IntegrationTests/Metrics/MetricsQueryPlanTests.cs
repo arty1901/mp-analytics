@@ -12,6 +12,11 @@ public sealed class MetricsQueryPlanTests(ApiFactory factory)
     [InlineData("ix_orders_account_updated_at")]
     [InlineData("ix_sales_account_updated_at")]
     [InlineData("ix_sync_runs_account_status_type_finished_at")]
+    [InlineData("ux_ad_stats_daily_account_date_campaign_product")]
+    [InlineData("ix_ad_stats_daily_account_date")]
+    [InlineData("ix_ad_stats_daily_date_marketplace")]
+    [InlineData("ix_stocks_snapshot_account_captured")]
+    [InlineData("ux_stocks_snapshot_product_warehouse_captured")]
     public async Task RequiredIndexesExist(string indexName)
     {
         await using var connection = new NpgsqlConnection(factory.ConnectionString);
@@ -69,6 +74,36 @@ public sealed class MetricsQueryPlanTests(ApiFactory factory)
         Assert.Contains("ix_products_account_updated_at", productPlan, StringComparison.Ordinal);
         Assert.Contains("ix_orders_account_updated_at", orderPlan, StringComparison.Ordinal);
         Assert.Contains("ix_sales_account_updated_at", salePlan, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task DashboardQueriesUseDashboardIndexes()
+    {
+        var adsPlan = await ExplainAsync(
+            """
+            SELECT stat.id
+            FROM ad_stats_daily stat
+            WHERE stat.stat_date >= DATE '2026-12-01'
+              AND stat.stat_date <= DATE '2026-12-31'
+              AND stat.marketplace = 'wb'
+            """);
+        var stockPlan = await ExplainAsync(
+            """
+            SELECT DISTINCT ON (s.product_id, s.warehouse_name, (s.captured_at AT TIME ZONE 'Europe/Moscow')::date) s.id
+            FROM stocks_snapshot s
+            JOIN products p ON p.id = s.product_id
+            WHERE s.captured_at >= '2026-12-01T00:00:00Z'
+              AND s.captured_at < '2026-12-02T00:00:00Z'
+            ORDER BY
+                s.product_id,
+                s.warehouse_name,
+                (s.captured_at AT TIME ZONE 'Europe/Moscow')::date,
+                s.captured_at DESC
+            """);
+
+        Assert.Contains("ix_ad_stats_daily_", adsPlan, StringComparison.Ordinal);
+        Assert.Contains("stocks_snapshot", stockPlan, StringComparison.Ordinal);
+        Assert.Contains("ux_stocks_snapshot_product_warehouse_captured", stockPlan, StringComparison.Ordinal);
     }
 
     private async Task<string> ExplainAsync(string query)

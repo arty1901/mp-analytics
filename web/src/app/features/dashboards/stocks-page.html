@@ -1,0 +1,299 @@
+<section class="dashboard-page">
+  <h1>Стоки и OOS</h1>
+
+  <div class="dashboard-filters">
+    <app-period-selector [period]="period()" (periodChange)="onPeriodChange($event)" />
+    <mat-button-toggle-group
+      class="marketplace-filter"
+      [value]="marketplace()"
+      (change)="onMarketplaceChange($event)"
+      aria-label="Маркетплейс"
+    >
+      <mat-button-toggle value="">Все</mat-button-toggle>
+      <mat-button-toggle value="wb">WB</mat-button-toggle>
+      <mat-button-toggle value="ozon">Ozon</mat-button-toggle>
+    </mat-button-toggle-group>
+
+    <div class="dashboard-filter-grid">
+      <label class="filter-field">
+        <span>Категория</span>
+        <select [value]="category()" (change)="onCategoryChange($event)">
+          <option value="">Все категории</option>
+          @for (option of categories(); track option) {
+            <option [value]="option">{{ option }}</option>
+          }
+        </select>
+      </label>
+      <label class="filter-field">
+        <span>SKU</span>
+        <input
+          type="text"
+          [value]="skuDraft()"
+          placeholder="Артикул или SKU"
+          (input)="onSkuInput($event)"
+          (change)="applySku()"
+          (keydown)="onSkuKeydown($event)"
+        />
+      </label>
+      <label class="filter-field">
+        <span>Склад</span>
+        <select [value]="warehouse()" (change)="onWarehouseChange($event)">
+          <option value="">Все склады</option>
+          @for (option of warehouses(); track option) {
+            <option [value]="option">{{ option }}</option>
+          }
+        </select>
+      </label>
+    </div>
+
+    @if (filterChips().length > 0) {
+      <div class="filter-chips" aria-label="Активные фильтры">
+        @for (chip of filterChips(); track chip.key) {
+          <button
+            type="button"
+            class="filter-chip"
+            [attr.aria-label]="'Сбросить фильтр ' + chip.label"
+            (click)="clearFilter(chip.key)"
+          >
+            {{ chip.label }} ×
+          </button>
+        }
+        <button type="button" class="filter-reset" (click)="resetFilters()">
+          Сбросить фильтры
+        </button>
+      </div>
+    }
+  </div>
+
+  @if (error()) {
+    <mat-card appearance="outlined" class="dashboard-error-card" role="alert">
+      <mat-card-content>
+        <p>{{ error() }}</p>
+      </mat-card-content>
+      <mat-card-actions>
+        <button mat-stroked-button type="button" (click)="reload()">Повторить</button>
+      </mat-card-actions>
+    </mat-card>
+  }
+
+  @if (loading()) {
+    <div class="dashboard-loading" aria-live="polite">
+      <mat-spinner diameter="28" />
+      <span>Загружаем остатки…</span>
+    </div>
+  }
+
+  @if (data(); as current) {
+    <p class="dashboard-period">
+      Период: {{ current.from | appMskDate }} – {{ current.to | appMskDate }}
+    </p>
+
+    <div class="dashboard-kpi-grid">
+      <mat-card appearance="outlined" class="dashboard-kpi-card">
+        <mat-card-content>
+          <span class="dashboard-kpi-label">Остаток, ед.</span>
+          <span class="dashboard-kpi-value">{{ current.totalStockUnits | appCount }}</span>
+          <span class="dashboard-kpi-sub">SKU: {{ current.skuCount | appCount }}</span>
+        </mat-card-content>
+      </mat-card>
+
+      <mat-card appearance="outlined" class="dashboard-kpi-card">
+        <mat-card-content>
+          <span class="dashboard-kpi-label">Стоимость остатка</span>
+          <span class="dashboard-kpi-value">{{ current.totalStockValue | appMoney }}</span>
+          <span class="dashboard-kpi-sub">
+            без себестоимости: {{ current.stockUnitsWithoutCost | appCount }} ед.
+          </span>
+        </mat-card-content>
+      </mat-card>
+
+      <mat-card appearance="outlined" class="dashboard-kpi-card">
+        <mat-card-content>
+          <span class="dashboard-kpi-label">SKU с нулевым остатком</span>
+          <span class="dashboard-kpi-value">{{ current.zeroStockSkuCount | appCount }}</span>
+        </mat-card-content>
+      </mat-card>
+
+      <mat-card appearance="outlined" class="dashboard-kpi-card">
+        <mat-card-content>
+          <span class="dashboard-kpi-label">OOS-дни</span>
+          <span class="dashboard-kpi-value">{{ current.totalOosDays | appCount }}</span>
+        </mat-card-content>
+      </mat-card>
+
+      <mat-card appearance="outlined" class="dashboard-kpi-card">
+        <mat-card-content>
+          <span class="dashboard-kpi-label">Упущенные продажи</span>
+          <span class="dashboard-kpi-value">{{ current.lostSalesEstimate | appMoney }}</span>
+          <span class="dashboard-kpi-sub">{{ current.lostSalesUnits | appDecimal }} ед.</span>
+        </mat-card-content>
+      </mat-card>
+
+      <mat-card appearance="outlined" class="dashboard-kpi-card">
+        <mat-card-content>
+          <span class="dashboard-kpi-label">Наблюдаемые дни</span>
+          <span class="dashboard-kpi-value">{{ current.observedDays | appCount }}</span>
+          <span class="dashboard-kpi-sub">
+            снимок: {{ current.latestCapturedAt | appMskDateTime }}
+          </span>
+        </mat-card-content>
+      </mat-card>
+    </div>
+
+    @if (current.stockUnitsWithoutCost > 0) {
+      <p class="dashboard-warning" role="alert">
+        COGS неполная — {{ current.stockUnitsWithoutCost }} ед. без себестоимости
+      </p>
+    }
+
+    <mat-card appearance="outlined" class="dashboard-section">
+      <mat-card-header>
+        <mat-card-title>Остатки и SKU с нулевым остатком по дням</mat-card-title>
+      </mat-card-header>
+      <mat-card-content>
+        <app-line-chart
+          [labels]="chartLabels()"
+          [datasets]="chartDatasets()"
+          ariaLabel="Динамика остатков и OOS по дням"
+        />
+      </mat-card-content>
+    </mat-card>
+
+    @if (current.byWarehouse.length > 0) {
+      <mat-card appearance="outlined" class="dashboard-section">
+        <mat-card-header>
+          <mat-card-title>По складам</mat-card-title>
+        </mat-card-header>
+        <mat-card-content>
+          <p class="dashboard-table-hint">Прокрутите таблицу вбок, чтобы увидеть все колонки.</p>
+          <div
+            class="dashboard-table-scroll"
+            tabindex="0"
+            role="region"
+            aria-label="Таблица остатков по складам"
+          >
+            <table class="dashboard-table">
+              <caption class="visually-hidden">
+                Остатки и OOS по складам за выбранный период
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Склад</th>
+                  <th scope="col">Остаток, ед.</th>
+                  <th scope="col">SKU</th>
+                  <th scope="col">SKU с нулевым остатком</th>
+                  <th scope="col">OOS-дни</th>
+                  <th scope="col">Наблюдаемые дни</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of current.byWarehouse; track row.warehouse) {
+                  <tr>
+                    <td class="cell-wrap">{{ row.warehouse }}</td>
+                    <td>{{ row.stockUnits | appCount }}</td>
+                    <td>{{ row.skuCount | appCount }}</td>
+                    <td>{{ row.zeroStockSkuCount | appCount }}</td>
+                    <td>{{ row.oosDays | appCount }}</td>
+                    <td>{{ row.observedDays | appCount }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </mat-card-content>
+      </mat-card>
+    }
+
+    <mat-card appearance="outlined" class="dashboard-section">
+      <mat-card-header>
+        <mat-card-title>Остатки по SKU</mat-card-title>
+      </mat-card-header>
+      <mat-card-content>
+        @if (current.bySku.length === 0) {
+          <p class="dashboard-empty">Нет данных за период</p>
+        } @else {
+          <p class="dashboard-table-hint">Прокрутите таблицу вбок, чтобы увидеть все колонки.</p>
+          <div
+            class="dashboard-table-scroll"
+            tabindex="0"
+            role="region"
+            aria-label="Таблица остатков по SKU"
+          >
+            <table class="dashboard-table">
+              <caption class="visually-hidden">
+                Остатки, оборачиваемость и упущенные продажи по SKU
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Маркетплейс</th>
+                  <th scope="col">SKU</th>
+                  <th scope="col">Название</th>
+                  <th scope="col">Категория</th>
+                  <th scope="col">Остаток</th>
+                  <th scope="col">Дней запаса</th>
+                  <th scope="col">Оборачиваемость, дней</th>
+                  <th scope="col">OOS-дни</th>
+                  <th scope="col">Упущенные продажи, ед.</th>
+                  <th scope="col">Упущенные продажи, ₽</th>
+                  <th scope="col">Склады</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of current.bySku; track row.productId) {
+                  <tr>
+                    <td>{{ marketplaceLabel(row.marketplace) }}</td>
+                    <td class="cell-ellipsis" [title]="row.vendorCode ?? ''">
+                      @if (row.vendorCode) {
+                        <button
+                          type="button"
+                          class="link-button"
+                          [attr.aria-label]="'Показать SKU ' + row.vendorCode"
+                          (click)="drillSku(row.vendorCode)"
+                        >
+                          {{ row.vendorCode }}
+                        </button>
+                      } @else {
+                        —
+                      }
+                    </td>
+                    <td class="cell-ellipsis" [title]="row.title ?? ''">
+                      {{ row.title ?? '—' }}
+                    </td>
+                    <td class="cell-wrap">{{ row.category ?? '—' }}</td>
+                    <td>
+                      @if (row.stockKnown) {
+                        {{ row.currentStock | appCount }}
+                      } @else {
+                        —
+                      }
+                    </td>
+                    <td>{{ row.daysOfCover | appDecimal }}</td>
+                    <td>{{ row.turnoverDays | appDecimal }}</td>
+                    <td>{{ row.oosDays | appCount }}</td>
+                    <td>{{ row.lostSalesUnits | appDecimal }}</td>
+                    <td>{{ row.lostSalesEstimate | appMoney }}</td>
+                    <td class="cell-wrap">{{ warehousesLabel(row) }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </mat-card-content>
+    </mat-card>
+
+    <div class="dashboard-actions">
+      <button
+        mat-flat-button
+        type="button"
+        [disabled]="exporting() || !periodValid()"
+        (click)="exportReport()"
+      >
+        {{ exporting() ? 'Создаём отчёт…' : 'Скачать XLSX' }}
+      </button>
+      @if (exportError()) {
+        <p class="dashboard-error-text" role="alert">{{ exportError() }}</p>
+      }
+    </div>
+  }
+</section>

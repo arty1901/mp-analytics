@@ -5,7 +5,18 @@ import { filter } from 'rxjs';
 import { TokenStore } from '../../core/auth/token-store';
 import { TelegramService } from '../../core/telegram/telegram.service';
 
-const START_PARAM_ROUTES = new Set(['summary', 'reports', 'settings']);
+const START_PARAM_ROUTES = new Set([
+  'summary',
+  'dashboards',
+  'assortment',
+  'stocks',
+  'ads',
+  'reports',
+  'settings',
+]);
+
+const NO_BACK_BUTTON_PATHS = new Set(['/', '', '/summary', '/dashboards']);
+const DASHBOARD_PATHS = new Set(['/assortment', '/stocks', '/ads']);
 
 @Component({
   selector: 'app-shell',
@@ -36,13 +47,14 @@ export class Shell {
 
   private updateBackButton(url: string): void {
     const path = url.split('?')[0];
-    if (path === '/summary' || path === '/' || path === '') {
+    if (NO_BACK_BUTTON_PATHS.has(path)) {
       this.telegram.hideBackButton();
       return;
     }
 
+    const target = DASHBOARD_PATHS.has(path) ? '/dashboards' : '/summary';
     this.telegram.showBackButton(() => {
-      void this.router.navigateByUrl('/summary');
+      void this.router.navigateByUrl(target);
     });
   }
 

@@ -12,13 +12,19 @@ import {
   type ChartConfiguration,
   type ChartDataset,
 } from 'chart.js';
+import { formatCompactCount, formatCount } from '../format/count.pipe';
 import { formatCompactMoney, formatMoney } from '../format/money.pipe';
+
+export type ChartValueFormat = 'money' | 'count';
 
 export interface LineChartDatasetInput {
   label: string;
-  data: number[];
+  data: (number | null)[];
   color: string;
+  format?: ChartValueFormat;
 }
+
+type LineDataset = ChartDataset<'line', (number | null)[]> & { format: ChartValueFormat };
 
 export interface ChartTheme {
   textColor: string;
@@ -92,21 +98,28 @@ export class ChartFactory {
 
   create(canvas: HTMLCanvasElement, config: LineChartConfig): ChartLike {
     const theme = config.theme ?? LIGHT_CHART_THEME;
+    let axisFormat = resolveAxisFormat(config.datasets);
     const chartConfig: ChartConfiguration<'line'> = {
       type: 'line',
       data: {
         labels: [...config.labels],
         datasets: toDatasets(config.datasets),
       },
-      options: buildOptions(theme),
+      options: buildOptions(theme, () => axisFormat),
     };
     const chart = new this.chartConstructor(canvas, chartConfig);
     return {
       destroy: () => chart.destroy(),
       update: () => chart.update(),
       setData: (labels, datasets, nextTheme) => {
+        axisFormat = resolveAxisFormat(datasets);
         chart.data.labels = [...labels];
         chart.data.datasets = toDatasets(datasets);
+        const options = chart.options as MutableChartOptions | undefined;
+        if (options?.scales?.y?.ticks) {
+          options.scales.y.ticks.callback = (value) => formatAxisValue(Number(value), axisFormat);
+        }
+
         if (nextTheme) {
           applyTheme(chart, nextTheme);
         }
@@ -117,7 +130,7 @@ export class ChartFactory {
   }
 }
 
-function toDatasets(datasets: LineChartDatasetInput[]): ChartDataset<'line', number[]>[] {
+function toDatasets(datasets: LineChartDatasetInput[]): LineDataset[] {
   return datasets.map((dataset) => ({
     label: dataset.label,
     data: [...dataset.data],
@@ -129,10 +142,26 @@ function toDatasets(datasets: LineChartDatasetInput[]): ChartDataset<'line', num
     borderWidth: 2,
     pointRadius: 2,
     pointHoverRadius: 4,
+    format: dataset.format ?? 'money',
   }));
 }
 
-function buildOptions(theme: ChartTheme): NonNullable<ChartConfiguration<'line'>['options']> {
+function resolveAxisFormat(datasets: LineChartDatasetInput[]): ChartValueFormat {
+  return datasets[0]?.format ?? 'money';
+}
+
+function formatAxisValue(value: number, format: ChartValueFormat): string {
+  return format === 'count' ? formatCompactCount(value) : formatCompactMoney(value);
+}
+
+function formatChartValue(value: number | null, format: ChartValueFormat): string {
+  return format === 'count' ? formatCount(value) : formatMoney(value);
+}
+
+function buildOptions(
+  theme: ChartTheme,
+  getAxisFormat: () => ChartValueFormat,
+): NonNullable<ChartConfiguration<'line'>['options']> {
   return {
     responsive: true,
     maintainAspectRatio: false,
@@ -157,7 +186,8 @@ function buildOptions(theme: ChartTheme): NonNullable<ChartConfiguration<'line'>
           label: (context) => {
             const label = context.dataset.label ? `${context.dataset.label}: ` : '';
             const value = context.parsed.y;
-            return `${label}${formatMoney(typeof value === 'number' ? value : null)}`;
+            const format = (context.dataset as LineDataset | undefined)?.format ?? getAxisFormat();
+            return `${label}${formatChartValue(typeof value === 'number' ? value : null, format)}`;
           },
         },
       },
@@ -177,7 +207,7 @@ function buildOptions(theme: ChartTheme): NonNullable<ChartConfiguration<'line'>
         beginAtZero: true,
         ticks: {
           color: theme.mutedColor,
-          callback: (value) => formatCompactMoney(Number(value)),
+          callback: (value) => formatAxisValue(Number(value), getAxisFormat()),
         },
         grid: { color: theme.gridColor },
         border: { color: theme.gridColor },
@@ -203,7 +233,7 @@ interface MutableChartOptions {
       border?: { color?: string };
     };
     y?: {
-      ticks?: { color?: string };
+      ticks?: { color?: string; callback?: (value: number | string) => string };
       grid?: { color?: string };
       border?: { color?: string };
     };

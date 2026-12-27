@@ -39,6 +39,10 @@ describe('Shell', () => {
       providers: [
         provideRouter([
           { path: 'summary', component: StubPage },
+          { path: 'dashboards', component: StubPage },
+          { path: 'assortment', component: StubPage },
+          { path: 'stocks', component: StubPage },
+          { path: 'ads', component: StubPage },
           { path: 'reports', component: StubPage },
           { path: 'settings', component: StubPage },
         ]),
@@ -64,15 +68,26 @@ describe('Shell', () => {
     expect(element.querySelector('.shell-user')?.textContent).toContain('dev');
     expect(
       Array.from(element.querySelectorAll('.shell-nav a')).map((a) => a.textContent?.trim()),
-    ).toEqual(['Сводка', 'Отчёты', 'Настройки']);
+    ).toEqual(['Сводка', 'Дашборды', 'Отчёты', 'Настройки']);
     expect(backButton.hide).toHaveBeenCalled();
+
+    await router.navigateByUrl('/dashboards');
+    fixture.detectChanges();
+    expect(backButton.hide).toHaveBeenCalledTimes(2);
+
+    await router.navigateByUrl('/stocks');
+    fixture.detectChanges();
+    expect(backButton.show).toHaveBeenCalledTimes(1);
+    const dashboardListener = backButton.onClick.mock.calls[0]?.[0] as () => void;
+    dashboardListener();
+    await fixture.whenStable();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(router.url).toBe('/dashboards');
 
     await router.navigateByUrl('/reports');
     fixture.detectChanges();
-    expect(backButton.show).toHaveBeenCalled();
-
-    const listener = backButton.onClick.mock.calls[0]?.[0] as () => void;
-    listener();
+    const reportsListener = backButton.onClick.mock.calls.at(-1)?.[0] as () => void;
+    reportsListener();
     await fixture.whenStable();
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(router.url).toBe('/summary');
@@ -80,20 +95,23 @@ describe('Shell', () => {
     fixture.destroy();
   });
 
-  it('opens the screen from Telegram start_param', async () => {
-    installTelegram('reports');
-    configure();
-    const router = TestBed.inject(Router);
-    await router.navigateByUrl('/summary');
+  it.each(['reports', 'dashboards', 'assortment', 'stocks', 'ads'])(
+    'opens the screen from Telegram start_param %s',
+    async (screen) => {
+      installTelegram(screen);
+      configure();
+      const router = TestBed.inject(Router);
+      await router.navigateByUrl('/summary');
 
-    const fixture = TestBed.createComponent(Shell);
-    fixture.detectChanges();
-    await fixture.whenStable();
-    await new Promise((resolve) => setTimeout(resolve, 0));
+      const fixture = TestBed.createComponent(Shell);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 0));
 
-    expect(router.url).toBe('/reports');
-    fixture.destroy();
-  });
+      expect(router.url).toBe(`/${screen}`);
+      fixture.destroy();
+    },
+  );
 
   it('ignores unknown start_param values', async () => {
     installTelegram('unknown-screen');

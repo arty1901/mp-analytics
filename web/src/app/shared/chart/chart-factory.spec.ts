@@ -23,7 +23,10 @@ interface ChartOptionsShape {
       bodyColor: string;
       borderColor: string;
       callbacks: {
-        label(context: { dataset: { label?: string }; parsed: { y: number } }): string;
+        label(context: {
+          dataset: { label?: string; format?: string };
+          parsed: { y: number | null };
+        }): string;
       };
     };
   };
@@ -157,5 +160,42 @@ describe('ChartFactory', () => {
     expect(options.scales.x.ticks.color).toBe('#cccccc');
     expect(options.scales.y.grid.color).toBe('#999999');
     expect(instance.update).toHaveBeenLastCalledWith();
+  });
+
+  it('formats count datasets on the axis and tooltip and keeps null points', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: CHART_CONSTRUCTOR, useValue: FakeChart }],
+    });
+    const factory = TestBed.inject(ChartFactory);
+    const canvas = document.createElement('canvas');
+    const chart = factory.create(canvas, {
+      labels: ['27.12', '28.12'],
+      datasets: [{ label: 'Остаток', data: [1500, null], color: '#2563eb', format: 'count' }],
+    });
+    const instance = FakeChart.instances[0]!;
+    const options = instance.config.options as unknown as ChartOptionsShape;
+
+    expect(instance.config.data.datasets[0]).toMatchObject({
+      label: 'Остаток',
+      data: [1500, null],
+      format: 'count',
+    });
+    expect(options.scales.y.ticks.callback(1500)).toBe('1,5\u00A0тыс.');
+    expect(
+      options.plugins.tooltip.callbacks.label({
+        dataset: { label: 'Остаток', format: 'count' },
+        parsed: { y: 1500 },
+      }),
+    ).toBe('Остаток: 1\u00A0500');
+    expect(
+      options.plugins.tooltip.callbacks.label({
+        dataset: { label: 'Остаток', format: 'count' },
+        parsed: { y: null },
+      }),
+    ).toBe('Остаток: —');
+
+    chart.setData(['27.12'], [{ label: 'Остаток', data: [2000], color: '#2563eb' }]);
+    expect(options.scales.y.ticks.callback(1_500_000)).toBe('1,5\u00A0млн\u00A0₽');
+    expect(instance.update).toHaveBeenCalledTimes(1);
   });
 });

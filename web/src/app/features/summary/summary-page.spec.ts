@@ -218,7 +218,9 @@ describe('SummaryPage', () => {
     expect(text).toContain('Футболка');
     expect(text).toContain('Одежда');
     expect(text).toContain('Комиссия МП');
-    expect(text).toContain('Финансы и реклама маркетплейсов не синхронизированы — нет данных.');
+    expect(text).toContain(
+      'Комиссия, логистика, хранение и эквайринг не синхронизированы — нет данных.',
+    );
     expect(createChart).toHaveBeenCalledTimes(1);
     const config = createChart.mock.calls[0]?.[1];
     expect(config?.labels).toEqual(['27.12', '28.12']);

@@ -132,6 +132,37 @@ describe('LineChart', () => {
     );
   });
 
+  it('formats count datasets and null points in the accessible table', async () => {
+    const chart: ChartLike = { destroy: vi.fn(), update: vi.fn(), setData: vi.fn() };
+    const create = vi.fn(() => chart);
+    await TestBed.configureTestingModule({
+      imports: [Host],
+      providers: [{ provide: ChartFactory, useValue: { create } }],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(Host);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    fixture.componentInstance.datasets.set([
+      { label: 'Остаток', data: [1500, null], color: '#123456', format: 'count' },
+    ]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(chart.setData).toHaveBeenCalledWith(
+      ['27.12', '28.12'],
+      [{ label: 'Остаток', data: [1500, null], color: '#123456', format: 'count' }],
+      expect.anything(),
+    );
+    const tableRows = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('table.chart-data-table tbody tr'),
+    );
+    expect(tableRows).toHaveLength(2);
+    expect(tableRows[0]?.textContent).toContain('1\u00A0500');
+    expect(tableRows[1]?.textContent).toContain('—');
+  });
+
   it('shows an empty state and destroys the chart when data disappears', async () => {
     const chart: ChartLike = { destroy: vi.fn(), update: vi.fn(), setData: vi.fn() };
     const create = vi.fn(() => chart);

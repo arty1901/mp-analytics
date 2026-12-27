@@ -11,6 +11,7 @@ import {
 } from '@angular/core';
 import { TelegramService } from '../../core/telegram/telegram.service';
 import type { TelegramColorScheme } from '../../core/telegram/telegram-web-app';
+import { CountPipe } from '../format/count.pipe';
 import { MoneyPipe } from '../format/money.pipe';
 import {
   DARK_CHART_THEME,
@@ -23,7 +24,7 @@ import {
 
 @Component({
   selector: 'app-line-chart',
-  imports: [MoneyPipe],
+  imports: [CountPipe, MoneyPipe],
   templateUrl: './line-chart.html',
   styleUrl: './line-chart.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -48,6 +49,7 @@ export class LineChart {
       values: this.datasets().map((dataset) => ({
         label: dataset.label,
         value: dataset.data[index] ?? null,
+        format: dataset.format ?? 'money',
       })),
     })),
   );

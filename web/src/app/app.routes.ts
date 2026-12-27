@@ -23,6 +23,34 @@ export const routes: Routes = [
           import('./features/summary/summary-page').then((component) => component.SummaryPage),
       },
       {
+        path: 'dashboards',
+        title: 'Дашборды — MP Analytics',
+        loadComponent: () =>
+          import('./features/dashboards/dashboards-hub-page').then(
+            (component) => component.DashboardsHubPage,
+          ),
+      },
+      {
+        path: 'assortment',
+        title: 'Ассортимент — MP Analytics',
+        loadComponent: () =>
+          import('./features/dashboards/assortment-page').then(
+            (component) => component.AssortmentPage,
+          ),
+      },
+      {
+        path: 'stocks',
+        title: 'Стоки и OOS — MP Analytics',
+        loadComponent: () =>
+          import('./features/dashboards/stocks-page').then((component) => component.StocksPage),
+      },
+      {
+        path: 'ads',
+        title: 'Реклама — MP Analytics',
+        loadComponent: () =>
+          import('./features/dashboards/ads-page').then((component) => component.AdsPage),
+      },
+      {
         path: 'reports',
         title: 'Отчёты — MP Analytics',
         loadComponent: () =>

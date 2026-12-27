@@ -11,7 +11,12 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatButtonToggleModule, type MatButtonToggleChange } from '@angular/material/button-toggle';
 import { MatCardModule } from '@angular/material/card';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
-import type { MarketplaceValue, ReportJobResponse, ReportStatus } from '../../core/api/api.models';
+import type {
+  MarketplaceValue,
+  ReportJobResponse,
+  ReportStatus,
+  ReportType,
+} from '../../core/api/api.models';
 import { ReportsApi } from '../../core/api/reports-api.service';
 import { problemTitle } from '../../core/http/problem-details';
 import { MskDatePipe, MskDateTimePipe } from '../../shared/format/msk-date.pipe';
@@ -30,6 +35,20 @@ const STATUS_LABELS: Record<ReportStatus, string> = {
   succeeded: 'Готов',
   failed: 'Ошибка',
   expired: 'Истёк',
+};
+
+const TYPE_OPTIONS: readonly { value: ReportType; label: string }[] = [
+  { value: 'summary', label: 'Сводка' },
+  { value: 'assortment', label: 'Ассортимент' },
+  { value: 'stocks', label: 'Стоки и OOS' },
+  { value: 'ads', label: 'Реклама' },
+];
+
+const TYPE_LABELS: Record<string, string> = {
+  summary: 'Сводка',
+  assortment: 'Ассортимент',
+  stocks: 'Стоки и OOS',
+  ads: 'Реклама',
 };
 
 @Component({
@@ -57,6 +76,12 @@ export class ReportsPage {
   protected readonly period = signal<PeriodRange>(periodForPreset(30));
   protected readonly periodError = computed(() => periodValidationError(this.period()));
   protected readonly marketplace = signal<'' | MarketplaceValue>('');
+  protected readonly reportType = signal<ReportType>('summary');
+  protected readonly category = signal('');
+  protected readonly sku = signal('');
+  protected readonly warehouse = signal('');
+  protected readonly campaign = signal('');
+  protected readonly typeOptions = TYPE_OPTIONS;
   protected readonly reports = signal<ReportJobResponse[]>([]);
   protected readonly loading = signal(false);
   protected readonly error = signal<string | null>(null);
@@ -106,6 +131,27 @@ export class ReportsPage {
     this.marketplace.set(event.value as '' | MarketplaceValue);
   }
 
+  protected onTypeChange(event: Event): void {
+    this.reportType.set((event.target as HTMLSelectElement).value as ReportType);
+    this.formError.set(null);
+  }
+
+  protected onCategoryInput(event: Event): void {
+    this.category.set((event.target as HTMLInputElement).value);
+  }
+
+  protected onSkuInput(event: Event): void {
+    this.sku.set((event.target as HTMLInputElement).value);
+  }
+
+  protected onWarehouseInput(event: Event): void {
+    this.warehouse.set((event.target as HTMLInputElement).value);
+  }
+
+  protected onCampaignInput(event: Event): void {
+    this.campaign.set((event.target as HTMLInputElement).value);
+  }
+
   protected createReport(): void {
     if (this.creating()) {
       return;
@@ -118,15 +164,51 @@ export class ReportsPage {
       return;
     }
 
+    const request = {
+      type: this.reportType(),
+      marketplace: this.marketplace() || null,
+      dateFrom: period.from,
+      dateTo: period.to,
+    } as {
+      type: ReportType;
+      marketplace: MarketplaceValue | null;
+      dateFrom: string;
+      dateTo: string;
+      category?: string;
+      sku?: string;
+      warehouse?: string;
+      campaign?: string;
+    };
+    if (this.reportType() !== 'summary') {
+      const category = this.category().trim();
+      const sku = this.sku().trim();
+      if (category) {
+        request.category = category;
+      }
+
+      if (sku) {
+        request.sku = sku;
+      }
+
+      if (this.reportType() === 'stocks') {
+        const warehouse = this.warehouse().trim();
+        if (warehouse) {
+          request.warehouse = warehouse;
+        }
+      }
+
+      if (this.reportType() === 'ads') {
+        const campaign = this.campaign().trim();
+        if (campaign) {
+          request.campaign = campaign;
+        }
+      }
+    }
+
     this.creating.set(true);
     this.formError.set(null);
     this.api
-      .create({
-        type: 'summary',
-        marketplace: this.marketplace() || null,
-        dateFrom: period.from,
-        dateTo: period.to,
-      })
+      .create(request)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => {
@@ -138,6 +220,31 @@ export class ReportsPage {
           this.formError.set(problemTitle(failure));
         },
       });
+  }
+
+  protected typeLabel(type: string): string {
+    return TYPE_LABELS[type] ?? type;
+  }
+
+  protected reportFilters(report: ReportJobResponse): string | null {
+    const parts: string[] = [];
+    if (report.category) {
+      parts.push(`Категория: ${report.category}`);
+    }
+
+    if (report.sku) {
+      parts.push(`SKU: ${report.sku}`);
+    }
+
+    if (report.warehouse) {
+      parts.push(`Склад: ${report.warehouse}`);
+    }
+
+    if (report.campaign) {
+      parts.push(`Кампания: ${report.campaign}`);
+    }
+
+    return parts.length > 0 ? parts.join(' · ') : null;
   }
 
   protected downloadReport(report: ReportJobResponse): void {

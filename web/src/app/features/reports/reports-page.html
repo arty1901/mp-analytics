@@ -17,6 +17,58 @@
         <mat-button-toggle value="wb">WB</mat-button-toggle>
         <mat-button-toggle value="ozon">Ozon</mat-button-toggle>
       </mat-button-toggle-group>
+      <label class="filter-field">
+        <span>Тип отчёта</span>
+        <select class="report-type-select" [value]="reportType()" (change)="onTypeChange($event)">
+          @for (option of typeOptions; track option.value) {
+            <option [value]="option.value">{{ option.label }}</option>
+          }
+        </select>
+      </label>
+      @if (reportType() !== 'summary') {
+        <div class="dashboard-filter-grid">
+          <label class="filter-field">
+            <span>Категория</span>
+            <input
+              type="text"
+              placeholder="Все категории"
+              [value]="category()"
+              (input)="onCategoryInput($event)"
+            />
+          </label>
+          <label class="filter-field">
+            <span>SKU</span>
+            <input
+              type="text"
+              placeholder="Артикул или SKU"
+              [value]="sku()"
+              (input)="onSkuInput($event)"
+            />
+          </label>
+          @if (reportType() === 'stocks') {
+            <label class="filter-field">
+              <span>Склад</span>
+              <input
+                type="text"
+                placeholder="Все склады"
+                [value]="warehouse()"
+                (input)="onWarehouseInput($event)"
+              />
+            </label>
+          }
+          @if (reportType() === 'ads') {
+            <label class="filter-field">
+              <span>Кампания</span>
+              <input
+                type="text"
+                placeholder="Все кампании"
+                [value]="campaign()"
+                (input)="onCampaignInput($event)"
+              />
+            </label>
+          }
+        </div>
+      }
       @if (formError()) {
         <p class="report-error" role="alert">{{ formError() }}</p>
       }
@@ -76,6 +128,7 @@
               <span class="report-period">
                 {{ report.periodFrom | appMskDate }} – {{ report.periodTo | appMskDate }}
               </span>
+              <span class="report-type">{{ typeLabel(report.type) }}</span>
               <span class="report-marketplace">{{ marketplaceLabel(report.marketplace) }}</span>
             </div>
             <p class="report-meta">
@@ -84,6 +137,9 @@
                 · готов: {{ report.completedAt | appMskDateTime }}
               }
             </p>
+            @if (reportFilters(report); as filters) {
+              <p class="report-filters">{{ filters }}</p>
+            }
             @if (report.fileName) {
               <p class="report-file">{{ report.fileName }} · {{ formatSize(report.sizeBytes) }}</p>
             }

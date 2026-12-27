@@ -115,7 +115,12 @@ h2 {
   font: var(--mat-sys-label-medium);
 }
 
+.report-type {
+  font: var(--mat-sys-label-large);
+}
+
 .report-meta,
+.report-filters,
 .report-file,
 .report-delivered {
   margin: 6px 0 0;

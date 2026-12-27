@@ -25,6 +25,10 @@ function report(overrides: Partial<ReportJobResponse> = {}): ReportJobResponse {
     expiresAt: '2027-01-26T10:00:02Z',
     deliveredAt: null,
     deliveryError: null,
+    category: null,
+    sku: null,
+    warehouse: null,
+    campaign: null,
     ...overrides,
   };
 }
@@ -138,6 +142,58 @@ describe('ReportsPage', () => {
     fixture.detectChanges();
 
     expect(element.textContent).toContain('В очереди');
+  });
+
+  it('creates a dashboard report with filters and shows type and filters in history', () => {
+    const fixture = TestBed.createComponent(ReportsPage);
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    const expectedPeriod = periodForPreset(30);
+    expectList().flush([]);
+    fixture.detectChanges();
+
+    const typeSelect = element.querySelector<HTMLSelectElement>('.report-type-select')!;
+    typeSelect.value = 'ads';
+    typeSelect.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+
+    const inputs = element.querySelectorAll<HTMLInputElement>('.filter-field input');
+    expect(inputs).toHaveLength(3);
+    inputs[0]!.value = 'Футболки';
+    inputs[0]!.dispatchEvent(new Event('input'));
+    inputs[1]!.value = 'TSH-BASIC-01';
+    inputs[1]!.dispatchEvent(new Event('input'));
+    inputs[2]!.value = '701001';
+    inputs[2]!.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    (element.querySelector('.report-form mat-card-actions button') as HTMLButtonElement).click();
+    const createRequest = http.expectOne('/api/v1/reports');
+    expect(createRequest.request.body).toEqual({
+      type: 'ads',
+      marketplace: null,
+      dateFrom: expectedPeriod.from,
+      dateTo: expectedPeriod.to,
+      category: 'Футболки',
+      sku: 'TSH-BASIC-01',
+      campaign: '701001',
+    });
+    createRequest.flush(
+      report({ type: 'ads', status: 'queued', downloadUrl: null, fileName: null }),
+    );
+    expectList().flush([
+      report({
+        type: 'ads',
+        category: 'Футболки',
+        sku: 'TSH-BASIC-01',
+        campaign: '701001',
+      }),
+    ]);
+    fixture.detectChanges();
+
+    const text = element.textContent ?? '';
+    expect(text).toContain('Реклама');
+    expect(text).toContain('Категория: Футболки · SKU: TSH-BASIC-01 · Кампания: 701001');
   });
 
   it('blocks creation for an invalid period and shows create errors', () => {

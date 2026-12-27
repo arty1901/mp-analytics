@@ -19,7 +19,7 @@ function syncStatus(overrides: Partial<SyncStatusResponse> = {}): SyncStatusResp
       finishedAt: '2026-12-27T10:01:00Z',
       durationMs: 60000,
       error: null,
-      counts: { products: 12, prices: 12, stocks: 36, orders: 5, sales: 4 },
+      counts: { products: 12, prices: 12, stocks: 36, orders: 5, sales: 4, ads: 270 },
     },
     lastSuccessfulFull: null,
     lastSuccessfulOrdersStocks: null,
@@ -30,6 +30,7 @@ function syncStatus(overrides: Partial<SyncStatusResponse> = {}): SyncStatusResp
       stocksCapturedAt: null,
       ordersSyncedAt: '2026-12-27T10:00:00Z',
       salesSyncedAt: null,
+      adsSyncedAt: '2026-12-27T10:00:00Z',
     },
     ...overrides,
   };
@@ -117,7 +118,7 @@ describe('SettingsPage', () => {
     expect(text).toContain('Performance-ключ добавлен');
     expect(text).toContain('Пустое поле Performance API-Key удалит');
     expect(text).toContain('Последний запуск: полная · успешно');
-    expect(text).toContain('Товары 12 · цены 12 · остатки 36 · заказы 5 · продажи 4');
+    expect(text).toContain('Товары 12 · цены 12 · остатки 36 · заказы 5 · продажи 4 · реклама 270');
     expect(text).toContain('Управление allowlist, расписанием и порогами алертов');
   });
 

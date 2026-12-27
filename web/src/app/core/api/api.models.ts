@@ -1,6 +1,7 @@
 export type MarketplaceValue = 'wb' | 'ozon';
 export type SyncRunType = 'full' | 'orders_stocks';
 export type ReportStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'expired';
+export type ReportType = 'summary' | 'assortment' | 'stocks' | 'ads';
 
 export interface ProblemDetails {
   title?: string;
@@ -104,6 +105,10 @@ export interface CreateReportRequest {
   marketplace?: MarketplaceValue | null;
   dateFrom?: string | null;
   dateTo?: string | null;
+  category?: string | null;
+  sku?: string | null;
+  warehouse?: string | null;
+  campaign?: string | null;
 }
 
 export interface ReportJobResponse {
@@ -124,6 +129,255 @@ export interface ReportJobResponse {
   expiresAt: string | null;
   deliveredAt: string | null;
   deliveryError: string | null;
+  category: string | null;
+  sku: string | null;
+  warehouse: string | null;
+  campaign: string | null;
+}
+
+export interface AbcCounts {
+  a: number;
+  b: number;
+  c: number;
+}
+
+export interface XyzCounts {
+  x: number;
+  y: number;
+  z: number;
+}
+
+export interface AssortmentSku {
+  productId: string;
+  marketplace: string;
+  vendorCode: string | null;
+  title: string | null;
+  category: string | null;
+  gmvBought: number;
+  cogs: number;
+  grossProfit: number;
+  grossMarginPercent: number | null;
+  gmvSharePercent: number | null;
+  grossProfitSharePercent: number | null;
+  unitsBought: number;
+  unitsWithoutCost: number;
+  cogsComplete: boolean;
+  abcRevenue: string;
+  abcProfit: string;
+  xyz: string;
+  coefficientOfVariationPercent: number | null;
+  latestStock: number;
+  deadStock: boolean;
+  isNew: boolean;
+}
+
+export interface AssortmentDailyPoint {
+  date: string;
+  gmvBought: number;
+  grossProfit: number;
+  unitsBought: number;
+}
+
+export interface AssortmentResponse {
+  from: string;
+  to: string;
+  marketplace: string | null;
+  category: string | null;
+  sku: string | null;
+  abcThresholdA: number;
+  abcThresholdB: number;
+  xyzThresholdX: number;
+  xyzThresholdY: number;
+  productCount: number;
+  gmvBought: number;
+  cogs: number;
+  grossProfit: number;
+  grossMarginPercent: number | null;
+  unitsWithoutCost: number;
+  cogsComplete: boolean;
+  abcRevenueCounts: AbcCounts;
+  abcProfitCounts: AbcCounts;
+  xyzCounts: XyzCounts;
+  deadStockCount: number;
+  newCount: number;
+  categories: string[];
+  series: AssortmentDailyPoint[];
+  bySku: AssortmentSku[];
+}
+
+export interface AssortmentQuery {
+  from: string;
+  to: string;
+  marketplace?: MarketplaceValue;
+  category?: string;
+  sku?: string;
+}
+
+export interface StockWarehouseBreakdown {
+  warehouse: string;
+  quantity: number;
+  oosDays: number;
+  observedDays: number;
+}
+
+export interface StockSku {
+  productId: string;
+  marketplace: string;
+  vendorCode: string | null;
+  title: string | null;
+  category: string | null;
+  stockKnown: boolean;
+  currentStock: number;
+  daysOfCover: number | null;
+  turnoverDays: number | null;
+  avgDailySales: number;
+  oosDays: number;
+  observedDays: number;
+  lostSalesUnits: number;
+  lostSalesEstimate: number;
+  gmvBought: number;
+  cogs: number;
+  stockValue: number;
+  stockUnitsWithoutCost: number;
+  cogsComplete: boolean;
+  warehouses: StockWarehouseBreakdown[];
+}
+
+export interface StockDailyPoint {
+  date: string;
+  observed: boolean;
+  stockUnits: number | null;
+  oosSkuCount: number | null;
+}
+
+export interface StockWarehouseSummary {
+  warehouse: string;
+  stockUnits: number;
+  skuCount: number;
+  zeroStockSkuCount: number;
+  oosDays: number;
+  observedDays: number;
+}
+
+export interface StocksResponse {
+  from: string;
+  to: string;
+  marketplace: string | null;
+  category: string | null;
+  sku: string | null;
+  warehouse: string | null;
+  totalStockUnits: number;
+  totalStockValue: number;
+  stockUnitsWithoutCost: number;
+  skuCount: number;
+  zeroStockSkuCount: number;
+  totalOosDays: number;
+  lostSalesUnits: number;
+  lostSalesEstimate: number;
+  observedDays: number;
+  latestCapturedAt: string | null;
+  categories: string[];
+  warehouses: string[];
+  series: StockDailyPoint[];
+  byWarehouse: StockWarehouseSummary[];
+  bySku: StockSku[];
+}
+
+export interface StocksQuery {
+  from: string;
+  to: string;
+  marketplace?: MarketplaceValue;
+  category?: string;
+  sku?: string;
+  warehouse?: string;
+}
+
+export interface AdsTotals {
+  impressions: number;
+  clicks: number;
+  spend: number;
+  attributedRevenue: number;
+  orders: number;
+  ctrPercent: number | null;
+  cpc: number | null;
+  drrPercent: number | null;
+  roas: number | null;
+}
+
+export interface AdDailyPoint {
+  date: string;
+  spend: number;
+  attributedRevenue: number;
+  clicks: number;
+  impressions: number;
+  orders: number;
+}
+
+export interface AdCampaignOption {
+  marketplace: string;
+  campaignId: string;
+  campaignName: string | null;
+}
+
+export interface AdCampaign {
+  marketplace: string;
+  campaignId: string;
+  campaignName: string | null;
+  skuCount: number;
+  impressions: number;
+  clicks: number;
+  spend: number;
+  attributedRevenue: number;
+  orders: number;
+  ctrPercent: number | null;
+  cpc: number | null;
+  drrPercent: number | null;
+  roas: number | null;
+}
+
+export interface AdSku {
+  productId: string;
+  marketplace: string;
+  vendorCode: string | null;
+  title: string | null;
+  impressions: number;
+  clicks: number;
+  spend: number;
+  attributedRevenue: number;
+  orders: number;
+  ctrPercent: number | null;
+  cpc: number | null;
+  drrPercent: number | null;
+  roas: number | null;
+}
+
+export interface AdsResponse {
+  from: string;
+  to: string;
+  previousFrom: string;
+  previousTo: string;
+  marketplace: string | null;
+  category: string | null;
+  sku: string | null;
+  campaign: string | null;
+  current: AdsTotals;
+  previous: AdsTotals;
+  gmvBought: number;
+  previousGmvBought: number;
+  categories: string[];
+  campaigns: AdCampaignOption[];
+  series: AdDailyPoint[];
+  byCampaign: AdCampaign[];
+  bySku: AdSku[];
+}
+
+export interface AdsQuery {
+  from: string;
+  to: string;
+  marketplace?: MarketplaceValue;
+  category?: string;
+  sku?: string;
+  campaign?: string;
 }
 
 export interface WbTokenStatus {
@@ -151,6 +405,7 @@ export interface SyncCounts {
   stocks: number;
   orders: number;
   sales: number;
+  ads: number;
 }
 
 export interface SyncRun {
@@ -178,6 +433,7 @@ export interface SyncFreshness {
   stocksCapturedAt: string | null;
   ordersSyncedAt: string | null;
   salesSyncedAt: string | null;
+  adsSyncedAt: string | null;
 }
 
 export interface SyncStatusResponse {

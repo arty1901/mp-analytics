@@ -1,0 +1,261 @@
+<section class="dashboard-page">
+  <h1>Ассортимент</h1>
+
+  <div class="dashboard-filters">
+    <app-period-selector [period]="period()" (periodChange)="onPeriodChange($event)" />
+    <mat-button-toggle-group
+      class="marketplace-filter"
+      [value]="marketplace()"
+      (change)="onMarketplaceChange($event)"
+      aria-label="Маркетплейс"
+    >
+      <mat-button-toggle value="">Все</mat-button-toggle>
+      <mat-button-toggle value="wb">WB</mat-button-toggle>
+      <mat-button-toggle value="ozon">Ozon</mat-button-toggle>
+    </mat-button-toggle-group>
+
+    <div class="dashboard-filter-grid">
+      <label class="filter-field">
+        <span>Категория</span>
+        <select [value]="category()" (change)="onCategoryChange($event)">
+          <option value="">Все категории</option>
+          @for (option of categories(); track option) {
+            <option [value]="option">{{ option }}</option>
+          }
+        </select>
+      </label>
+      <label class="filter-field">
+        <span>SKU</span>
+        <input
+          type="text"
+          [value]="skuDraft()"
+          placeholder="Артикул или SKU"
+          (input)="onSkuInput($event)"
+          (change)="applySku()"
+          (keydown)="onSkuKeydown($event)"
+        />
+      </label>
+    </div>
+
+    @if (filterChips().length > 0) {
+      <div class="filter-chips" aria-label="Активные фильтры">
+        @for (chip of filterChips(); track chip.key) {
+          <button
+            type="button"
+            class="filter-chip"
+            [attr.aria-label]="'Сбросить фильтр ' + chip.label"
+            (click)="clearFilter(chip.key)"
+          >
+            {{ chip.label }} ×
+          </button>
+        }
+        <button type="button" class="filter-reset" (click)="resetFilters()">
+          Сбросить фильтры
+        </button>
+      </div>
+    }
+  </div>
+
+  @if (error()) {
+    <mat-card appearance="outlined" class="dashboard-error-card" role="alert">
+      <mat-card-content>
+        <p>{{ error() }}</p>
+      </mat-card-content>
+      <mat-card-actions>
+        <button mat-stroked-button type="button" (click)="reload()">Повторить</button>
+      </mat-card-actions>
+    </mat-card>
+  }
+
+  @if (loading()) {
+    <div class="dashboard-loading" aria-live="polite">
+      <mat-spinner diameter="28" />
+      <span>Загружаем ассортимент…</span>
+    </div>
+  }
+
+  @if (data(); as current) {
+    <p class="dashboard-period">
+      Период: {{ current.from | appMskDate }} – {{ current.to | appMskDate }}
+    </p>
+
+    <div class="dashboard-kpi-grid">
+      <mat-card appearance="outlined" class="dashboard-kpi-card">
+        <mat-card-content>
+          <span class="dashboard-kpi-label">SKU в отчёте</span>
+          <span class="dashboard-kpi-value">{{ current.productCount | appCount }}</span>
+          <span class="dashboard-kpi-sub">порог A: {{ current.abcThresholdA | appDecimal }}%</span>
+        </mat-card-content>
+      </mat-card>
+
+      <mat-card appearance="outlined" class="dashboard-kpi-card">
+        <mat-card-content>
+          <span class="dashboard-kpi-label">GMV выкупленный</span>
+          <span class="dashboard-kpi-value">{{ current.gmvBought | appMoney }}</span>
+        </mat-card-content>
+      </mat-card>
+
+      <mat-card appearance="outlined" class="dashboard-kpi-card">
+        <mat-card-content>
+          <span class="dashboard-kpi-label">Валовая прибыль</span>
+          <span class="dashboard-kpi-value">{{ current.grossProfit | appMoney }}</span>
+          <span class="dashboard-kpi-sub">маржа {{ current.grossMarginPercent | appPercent }}</span>
+        </mat-card-content>
+      </mat-card>
+
+      <mat-card appearance="outlined" class="dashboard-kpi-card">
+        <mat-card-content>
+          <span class="dashboard-kpi-label">ABC по выручке</span>
+          <span class="dashboard-kpi-value">
+            A {{ current.abcRevenueCounts.a }} · B {{ current.abcRevenueCounts.b }} · C
+            {{ current.abcRevenueCounts.c }}
+          </span>
+          <span class="dashboard-kpi-sub">
+            по прибыли: A {{ current.abcProfitCounts.a }} · B {{ current.abcProfitCounts.b }} · C
+            {{ current.abcProfitCounts.c }}
+          </span>
+        </mat-card-content>
+      </mat-card>
+
+      <mat-card appearance="outlined" class="dashboard-kpi-card">
+        <mat-card-content>
+          <span class="dashboard-kpi-label">XYZ</span>
+          <span class="dashboard-kpi-value">
+            X {{ current.xyzCounts.x }} · Y {{ current.xyzCounts.y }} · Z {{ current.xyzCounts.z }}
+          </span>
+          <span class="dashboard-kpi-sub">
+            X ≤ {{ current.xyzThresholdX | appDecimal }}% · Y ≤
+            {{ current.xyzThresholdY | appDecimal }}%
+          </span>
+        </mat-card-content>
+      </mat-card>
+
+      <mat-card appearance="outlined" class="dashboard-kpi-card">
+        <mat-card-content>
+          <span class="dashboard-kpi-label">Неликвид</span>
+          <span class="dashboard-kpi-value">{{ current.deadStockCount | appCount }}</span>
+          <span class="dashboard-kpi-sub">новинки: {{ current.newCount | appCount }}</span>
+        </mat-card-content>
+      </mat-card>
+    </div>
+
+    @if (!current.cogsComplete) {
+      <p class="dashboard-warning" role="alert">
+        COGS неполная — {{ current.unitsWithoutCost }} ед. без себестоимости
+      </p>
+    }
+
+    <mat-card appearance="outlined" class="dashboard-section">
+      <mat-card-header>
+        <mat-card-title>GMV и валовая прибыль по дням</mat-card-title>
+      </mat-card-header>
+      <mat-card-content>
+        <app-line-chart
+          [labels]="chartLabels()"
+          [datasets]="chartDatasets()"
+          ariaLabel="Динамика GMV и валовой прибыли по дням"
+        />
+      </mat-card-content>
+    </mat-card>
+
+    <mat-card appearance="outlined" class="dashboard-section">
+      <mat-card-header>
+        <mat-card-title>Ассортимент по SKU</mat-card-title>
+      </mat-card-header>
+      <mat-card-content>
+        @if (current.bySku.length === 0) {
+          <p class="dashboard-empty">Нет данных за период</p>
+        } @else {
+          <p class="dashboard-table-hint">Прокрутите таблицу вбок, чтобы увидеть все колонки.</p>
+          <div
+            class="dashboard-table-scroll"
+            tabindex="0"
+            role="region"
+            aria-label="Таблица ассортимента по SKU"
+          >
+            <table class="dashboard-table">
+              <caption class="visually-hidden">
+                ABC/XYZ-анализ ассортимента по SKU за выбранный период
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Маркетплейс</th>
+                  <th scope="col">SKU</th>
+                  <th scope="col">Название</th>
+                  <th scope="col">Категория</th>
+                  <th scope="col">GMV выкупленный</th>
+                  <th scope="col">Валовая прибыль</th>
+                  <th scope="col">Маржа</th>
+                  <th scope="col">ABC выручка</th>
+                  <th scope="col">ABC прибыль</th>
+                  <th scope="col">XYZ</th>
+                  <th scope="col">CV %</th>
+                  <th scope="col">Остаток</th>
+                  <th scope="col">Признаки</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of current.bySku; track row.productId) {
+                  <tr>
+                    <td>{{ marketplaceLabel(row.marketplace) }}</td>
+                    <td class="cell-ellipsis" [title]="row.vendorCode ?? ''">
+                      @if (row.vendorCode) {
+                        <button
+                          type="button"
+                          class="link-button"
+                          [attr.aria-label]="'Показать SKU ' + row.vendorCode"
+                          (click)="drillSku(row.vendorCode)"
+                        >
+                          {{ row.vendorCode }}
+                        </button>
+                      } @else {
+                        —
+                      }
+                    </td>
+                    <td class="cell-ellipsis" [title]="row.title ?? ''">
+                      {{ row.title ?? '—' }}
+                    </td>
+                    <td class="cell-wrap">{{ row.category ?? '—' }}</td>
+                    <td>{{ row.gmvBought | appMoney }}</td>
+                    <td>{{ row.grossProfit | appMoney }}</td>
+                    <td>{{ row.grossMarginPercent | appPercent }}</td>
+                    <td>{{ row.abcRevenue }}</td>
+                    <td>{{ row.abcProfit }}</td>
+                    <td>{{ row.xyz }}</td>
+                    <td>{{ row.coefficientOfVariationPercent | appPercent }}</td>
+                    <td>{{ row.latestStock | appCount }}</td>
+                    <td>
+                      @if (!row.isNew && !row.deadStock) {
+                        —
+                      }
+                      @if (row.isNew) {
+                        <span class="flag-badge">новинка</span>
+                      }
+                      @if (row.deadStock) {
+                        <span class="flag-badge">неликвид</span>
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </mat-card-content>
+    </mat-card>
+
+    <div class="dashboard-actions">
+      <button
+        mat-flat-button
+        type="button"
+        [disabled]="exporting() || !periodValid()"
+        (click)="exportReport()"
+      >
+        {{ exporting() ? 'Создаём отчёт…' : 'Скачать XLSX' }}
+      </button>
+      @if (exportError()) {
+        <p class="dashboard-error-text" role="alert">{{ exportError() }}</p>
+      }
+    </div>
+  }
+</section>

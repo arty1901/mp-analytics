@@ -212,7 +212,7 @@
             <p class="sync-counts">
               Товары {{ run.counts.products }} · цены {{ run.counts.prices }} · остатки
               {{ run.counts.stocks }} · заказы {{ run.counts.orders }} · продажи
-              {{ run.counts.sales }}
+              {{ run.counts.sales }} · реклама {{ run.counts.ads }}
             </p>
             @if (run.error) {
               <p class="settings-error" role="alert">{{ run.error }}</p>
@@ -223,7 +223,8 @@
           <p class="settings-hint">
             Свежесть: товары {{ status.freshness.productsUpdatedAt | appMskDateTime }} · заказы
             {{ status.freshness.ordersSyncedAt | appMskDateTime }} · продажи
-            {{ status.freshness.salesSyncedAt | appMskDateTime }}
+            {{ status.freshness.salesSyncedAt | appMskDateTime }} · реклама
+            {{ status.freshness.adsSyncedAt | appMskDateTime }}
           </p>
         } @else if (card.state.loading) {
           <p class="settings-hint">Загружаем статус…</p>
