@@ -1,11 +1,35 @@
 using Microsoft.EntityFrameworkCore;
+using MpAnalytics.Core.Accounts;
 using MpAnalytics.Core.Auth;
+using MpAnalytics.Core.Catalog;
+using MpAnalytics.Core.Orders;
+using MpAnalytics.Core.Raw;
+using MpAnalytics.Core.Sales;
+using MpAnalytics.Core.Sync;
 
 namespace MpAnalytics.Infrastructure.Persistence;
 
 public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
 {
     public DbSet<AllowedUser> AllowedUsers => Set<AllowedUser>();
+
+    public DbSet<Account> Accounts => Set<Account>();
+
+    public DbSet<Product> Products => Set<Product>();
+
+    public DbSet<PriceSnapshot> PriceSnapshots => Set<PriceSnapshot>();
+
+    public DbSet<StockSnapshot> StockSnapshots => Set<StockSnapshot>();
+
+    public DbSet<Order> Orders => Set<Order>();
+
+    public DbSet<OrderItem> OrderItems => Set<OrderItem>();
+
+    public DbSet<Sale> Sales => Set<Sale>();
+
+    public DbSet<SyncRun> SyncRuns => Set<SyncRun>();
+
+    public DbSet<RawPayload> RawPayloads => Set<RawPayload>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
