@@ -41,11 +41,11 @@ public sealed class StockSnapshotConfiguration : IEntityTypeConfiguration<StockS
             .HasForeignKey(snapshot => snapshot.ProductId)
             .OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(snapshot => new
-            {
-                snapshot.ProductId,
-                snapshot.WarehouseName,
-                snapshot.CapturedAt,
-            })
+        {
+            snapshot.ProductId,
+            snapshot.WarehouseName,
+            snapshot.CapturedAt,
+        })
             .IsUnique()
             .HasDatabaseName("ux_stocks_snapshot_product_warehouse_captured");
         builder.HasIndex(snapshot => new { snapshot.AccountId, snapshot.CapturedAt })

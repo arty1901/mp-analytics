@@ -21,6 +21,7 @@ public sealed class ProductionAuthTests
                     {
                         ["Telegram:BotToken"] = TestConfiguration.BotToken,
                         ["Jwt:SigningKey"] = TestConfiguration.SigningKey,
+                        ["Security:TokenEncryptionKey"] = TestConfiguration.TokenEncryptionKey,
                         ["ConnectionStrings:Postgres"] =
                             "Host=127.0.0.1;Port=1;Database=unused;Username=unused;Password=unused",
                     });

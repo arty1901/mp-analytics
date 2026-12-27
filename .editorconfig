@@ -38,3 +38,4 @@ indent_size = 4
 charset = utf-8-bom
 dotnet_diagnostic.IDE0005.severity = none
 dotnet_diagnostic.IDE0161.severity = none
+dotnet_diagnostic.CA1861.severity = none

@@ -38,6 +38,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
                 ["ConnectionStrings:Postgres"] = ConnectionString,
                 ["Telegram:BotToken"] = TestConfiguration.BotToken,
                 ["Jwt:SigningKey"] = TestConfiguration.SigningKey,
+                ["Security:TokenEncryptionKey"] = TestConfiguration.TokenEncryptionKey,
             });
         });
     }
