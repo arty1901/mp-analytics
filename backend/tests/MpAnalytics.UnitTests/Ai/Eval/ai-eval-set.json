@@ -1,0 +1,194 @@
+[
+  {
+    "id": "kpi_overall_7d",
+    "question": "Какой GMV за 7 дней?",
+    "context": "summary",
+    "marketplace": null,
+    "expectedTool": "get_kpi",
+    "args": { "days": 7 }
+  },
+  {
+    "id": "kpi_wb_default_period",
+    "question": "Какой GMV по WB?",
+    "context": "summary",
+    "marketplace": null,
+    "expectedTool": "get_kpi",
+    "args": { "marketplace": "wb" }
+  },
+  {
+    "id": "kpi_ozon_default_period",
+    "question": "Покажи сводку по Ozon",
+    "context": "summary",
+    "marketplace": null,
+    "expectedTool": "get_kpi",
+    "args": { "marketplace": "ozon" }
+  },
+  {
+    "id": "kpi_month",
+    "question": "Какой GMV за месяц?",
+    "context": "dashboards",
+    "marketplace": null,
+    "expectedTool": "get_kpi",
+    "args": { "days": 30 }
+  },
+  {
+    "id": "kpi_context_marketplace",
+    "question": "Покажи сводку за период",
+    "context": "summary",
+    "marketplace": "wb",
+    "expectedTool": "get_kpi",
+    "args": {}
+  },
+  {
+    "id": "sales_margin_top10",
+    "question": "Топ-10 SKU по марже",
+    "context": "dashboards/assortment",
+    "marketplace": null,
+    "expectedTool": "get_sales_by_sku",
+    "args": { "limit": 10, "sort_by": "gross_profit" }
+  },
+  {
+    "id": "sales_profit_ozon_top5",
+    "question": "Топ-5 SKU по прибыли Ozon",
+    "context": "dashboards/assortment",
+    "marketplace": null,
+    "expectedTool": "get_sales_by_sku",
+    "args": { "limit": 5, "sort_by": "gross_profit", "marketplace": "ozon" }
+  },
+  {
+    "id": "sales_units_top3",
+    "question": "Топ-3 SKU по количеству продаж",
+    "context": "dashboards/assortment",
+    "marketplace": null,
+    "expectedTool": "get_sales_by_sku",
+    "args": { "limit": 3, "sort_by": "units_bought" }
+  },
+  {
+    "id": "sales_wb_default",
+    "question": "Топ SKU по Wildberries",
+    "context": "dashboards/assortment",
+    "marketplace": null,
+    "expectedTool": "get_sales_by_sku",
+    "args": { "marketplace": "wb" }
+  },
+  {
+    "id": "stock_oos",
+    "question": "Что с OOS?",
+    "context": "dashboards/stocks",
+    "marketplace": null,
+    "expectedTool": "get_stock_health",
+    "args": {}
+  },
+  {
+    "id": "stock_wb_14d",
+    "question": "Остатки по WB за 14 дней",
+    "context": "dashboards/stocks",
+    "marketplace": null,
+    "expectedTool": "get_stock_health",
+    "args": { "days": 14, "marketplace": "wb" }
+  },
+  {
+    "id": "stock_ozon_top2",
+    "question": "Топ-2 SKU по остаткам Ozon",
+    "context": "dashboards/stocks",
+    "marketplace": null,
+    "expectedTool": "get_stock_health",
+    "args": { "limit": 2, "marketplace": "ozon" }
+  },
+  {
+    "id": "ads_overall_7d",
+    "question": "Оцени рекламу за 7 дней",
+    "context": "dashboards/ads",
+    "marketplace": null,
+    "expectedTool": "get_ads_efficiency",
+    "args": { "days": 7 }
+  },
+  {
+    "id": "ads_wb_drr_roas",
+    "question": "ДРР и ROAS по WB",
+    "context": "dashboards/ads",
+    "marketplace": null,
+    "expectedTool": "get_ads_efficiency",
+    "args": { "marketplace": "wb" }
+  },
+  {
+    "id": "ads_sku_top5",
+    "question": "Реклама по SKU, топ-5",
+    "context": "dashboards/ads",
+    "marketplace": null,
+    "expectedTool": "get_ads_efficiency",
+    "args": { "group_by": "sku", "limit": 5 }
+  },
+  {
+    "id": "variance_revenue_drop",
+    "question": "Почему упала выручка?",
+    "context": "summary",
+    "marketplace": null,
+    "expectedTool": "explain_variance",
+    "args": {}
+  },
+  {
+    "id": "variance_profit_wb_30d",
+    "question": "Почему выросла прибыль по WB за 30 дней?",
+    "context": "dashboards",
+    "marketplace": null,
+    "expectedTool": "explain_variance",
+    "args": { "days": 30, "marketplace": "wb" }
+  },
+  {
+    "id": "variance_ozon",
+    "question": "Причины изменения по Ozon",
+    "context": "dashboards",
+    "marketplace": null,
+    "expectedTool": "explain_variance",
+    "args": { "marketplace": "ozon" }
+  },
+  {
+    "id": "variance_week",
+    "question": "Что изменилось? Почему отклонение за неделю",
+    "context": "dashboards",
+    "marketplace": null,
+    "expectedTool": "explain_variance",
+    "args": { "days": 7 }
+  },
+  {
+    "id": "reviews_overall",
+    "question": "Что пишут в отзывах?",
+    "context": "reports",
+    "marketplace": null,
+    "expectedTool": "get_reviews_summary",
+    "args": {}
+  },
+  {
+    "id": "reviews_ozon_top10",
+    "question": "Отзывы по Ozon, топ-10",
+    "context": "reports",
+    "marketplace": null,
+    "expectedTool": "get_reviews_summary",
+    "args": { "marketplace": "ozon", "limit": 10 }
+  },
+  {
+    "id": "funnel_wb",
+    "question": "Покажи воронку продаж по WB",
+    "context": "dashboards",
+    "marketplace": null,
+    "expectedTool": "get_funnel",
+    "args": { "marketplace": "wb" }
+  },
+  {
+    "id": "report_stocks",
+    "question": "Сформируй отчёт по остаткам",
+    "context": "reports",
+    "marketplace": null,
+    "expectedTool": "generate_report",
+    "args": { "type": "stocks" }
+  },
+  {
+    "id": "report_ads_ozon_7d",
+    "question": "Сформируй отчет по рекламе Ozon за 7 дней",
+    "context": "reports",
+    "marketplace": null,
+    "expectedTool": "generate_report",
+    "args": { "type": "ads", "days": 7, "marketplace": "ozon" }
+  }
+]

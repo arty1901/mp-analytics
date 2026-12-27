@@ -185,7 +185,7 @@ internal sealed partial class MockChatClient : IChatClient
         {
             preferred = "explain_variance";
         }
-        else if (ContainsAny(lower, "топ", "sku", "маржа", "прибыл", "артикул"))
+        else if (ContainsAny(lower, "топ", "sku", "марж", "прибыл", "артикул"))
         {
             preferred = "get_sales_by_sku";
         }
@@ -230,7 +230,7 @@ internal sealed partial class MockChatClient : IChatClient
 
         if (toolName == "get_sales_by_sku")
         {
-            if (ContainsAny(lower, "прибыл", "маржа"))
+            if (ContainsAny(lower, "прибыл", "марж"))
             {
                 arguments["sort_by"] = "gross_profit";
             }

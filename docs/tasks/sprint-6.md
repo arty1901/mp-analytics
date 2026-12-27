@@ -241,20 +241,20 @@ FR-13.1–13.9, NFR-2/10; ADR 0006, 0007, 0009; `docs/metrics.md`.
 
 ## Tasks
 
-- [ ] 1. Core AI-домен и расчёты: `AiOptions`, `AiAskCommand/Result/Answer/Table`,
+- [x] 1. Core AI-домен и расчёты: `AiOptions`, `AiAskCommand/Result/Answer/Table`,
   `AiMessage`, `AiUsageRecord`, `IAiAssistant`, `IAiUsageRepository`,
   `IAiMessageRepository`, `IReviewInsightsRepository`,
   `ReviewInsightsService/Calculator/Sanitizer`,
   `VarianceAnalysisService/Calculator`, `IWeeklyInsightsGenerator`;
   unit-тесты (variance, sanitizer, review stats, edge cases).
-- [ ] 2. Персистенция AI: миграция `AddAiV1`, `AiRepository`, конфигурации,
+- [x] 2. Персистенция AI: миграция `AddAiV1`, `AiRepository`, конфигурации,
   `DbSet`; интеграционные тесты лимита/журнала/индексов.
-- [ ] 3. `MpAnalytics.Ai`: пакеты `Microsoft.Extensions.AI`/`.OpenAI`,
+- [x] 3. `MpAnalytics.Ai`: пакеты `Microsoft.Extensions.AI`/`.OpenAI`,
   `AddAi` + валидация опций, DeepSeek live adapter, `MockChatClient`,
   версионируемые промпты, `AiToolCatalog` и все 8 инструментов,
   `AiAssistant` (tool loop, cache, fallback, timeout, guardrails, журнал,
   токены), mock/empty review repository; unit + WireMock тесты.
-- [ ] 4. API и eval: контракты `MpAnalytics.Contracts/Ai`, `POST /api/v1/ai/ask`,
+- [x] 4. API и eval: контракты `MpAnalytics.Contracts/Ai`, `POST /api/v1/ai/ask`,
   `ApiFactory`/appsettings, логирование (без вопроса/секретов), интеграционные
   тесты API/лимита/кэша/fallback/WireMock DeepSeek; eval-набор 24 вопроса и
   CI-тест точности чисел относительно детерминированного API.

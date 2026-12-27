@@ -20,6 +20,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Ai\Eval\ai-eval-set.json" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\MpAnalytics.Ai\MpAnalytics.Ai.csproj" />
     <ProjectReference Include="..\..\src\MpAnalytics.Core\MpAnalytics.Core.csproj" />
     <ProjectReference Include="..\..\src\MpAnalytics.Infrastructure\MpAnalytics.Infrastructure.csproj" />

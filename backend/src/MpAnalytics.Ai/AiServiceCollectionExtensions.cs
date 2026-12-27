@@ -76,9 +76,10 @@ public static class AiServiceCollectionExtensions
             return new MockChatClient();
         }
 
+        var endpoint = new Uri(options.BaseUrl.TrimEnd('/') + "/", UriKind.Absolute);
         var clientOptions = new OpenAIClientOptions
         {
-            Endpoint = new Uri(options.BaseUrl, UriKind.Absolute),
+            Endpoint = endpoint,
             NetworkTimeout = TimeSpan.FromSeconds(options.TimeoutSeconds),
         };
         var client = new OpenAIClient(new ApiKeyCredential(options.ApiKey), clientOptions);

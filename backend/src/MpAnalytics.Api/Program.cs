@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
+using MpAnalytics.Ai;
+using MpAnalytics.Api.Ai;
 using MpAnalytics.Api.Auth;
 using MpAnalytics.Api.Bot;
 using MpAnalytics.Api.Catalog;
@@ -38,6 +40,7 @@ builder.Services.AddAppAuth(builder.Configuration, builder.Environment.IsDevelop
 builder.Services.AddIntegrations(builder.Configuration);
 builder.Services.AddStorage(builder.Configuration);
 builder.Services.AddReporting(builder.Configuration);
+builder.Services.AddAi(builder.Configuration);
 builder.Services.AddTelegramBot();
 builder.Services.AddSingleton<SyncRunDispatcher>();
 builder.Services.AddHostedService<SyncBackgroundWorker>();
@@ -95,6 +98,7 @@ api.MapCostEndpoints();
 api.MapDashboardEndpoints();
 api.MapMetricsEndpoints();
 api.MapReportEndpoints();
+api.MapAiEndpoints();
 app.MapTelegramWebhook();
 
 app.Run();

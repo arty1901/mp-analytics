@@ -63,6 +63,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
                 ["Jwt:SigningKey"] = TestConfiguration.SigningKey,
                 ["Security:TokenEncryptionKey"] = TestConfiguration.TokenEncryptionKey,
                 ["Sync:Scheduling:Enabled"] = "false",
+                ["Ai:Mode"] = "Mock",
                 ["Storage:Endpoint"] = S3Endpoint,
                 ["Storage:Bucket"] = TestConfiguration.S3Bucket,
                 ["Storage:AccessKey"] = TestConfiguration.S3AccessKey,
