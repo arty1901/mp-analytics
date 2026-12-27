@@ -3,7 +3,7 @@ namespace MpAnalytics.Core.Metrics;
 public static class MetricRegistry
 {
     private const string UnavailableNote =
-        "нет данных: финансы и реклама маркетплейсов не синхронизированы";
+        "нет данных: финансы маркетплейсов не синхронизированы";
 
     private const string PeriodGranularity = "день, маркетплейс, SKU, категория, период";
 
@@ -113,13 +113,98 @@ public static class MetricRegistry
             PeriodGranularity,
             true,
             null),
+        new(
+            "abc_class",
+            "ABC-класс",
+            "класс по накопленной доле выручки/прибыли до включения SKU: A < 80%, B < 95%, иначе C",
+            "sales, cost_history",
+            "SKU, период",
+            true,
+            null),
+        new(
+            "xyz_class",
+            "XYZ-класс",
+            "коэффициент вариации дневных продаж: X ≤ 10%, Y ≤ 25%, иначе Z",
+            "sales",
+            "SKU, период",
+            true,
+            null),
+        new(
+            "days_of_cover",
+            "Days of cover",
+            "current_stock / средние дневные продажи за период",
+            "stocks_snapshot, sales",
+            "SKU, склад, период",
+            true,
+            null),
+        new(
+            "oos_days",
+            "OOS-дни",
+            "число наблюдаемых дней периода с нулевым остатком",
+            "stocks_snapshot",
+            "SKU, склад, период",
+            true,
+            null),
+        new(
+            "lost_sales_estimate",
+            "Упущенные продажи",
+            "OOS-дни × средние дневные продажи × средняя цена продажи",
+            "stocks_snapshot, sales",
+            "SKU, склад, период",
+            true,
+            null),
+        new(
+            "turnover_days",
+            "Оборачиваемость, дн.",
+            "средний наблюдаемый остаток / средние дневные продажи",
+            "stocks_snapshot, sales",
+            "SKU, склад, период",
+            true,
+            null),
+        new(
+            "ctr",
+            "CTR, %",
+            "clicks / impressions × 100",
+            "ad_stats_daily",
+            "день, маркетплейс, кампания, SKU, период",
+            true,
+            null),
+        new(
+            "cpc",
+            "CPC",
+            "spend / clicks",
+            "ad_stats_daily",
+            "день, маркетплейс, кампания, SKU, период",
+            true,
+            null),
+        new(
+            "ads",
+            "Реклама",
+            "Σ ad_stats_daily.spend за период",
+            "ad_stats_daily",
+            "день, маркетплейс, кампания, SKU, период",
+            true,
+            null),
+        new(
+            "drr",
+            "ДРР, %",
+            "ads / gmv_bought × 100",
+            "ad_stats_daily, sales",
+            "период, маркетплейс, SKU",
+            true,
+            null),
+        new(
+            "roas",
+            "ROAS",
+            "атрибутированная выручка / ads",
+            "ad_stats_daily",
+            "период, маркетплейс, кампания, SKU",
+            true,
+            null),
         new("commission", "Комиссия МП", "Σ комиссий из финансовых отчётов WB/Ozon", "финансы МП", "период", false, UnavailableNote),
         new("logistics", "Логистика", "Σ логистики и обработки из финансовых отчётов", "финансы МП", "период", false, UnavailableNote),
         new("storage", "Хранение", "Σ хранения из финансовых отчётов", "финансы МП", "период", false, UnavailableNote),
         new("acquiring", "Эквайринг", "Σ эквайринга из финансовых отчётов", "финансы МП", "период", false, UnavailableNote),
-        new("ads", "Реклама", "Σ расходов на рекламу (WB Adv / Ozon Performance)", "реклама МП", "период", false, UnavailableNote),
-        new("drr", "ДРР, %", "ads / gmv_bought × 100", "расчёт", "период", false, UnavailableNote),
-        new("roas", "ROAS", "атрибутированная выручка / ads", "расчёт", "период", false, UnavailableNote),
         new("net_revenue", "Net revenue", "gmv_bought − commission − logistics − storage − acquiring − удержания/штрафы", "расчёт", "период", false, UnavailableNote),
         new("contribution_margin", "Contribution margin", "net_revenue − ads − cogs", "расчёт", "период", false, UnavailableNote),
     ];

@@ -85,7 +85,7 @@ public static class SummaryTextFormatter
         }
 
         builder.AppendLine();
-        builder.Append("Комиссия, логистика и реклама не синхронизированы — нет данных.");
+        builder.Append("Комиссия, логистика, хранение и эквайринг не синхронизированы — нет данных.");
         return builder.ToString().TrimEnd();
     }
 

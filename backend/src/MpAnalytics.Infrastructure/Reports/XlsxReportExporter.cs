@@ -12,7 +12,7 @@ public sealed class XlsxReportExporter : IReportExporter
     private const string PercentFormat = "0.00";
     private const string DateFormat = "dd.MM.yyyy";
     private const string UnavailableNote =
-        "Комиссия, логистика, хранение, эквайринг и реклама не синхронизированы — нет данных (см. docs/metrics.md).";
+        "Комиссия, логистика, хранение и эквайринг не синхронизированы — нет данных (см. docs/metrics.md).";
 
     public byte[] Export(ReportDocument document)
     {

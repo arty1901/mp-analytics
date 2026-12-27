@@ -45,14 +45,38 @@ public sealed class MetricRegistryTests
         }
     }
 
+    [Fact]
+    public void All_ContainsImplementedSprint5Metrics()
+    {
+        string[] expected =
+        [
+            "ads",
+            "drr",
+            "roas",
+            "ctr",
+            "cpc",
+            "abc_class",
+            "xyz_class",
+            "days_of_cover",
+            "oos_days",
+            "lost_sales_estimate",
+            "turnover_days",
+        ];
+
+        foreach (var code in expected)
+        {
+            var metric = Assert.Single(MetricRegistry.All, item => item.Code == code);
+            Assert.True(metric.Available, $"{code} must be available");
+            Assert.False(string.IsNullOrWhiteSpace(metric.Formula));
+            Assert.False(string.IsNullOrWhiteSpace(metric.Source));
+        }
+    }
+
     [Theory]
     [InlineData("commission")]
     [InlineData("logistics")]
     [InlineData("storage")]
     [InlineData("acquiring")]
-    [InlineData("ads")]
-    [InlineData("drr")]
-    [InlineData("roas")]
     [InlineData("net_revenue")]
     [InlineData("contribution_margin")]
     public void All_UnavailableMetricsAreMarkedWithReason(string code)
