@@ -1,4 +1,5 @@
 using MpAnalytics.Core.Accounts;
+using MpAnalytics.Core.Analytics;
 using MpAnalytics.Core.Metrics;
 
 namespace MpAnalytics.Core.Reports;
@@ -19,4 +20,10 @@ public sealed record ReportDocument(
     SummaryMetricsResult? Summary,
     AssortmentMetricsResult? Assortment,
     StocksMetricsResult? Stocks,
-    AdsMetricsResult? Ads);
+    AdsMetricsResult? Ads,
+    FunnelMetricsResult? Funnel = null,
+    ReviewsMetricsResult? Reviews = null,
+    SearchMetricsResult? Search = null,
+    FinanceMetricsResult? Finance = null,
+    SuppliesMetricsResult? Supplies = null,
+    PricesMetricsResult? Prices = null);

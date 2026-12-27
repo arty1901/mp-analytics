@@ -8,6 +8,30 @@ public sealed class ReportJob
     public const string AssortmentType = "assortment";
     public const string StocksType = "stocks";
     public const string AdsType = "ads";
+    public const string FunnelType = "funnel";
+    public const string ReviewsType = "reviews";
+    public const string SearchType = "search";
+    public const string FinanceType = "finance";
+    public const string SuppliesType = "supplies";
+    public const string PricesType = "prices";
+
+    public static IReadOnlyList<string> SupportedTypes { get; } =
+    [
+        SummaryType,
+        AssortmentType,
+        StocksType,
+        AdsType,
+        FunnelType,
+        ReviewsType,
+        SearchType,
+        FinanceType,
+        SuppliesType,
+        PricesType,
+    ];
+
+    public static bool IsSupportedType(string? normalizedType)
+        => normalizedType is not null
+            && SupportedTypes.Contains(normalizedType, StringComparer.Ordinal);
     public const int MaxTypeLength = 32;
     public const int MaxCategoryLength = 256;
     public const int MaxSkuLength = 128;

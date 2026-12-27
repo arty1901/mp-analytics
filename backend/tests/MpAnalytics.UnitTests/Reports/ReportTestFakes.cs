@@ -1,4 +1,5 @@
 using MpAnalytics.Core.Accounts;
+using MpAnalytics.Core.Analytics;
 using MpAnalytics.Core.Metrics;
 using MpAnalytics.Core.Reports;
 using MpAnalytics.Core.Storage;
@@ -228,6 +229,144 @@ internal sealed class FakeAdsRepository : IAdsRepository
     public Marketplace? LastMarketplace { get; private set; }
 
     public Task<AdsFacts> GetFactsAsync(
+        DateOnly fromDate,
+        DateOnly toDate,
+        Marketplace? marketplace,
+        CancellationToken cancellationToken)
+    {
+        LastFrom = fromDate;
+        LastTo = toDate;
+        LastMarketplace = marketplace;
+        return Task.FromResult(Facts);
+    }
+}
+
+internal sealed class FakeFunnelRepository : IFunnelRepository
+{
+    public FunnelFacts Facts { get; set; } = new([]);
+
+    public DateOnly? LastFrom { get; private set; }
+
+    public DateOnly? LastTo { get; private set; }
+
+    public Marketplace? LastMarketplace { get; private set; }
+
+    public Task<FunnelFacts> GetFactsAsync(
+        DateOnly fromDate,
+        DateOnly toDate,
+        Marketplace? marketplace,
+        CancellationToken cancellationToken)
+    {
+        LastFrom = fromDate;
+        LastTo = toDate;
+        LastMarketplace = marketplace;
+        return Task.FromResult(Facts);
+    }
+}
+
+internal sealed class FakeReviewsRepository : IReviewsRepository
+{
+    public ReviewsFacts Facts { get; set; } = new([], []);
+
+    public DateOnly? LastFrom { get; private set; }
+
+    public DateOnly? LastTo { get; private set; }
+
+    public Marketplace? LastMarketplace { get; private set; }
+
+    public Task<ReviewsFacts> GetFactsAsync(
+        DateOnly fromDate,
+        DateOnly toDate,
+        Marketplace? marketplace,
+        CancellationToken cancellationToken)
+    {
+        LastFrom = fromDate;
+        LastTo = toDate;
+        LastMarketplace = marketplace;
+        return Task.FromResult(Facts);
+    }
+}
+
+internal sealed class FakeSearchRepository : ISearchRepository
+{
+    public SearchFacts Facts { get; set; } = new([]);
+
+    public DateOnly? LastFrom { get; private set; }
+
+    public DateOnly? LastTo { get; private set; }
+
+    public Marketplace? LastMarketplace { get; private set; }
+
+    public Task<SearchFacts> GetFactsAsync(
+        DateOnly fromDate,
+        DateOnly toDate,
+        Marketplace? marketplace,
+        CancellationToken cancellationToken)
+    {
+        LastFrom = fromDate;
+        LastTo = toDate;
+        LastMarketplace = marketplace;
+        return Task.FromResult(Facts);
+    }
+}
+
+internal sealed class FakeFinanceRepository : IFinanceRepository
+{
+    public FinanceFacts Facts { get; set; } = new([]);
+
+    public DateOnly? LastFrom { get; private set; }
+
+    public DateOnly? LastTo { get; private set; }
+
+    public Marketplace? LastMarketplace { get; private set; }
+
+    public Task<FinanceFacts> GetFactsAsync(
+        DateOnly fromDate,
+        DateOnly toDate,
+        Marketplace? marketplace,
+        CancellationToken cancellationToken)
+    {
+        LastFrom = fromDate;
+        LastTo = toDate;
+        LastMarketplace = marketplace;
+        return Task.FromResult(Facts);
+    }
+}
+
+internal sealed class FakeSuppliesRepository : ISuppliesRepository
+{
+    public SuppliesFacts Facts { get; set; } = new([]);
+
+    public DateOnly? LastFrom { get; private set; }
+
+    public DateOnly? LastTo { get; private set; }
+
+    public Marketplace? LastMarketplace { get; private set; }
+
+    public Task<SuppliesFacts> GetFactsAsync(
+        DateOnly fromDate,
+        DateOnly toDate,
+        Marketplace? marketplace,
+        CancellationToken cancellationToken)
+    {
+        LastFrom = fromDate;
+        LastTo = toDate;
+        LastMarketplace = marketplace;
+        return Task.FromResult(Facts);
+    }
+}
+
+internal sealed class FakePricesRepository : IPricesRepository
+{
+    public PricesFacts Facts { get; set; } = new([], []);
+
+    public DateOnly? LastFrom { get; private set; }
+
+    public DateOnly? LastTo { get; private set; }
+
+    public Marketplace? LastMarketplace { get; private set; }
+
+    public Task<PricesFacts> GetFactsAsync(
         DateOnly fromDate,
         DateOnly toDate,
         Marketplace? marketplace,

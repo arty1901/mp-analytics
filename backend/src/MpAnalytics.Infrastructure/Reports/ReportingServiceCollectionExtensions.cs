@@ -2,6 +2,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using MpAnalytics.Core.Ai;
+using MpAnalytics.Core.Analytics;
 using MpAnalytics.Core.Auth;
 using MpAnalytics.Core.Bot;
 using MpAnalytics.Core.Metrics;
@@ -53,6 +54,12 @@ public static class ReportingServiceCollectionExtensions
             sp.GetRequiredService<AssortmentMetricsService>(),
             sp.GetRequiredService<StocksMetricsService>(),
             sp.GetRequiredService<AdsMetricsService>(),
+            sp.GetRequiredService<FunnelMetricsService>(),
+            sp.GetRequiredService<ReviewsMetricsService>(),
+            sp.GetRequiredService<SearchMetricsService>(),
+            sp.GetRequiredService<FinanceMetricsService>(),
+            sp.GetRequiredService<SuppliesMetricsService>(),
+            sp.GetRequiredService<PricesMetricsService>(),
             sp.GetRequiredService<IReportExporter>(),
             sp.GetRequiredService<IFileStorage>(),
             sp.GetRequiredService<IOptions<ReportOptions>>().Value,

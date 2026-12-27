@@ -1,4 +1,5 @@
 using System.Globalization;
+using MpAnalytics.Core.Analytics;
 using MpAnalytics.Core.Metrics;
 using MpAnalytics.Core.Storage;
 
@@ -10,6 +11,12 @@ public sealed class ReportProcessor(
     AssortmentMetricsService assortmentMetricsService,
     StocksMetricsService stocksMetricsService,
     AdsMetricsService adsMetricsService,
+    FunnelMetricsService funnelMetricsService,
+    ReviewsMetricsService reviewsMetricsService,
+    SearchMetricsService searchMetricsService,
+    FinanceMetricsService financeMetricsService,
+    SuppliesMetricsService suppliesMetricsService,
+    PricesMetricsService pricesMetricsService,
     IReportExporter exporter,
     IFileStorage storage,
     ReportOptions options,
@@ -136,6 +143,119 @@ public sealed class ReportProcessor(
                         job.Category,
                         job.Sku,
                         job.Campaign),
+                    cancellationToken)),
+            ReportJob.FunnelType => new ReportDocument(
+                job.Type,
+                job.PeriodFrom,
+                job.PeriodTo,
+                job.Marketplace,
+                filters,
+                generatedAt,
+                null,
+                null,
+                null,
+                null,
+                Funnel: await funnelMetricsService.GetAsync(
+                    new FunnelQuery(
+                        job.PeriodFrom,
+                        job.PeriodTo,
+                        job.Marketplace,
+                        job.Category,
+                        job.Sku),
+                    cancellationToken)),
+            ReportJob.ReviewsType => new ReportDocument(
+                job.Type,
+                job.PeriodFrom,
+                job.PeriodTo,
+                job.Marketplace,
+                filters,
+                generatedAt,
+                null,
+                null,
+                null,
+                null,
+                Reviews: await reviewsMetricsService.GetAsync(
+                    new ReviewsQuery(
+                        job.PeriodFrom,
+                        job.PeriodTo,
+                        job.Marketplace,
+                        job.Category,
+                        job.Sku),
+                    cancellationToken)),
+            ReportJob.SearchType => new ReportDocument(
+                job.Type,
+                job.PeriodFrom,
+                job.PeriodTo,
+                job.Marketplace,
+                filters,
+                generatedAt,
+                null,
+                null,
+                null,
+                null,
+                Search: await searchMetricsService.GetAsync(
+                    new SearchQuery(
+                        job.PeriodFrom,
+                        job.PeriodTo,
+                        job.Marketplace,
+                        job.Category,
+                        job.Sku),
+                    cancellationToken)),
+            ReportJob.FinanceType => new ReportDocument(
+                job.Type,
+                job.PeriodFrom,
+                job.PeriodTo,
+                job.Marketplace,
+                filters,
+                generatedAt,
+                null,
+                null,
+                null,
+                null,
+                Finance: await financeMetricsService.GetAsync(
+                    new FinanceQuery(
+                        job.PeriodFrom,
+                        job.PeriodTo,
+                        job.Marketplace,
+                        job.Category,
+                        job.Sku),
+                    cancellationToken)),
+            ReportJob.SuppliesType => new ReportDocument(
+                job.Type,
+                job.PeriodFrom,
+                job.PeriodTo,
+                job.Marketplace,
+                filters,
+                generatedAt,
+                null,
+                null,
+                null,
+                null,
+                Supplies: await suppliesMetricsService.GetAsync(
+                    new SuppliesQuery(
+                        job.PeriodFrom,
+                        job.PeriodTo,
+                        job.Marketplace,
+                        job.Warehouse),
+                    cancellationToken)),
+            ReportJob.PricesType => new ReportDocument(
+                job.Type,
+                job.PeriodFrom,
+                job.PeriodTo,
+                job.Marketplace,
+                filters,
+                generatedAt,
+                null,
+                null,
+                null,
+                null,
+                Prices: await pricesMetricsService.GetAsync(
+                    new PricesQuery(
+                        job.PeriodFrom,
+                        job.PeriodTo,
+                        job.Marketplace,
+                        job.Category,
+                        job.Sku),
                     cancellationToken)),
             _ => throw new InvalidOperationException($"Unsupported report type '{job.Type}'."),
         };

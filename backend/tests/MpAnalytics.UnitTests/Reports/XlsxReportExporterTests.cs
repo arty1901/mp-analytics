@@ -1,5 +1,6 @@
 using ClosedXML.Excel;
 using MpAnalytics.Core.Accounts;
+using MpAnalytics.Core.Analytics;
 using MpAnalytics.Core.Metrics;
 using MpAnalytics.Core.Reports;
 using MpAnalytics.Infrastructure.Reports;
@@ -558,7 +559,7 @@ public sealed class XlsxReportExporterTests
         Assert.Equal(80d, Number(sheet.Cell("J25")));
 
         Assert.Contains(
-            "нет данных",
+            "Финансы",
             sheet.Cell("A27").GetString(),
             StringComparison.OrdinalIgnoreCase);
     }
@@ -639,6 +640,499 @@ public sealed class XlsxReportExporterTests
         Assert.Equal(100d, Number(sheet.Cell("F2")));
         Assert.Equal(300d, Number(sheet.Cell("G2")));
         Assert.Equal(75d, Number(sheet.Cell("H2")));
+    }
+
+    [Fact]
+    public void Export_FunnelReport_WritesKpiSkuAndDaySheets()
+    {
+        var current = new FunnelTotals(1000, 250, 70, 55, 25.00m, 28.00m, 78.57m, 5.50m);
+        var previous = new FunnelTotals(400, 80, 20, 10, 20.00m, 25.00m, 50.00m, 2.50m);
+        var result = new FunnelMetricsResult(
+            From,
+            To,
+            PreviousFrom,
+            PreviousTo,
+            Marketplace.Wb,
+            "Футболки",
+            "SKU-A",
+            current,
+            previous,
+            ["Футболки"],
+            [new FunnelDailyPoint(new DateOnly(2026, 12, 1), 1000, 250, 70, 55)],
+            [
+                new FunnelSkuRow(
+                    Guid.Parse("00000000-0000-0000-0000-000000000011"),
+                    Marketplace.Wb,
+                    "wb-ext",
+                    "SKU-A",
+                    "Футболка",
+                    "Футболки",
+                    current),
+            ]);
+        var document = new ReportDocument(
+            ReportJob.FunnelType,
+            From,
+            To,
+            Marketplace.Wb,
+            new ReportFilters("Футболки", "SKU-A", null, null),
+            GeneratedAt,
+            null,
+            null,
+            null,
+            null,
+            Funnel: result);
+
+        var bytes = new XlsxReportExporter().Export(document);
+
+        using var stream = new MemoryStream(bytes);
+        using var workbook = new XLWorkbook(stream);
+        Assert.Equal(
+            ["Воронка", "По SKU", "По дням"],
+            workbook.Worksheets.Select(sheet => sheet.Name));
+        var main = workbook.Worksheet("Воронка");
+        Assert.Equal("Воронка продаж", main.Cell("A1").GetString());
+        Assert.Equal("Просмотры", main.Cell("A8").GetString());
+        Assert.Equal(1000d, Number(main.Cell("B8")));
+        Assert.Equal(400d, Number(main.Cell("C8")));
+        Assert.Equal("Выкупы", main.Cell("A11").GetString());
+        Assert.Equal(25d, Number(main.Cell("B12")));
+        var skuSheet = workbook.Worksheet("По SKU");
+        Assert.Equal("WB", skuSheet.Cell("A2").GetString());
+        Assert.Equal("SKU-A", skuSheet.Cell("B2").GetString());
+        Assert.Equal(1000d, Number(skuSheet.Cell("E2")));
+        var daySheet = workbook.Worksheet("По дням");
+        Assert.Equal("01.12.2026", daySheet.Cell("A2").GetFormattedString());
+        Assert.Equal(55d, Number(daySheet.Cell("E2")));
+    }
+
+    [Fact]
+    public void Export_ReviewsReport_WritesKpiThemeSkuDayAndSampleSheets()
+    {
+        var current = new ReviewsTotals(3, 3.33m, 2, 1, 0, 66.67m, 33.33m, 66.67m, 1.5m, 2, 1, 50m);
+        var previous = new ReviewsTotals(1, 3m, 0, 0, 1, 0m, 0m, 0m, null, 0, 0, null);
+        var result = new ReviewsMetricsResult(
+            From,
+            To,
+            PreviousFrom,
+            PreviousTo,
+            Marketplace.Wb,
+            "Футболки",
+            "SKU-A",
+            current,
+            previous,
+            new RatingDistribution(1, 1, 0, 0, 1),
+            ["Футболки"],
+            [new ReviewThemeMetric("negative_delivery", "Доставка", "negative", 1, 50m)],
+            [new ReviewDailyPoint(new DateOnly(2026, 12, 1), 3, 3.33m, 1, 2)],
+            [
+                new ReviewSample(
+                    Marketplace.Wb,
+                    "SKU-A",
+                    "Футболка",
+                    1,
+                    "Курьер опоздал",
+                    new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.Zero),
+                    true),
+            ],
+            [
+                new ReviewsSkuRow(
+                    Guid.Parse("00000000-0000-0000-0000-000000000012"),
+                    Marketplace.Wb,
+                    "SKU-A",
+                    "Футболка",
+                    "Футболки",
+                    3,
+                    3.33m,
+                    2,
+                    1,
+                    66.67m,
+                    2,
+                    1),
+            ]);
+        var document = new ReportDocument(
+            ReportJob.ReviewsType,
+            From,
+            To,
+            Marketplace.Wb,
+            new ReportFilters("Футболки", "SKU-A", null, null),
+            GeneratedAt,
+            null,
+            null,
+            null,
+            null,
+            Reviews: result);
+
+        var bytes = new XlsxReportExporter().Export(document);
+
+        using var stream = new MemoryStream(bytes);
+        using var workbook = new XLWorkbook(stream);
+        Assert.Equal(
+            ["Отзывы", "Темы", "По SKU", "По дням", "Примеры"],
+            workbook.Worksheets.Select(sheet => sheet.Name));
+        var main = workbook.Worksheet("Отзывы");
+        Assert.Equal("Отзывы и вопросы", main.Cell("A1").GetString());
+        Assert.Equal("Отзывов", main.Cell("A8").GetString());
+        Assert.Equal(3d, Number(main.Cell("B8")));
+        Assert.Equal(3.33d, Number(main.Cell("B9")));
+        Assert.Equal("5★", main.Cell("A22").GetString());
+        Assert.Equal(1d, Number(main.Cell("B22")));
+        var themes = workbook.Worksheet("Темы");
+        Assert.Equal("Доставка", themes.Cell("A2").GetString());
+        Assert.Equal("негатив", themes.Cell("B2").GetString());
+        Assert.Equal(1d, Number(themes.Cell("C2")));
+        Assert.Equal(50d, Number(themes.Cell("D2")));
+        var skuSheet = workbook.Worksheet("По SKU");
+        Assert.Equal("SKU-A", skuSheet.Cell("B2").GetString());
+        Assert.Equal(3d, Number(skuSheet.Cell("E2")));
+        var daySheet = workbook.Worksheet("По дням");
+        Assert.Equal(3d, Number(daySheet.Cell("B2")));
+        Assert.Equal(2d, Number(daySheet.Cell("E2")));
+        var samples = workbook.Worksheet("Примеры");
+        Assert.Equal("01.12.2026 13:00", samples.Cell("A2").GetFormattedString());
+        Assert.Equal("WB", samples.Cell("B2").GetString());
+        Assert.Equal("Курьер опоздал", samples.Cell("F2").GetString());
+        Assert.Equal("да", samples.Cell("G2").GetString());
+    }
+
+    [Fact]
+    public void Export_SearchReport_WritesKpiQuerySkuAndDaySheets()
+    {
+        var current = new SearchTotals(2, 1500, 75, 2, 2900m, 5m, 2.67m, 100m, 3.67m);
+        var previous = new SearchTotals(1, 200, 10, 1, 400m, 5m, 10m, 100m, 4m);
+        var result = new SearchMetricsResult(
+            From,
+            To,
+            PreviousFrom,
+            PreviousTo,
+            Marketplace.Wb,
+            "Футболки",
+            "SKU-A",
+            current,
+            previous,
+            ["Футболки"],
+            [new SearchDailyPoint(new DateOnly(2026, 12, 1), 1500, 75, 2, 2900m)],
+            [new SearchQueryRow("футболка оверсайз", 1500, 75, 2, 2900m, 5m, 2.67m, 3.67m)],
+            [
+                new SearchSkuRow(
+                    Guid.Parse("00000000-0000-0000-0000-000000000013"),
+                    Marketplace.Wb,
+                    "SKU-A",
+                    "Футболка",
+                    "Футболки",
+                    current),
+            ]);
+        var document = new ReportDocument(
+            ReportJob.SearchType,
+            From,
+            To,
+            Marketplace.Wb,
+            new ReportFilters("Футболки", "SKU-A", null, null),
+            GeneratedAt,
+            null,
+            null,
+            null,
+            null,
+            Search: result);
+
+        var bytes = new XlsxReportExporter().Export(document);
+
+        using var stream = new MemoryStream(bytes);
+        using var workbook = new XLWorkbook(stream);
+        Assert.Equal(
+            ["Поиск", "Топ-запросы", "По SKU", "По дням"],
+            workbook.Worksheets.Select(sheet => sheet.Name));
+        var main = workbook.Worksheet("Поиск");
+        Assert.Equal("Поисковые запросы и позиции", main.Cell("A1").GetString());
+        Assert.Equal("Уникальных запросов", main.Cell("A8").GetString());
+        Assert.Equal(2d, Number(main.Cell("B8")));
+        Assert.Equal(2900d, Number(main.Cell("B12")));
+        Assert.Equal(3.67d, Number(main.Cell("B16")));
+        var queries = workbook.Worksheet("Топ-запросы");
+        Assert.Equal("футболка оверсайз", queries.Cell("A2").GetString());
+        Assert.Equal(1500d, Number(queries.Cell("B2")));
+        Assert.Equal(2900d, Number(queries.Cell("E2")));
+        var skuSheet = workbook.Worksheet("По SKU");
+        Assert.Equal("SKU-A", skuSheet.Cell("B2").GetString());
+        Assert.Equal(1500d, Number(skuSheet.Cell("F2")));
+        var daySheet = workbook.Worksheet("По дням");
+        Assert.Equal(2d, Number(daySheet.Cell("D2")));
+    }
+
+    [Fact]
+    public void Export_FinanceReport_WritesKpiSkuOperationAndDaySheets()
+    {
+        var current = new FinanceTotals(
+            1500m, 300m, 80m, 10m, 15m, 20m, 5m, 3m, 433m, 1067m, 800m, 120m, 150m, 797m, 53.13m,
+            1500m, 1500m, 2, 2, 3, 0, 11);
+        var previous = new FinanceTotals(
+            400m, 80m, 20m, 0m, 0m, 0m, 0m, 0m, 100m, 300m, 0m, 50m, 20m, 230m, 57.5m,
+            400m, 400m, 1, 1, 1, 0, 3);
+        var reconciliation = new ReconciliationResult(
+            2, 1500m, 2, 1500m, 1500m, 2, 2, 0m, 0m, FinanceReconciliationStatus.Matched);
+        var previousReconciliation = new ReconciliationResult(
+            1, 400m, 1, 300m, 400m, 1, 1, -100m, 25m, FinanceReconciliationStatus.Mismatch);
+        var result = new FinanceMetricsResult(
+            From,
+            To,
+            PreviousFrom,
+            PreviousTo,
+            Marketplace.Wb,
+            "Футболки",
+            "SKU-A",
+            current,
+            previous,
+            reconciliation,
+            previousReconciliation,
+            ["Футболки"],
+            [new FinanceDailyPoint(new DateOnly(2026, 12, 1), 1500m, 433m, 1067m, 120m, 150m, 797m, 11)],
+            [new FinanceOperationTypeTotal("sale", "Продажа", 2, 1500m)],
+            [
+                new FinanceSkuRow(
+                    Guid.Parse("00000000-0000-0000-0000-000000000014"),
+                    Marketplace.Wb,
+                    "SKU-A",
+                    "wb-ext",
+                    "Футболка",
+                    "Футболки",
+                    1000m,
+                    1000m,
+                    200m,
+                    50m,
+                    10m,
+                    15m,
+                    20m,
+                    5m,
+                    3m,
+                    303m,
+                    697m,
+                    100m,
+                    100m,
+                    497m,
+                    49.7m,
+                    2,
+                    0,
+                    248.5m),
+            ],
+            [
+                new FinanceOperationRow(
+                    new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.Zero),
+                    Marketplace.Wb,
+                    "sale",
+                    "Продажа",
+                    "ORD-1",
+                    "SKU-A",
+                    1000m),
+            ]);
+        var document = new ReportDocument(
+            ReportJob.FinanceType,
+            From,
+            To,
+            Marketplace.Wb,
+            new ReportFilters("Футболки", "SKU-A", null, null),
+            GeneratedAt,
+            null,
+            null,
+            null,
+            null,
+            Finance: result);
+
+        var bytes = new XlsxReportExporter().Export(document);
+
+        using var stream = new MemoryStream(bytes);
+        using var workbook = new XLWorkbook(stream);
+        Assert.Equal(
+            ["Финансы", "По SKU", "Операции", "По дням"],
+            workbook.Worksheets.Select(sheet => sheet.Name));
+        var main = workbook.Worksheet("Финансы");
+        Assert.Equal("Финансы, сверка и unit-экономика", main.Cell("A1").GetString());
+        Assert.Equal("Выручка по операциям, ₽", main.Cell("A8").GetString());
+        Assert.Equal(1500d, Number(main.Cell("B8")));
+        Assert.Equal("Сверка", main.Cell("A25").GetString());
+        Assert.Equal("сверено", main.Cell("B34").GetString());
+        Assert.Equal("есть расхождения", main.Cell("C34").GetString());
+        Assert.Equal("Продажа", main.Cell("A38").GetString());
+        Assert.Equal(1500d, Number(main.Cell("C38")));
+        var skuSheet = workbook.Worksheet("По SKU");
+        Assert.Equal("WB", skuSheet.Cell("A2").GetString());
+        Assert.Equal("SKU-A", skuSheet.Cell("B2").GetString());
+        Assert.Equal(497d, Number(skuSheet.Cell("Q2")));
+        Assert.Equal(49.7d, Number(skuSheet.Cell("R2")));
+        var operations = workbook.Worksheet("Операции");
+        Assert.Equal("01.12.2026 13:00", operations.Cell("A2").GetFormattedString());
+        Assert.Equal("ORD-1", operations.Cell("E2").GetString());
+        Assert.Equal(1000d, Number(operations.Cell("G2")));
+        var daySheet = workbook.Worksheet("По дням");
+        Assert.Equal(797d, Number(daySheet.Cell("G2")));
+    }
+
+    [Fact]
+    public void Export_SuppliesReport_WritesKpiWarehouseListAndDaySheets()
+    {
+        var current = new SupplyTotals(2, 150, 95, 5, 55, 1, 1, 63.33m, 100m, 0.96m);
+        var previous = new SupplyTotals(1, 40, 38, 2, 2, 1, 0, 95m, 0m, 1.25m);
+        var result = new SuppliesMetricsResult(
+            From,
+            To,
+            PreviousFrom,
+            PreviousTo,
+            Marketplace.Wb,
+            "Коледино",
+            current,
+            previous,
+            ["Казань", "Коледино"],
+            [new SupplyDailyPoint(new DateOnly(2026, 12, 1), 2, 150, 95, 5)],
+            [new SupplyStatusSummary("accepted", "Принято", 1, 100, 95, 5)],
+            [new SupplyWarehouseSummary("Коледино", 1, 100, 95, 5, 95m)],
+            [
+                new SupplyRow(
+                    Marketplace.Wb,
+                    "SUP-1",
+                    "accepted",
+                    "Принято",
+                    "Коледино",
+                    new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.Zero),
+                    new DateTimeOffset(2026, 11, 29, 10, 0, 0, TimeSpan.Zero),
+                    new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero),
+                    100,
+                    95,
+                    5,
+                    5,
+                    true),
+            ]);
+        var document = new ReportDocument(
+            ReportJob.SuppliesType,
+            From,
+            To,
+            Marketplace.Wb,
+            new ReportFilters(null, null, "Коледино", null),
+            GeneratedAt,
+            null,
+            null,
+            null,
+            null,
+            Supplies: result);
+
+        var bytes = new XlsxReportExporter().Export(document);
+
+        using var stream = new MemoryStream(bytes);
+        using var workbook = new XLWorkbook(stream);
+        Assert.Equal(
+            ["Поставки", "По складам", "Список поставок", "По дням"],
+            workbook.Worksheets.Select(sheet => sheet.Name));
+        var main = workbook.Worksheet("Поставки");
+        Assert.Equal("Поставки и приёмка", main.Cell("A1").GetString());
+        Assert.Equal("Поставок", main.Cell("A8").GetString());
+        Assert.Equal(2d, Number(main.Cell("B8")));
+        Assert.Equal(63.33d, Number(main.Cell("B15")));
+        Assert.Equal("Принято", main.Cell("A21").GetString());
+        Assert.Equal(95d, Number(main.Cell("D21")));
+        var warehouse = workbook.Worksheet("По складам");
+        Assert.Equal("Коледино", warehouse.Cell("A2").GetString());
+        Assert.Equal(95d, Number(warehouse.Cell("F2")));
+        var list = workbook.Worksheet("Список поставок");
+        Assert.Equal("WB", list.Cell("A2").GetString());
+        Assert.Equal("SUP-1", list.Cell("B2").GetString());
+        Assert.Equal("01.12.2026 13:00", list.Cell("E2").GetFormattedString());
+        Assert.Equal("да", list.Cell("L2").GetString());
+        var daySheet = workbook.Worksheet("По дням");
+        Assert.Equal(5d, Number(daySheet.Cell("E2")));
+    }
+
+    [Fact]
+    public void Export_PricesReport_WritesKpiProductAndDaySheetsAndUnavailableNote()
+    {
+        var result = new PricesMetricsResult(
+            From,
+            To,
+            Marketplace.Ozon,
+            "Кепки",
+            "SKU-B",
+            new PricesTotals(2, 1, 2, 700m, 5m, 500m, 100m, 0, 1, 0),
+            true,
+            ["Кепки"],
+            ["Конкурент 1", "Конкурент 2"],
+            [new PriceDailyPoint(new DateOnly(2026, 12, 2), 500m, 500m, 1)],
+            [
+                new ProductPriceRow(
+                    Guid.Parse("00000000-0000-0000-0000-000000000015"),
+                    Marketplace.Ozon,
+                    "SKU-B",
+                    "ozon-ext",
+                    "Кепка",
+                    "Кепки",
+                    500m,
+                    500m,
+                    0m,
+                    400m,
+                    500m,
+                    600m,
+                    "Конкурент 1",
+                    100m,
+                    PriceStatuses.Equal,
+                    2),
+                new ProductPriceRow(
+                    Guid.Parse("00000000-0000-0000-0000-000000000016"),
+                    Marketplace.Wb,
+                    "SKU-A",
+                    "wb-ext",
+                    "Футболка",
+                    "Кепки",
+                    900m,
+                    1000m,
+                    10m,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    PriceStatuses.NoData,
+                    0),
+            ]);
+        var document = new ReportDocument(
+            ReportJob.PricesType,
+            From,
+            To,
+            Marketplace.Ozon,
+            new ReportFilters("Кепки", "SKU-B", null, null),
+            GeneratedAt,
+            null,
+            null,
+            null,
+            null,
+            Prices: result);
+
+        var bytes = new XlsxReportExporter().Export(document);
+
+        using var stream = new MemoryStream(bytes);
+        using var workbook = new XLWorkbook(stream);
+        Assert.Equal(
+            ["Цены", "По SKU", "По дням"],
+            workbook.Worksheets.Select(sheet => sheet.Name));
+        var main = workbook.Worksheet("Цены");
+        Assert.Equal("Цены и конкуренты", main.Cell("A1").GetString());
+        Assert.Equal("Товаров", main.Cell("A8").GetString());
+        Assert.Equal(2d, Number(main.Cell("B8")));
+        Assert.Equal(700d, Number(main.Cell("B11")));
+        Assert.Equal(100d, Number(main.Cell("B14")));
+        Assert.True(main.Cell("A19").IsEmpty());
+        var skuSheet = workbook.Worksheet("По SKU");
+        Assert.Equal("Ozon", skuSheet.Cell("A2").GetString());
+        Assert.Equal("на уровне", skuSheet.Cell("M2").GetString());
+        Assert.Equal(100d, Number(skuSheet.Cell("L2")));
+        Assert.Equal("WB", skuSheet.Cell("A3").GetString());
+        Assert.Equal("нет данных", skuSheet.Cell("M3").GetString());
+        var daySheet = workbook.Worksheet("По дням");
+        Assert.Equal(500d, Number(daySheet.Cell("B2")));
+        Assert.Equal(500d, Number(daySheet.Cell("C2")));
+
+        var unavailable = result with { CompetitorDataAvailable = false };
+        var unavailableBytes = new XlsxReportExporter().Export(document with { Prices = unavailable });
+        using var unavailableStream = new MemoryStream(unavailableBytes);
+        using var unavailableWorkbook = new XLWorkbook(unavailableStream);
+        Assert.Contains(
+            "недоступны",
+            unavailableWorkbook.Worksheet("Цены").Cell("A19").GetString(),
+            StringComparison.OrdinalIgnoreCase);
     }
 
     private static ReportDocument CreateDocument()

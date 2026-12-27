@@ -142,6 +142,55 @@ public sealed class ReportEndpointsTests(ApiFactory factory)
                 "701001",
                 ["Реклама", "По кампаниям", "По SKU", "По дням"],
                 ["Категория: Футболки", "Кампания: 701001"]),
+            new DashboardReportCase(
+                "funnel",
+                "Футболки",
+                "TSH-BASIC-01",
+                null,
+                null,
+                ["Воронка", "По SKU", "По дням"],
+                ["Категория: Футболки", "SKU: TSH-BASIC-01"]),
+            new DashboardReportCase(
+                "reviews",
+                "Футболки",
+                "TSH-BASIC-01",
+                null,
+                null,
+                ["Отзывы", "Темы", "По SKU", "По дням", "Примеры"],
+                ["Категория: Футболки", "SKU: TSH-BASIC-01"]),
+            new DashboardReportCase(
+                "search",
+                "Футболки",
+                "TSH-BASIC-01",
+                null,
+                null,
+                ["Поиск", "Топ-запросы", "По SKU", "По дням"],
+                ["Категория: Футболки", "SKU: TSH-BASIC-01"]),
+            new DashboardReportCase(
+                "finance",
+                "Футболки",
+                "TSH-BASIC-01",
+                null,
+                null,
+                ["Финансы", "По SKU", "Операции", "По дням"],
+                ["Категория: Футболки", "SKU: TSH-BASIC-01"]),
+            new DashboardReportCase(
+                "supplies",
+                null,
+                null,
+                "Коледино",
+                null,
+                ["Поставки", "По складам", "Список поставок", "По дням"],
+                ["Склад: Коледино"]),
+            new DashboardReportCase(
+                "prices",
+                "Футболки",
+                null,
+                null,
+                null,
+                ["Цены", "По SKU", "По дням"],
+                ["Категория: Футболки"],
+                Marketplace: "ozon"),
         };
 
         foreach (var reportCase in cases)
@@ -151,7 +200,7 @@ public sealed class ReportEndpointsTests(ApiFactory factory)
                 new
                 {
                     type = reportCase.Type,
-                    marketplace = "wb",
+                    marketplace = reportCase.Marketplace,
                     dateFrom = FormatDate(from),
                     dateTo = FormatDate(today),
                     category = reportCase.Category,
@@ -164,6 +213,7 @@ public sealed class ReportEndpointsTests(ApiFactory factory)
             var created = postDocument.RootElement;
             var reportId = created.GetProperty("id").GetGuid();
             Assert.Equal(reportCase.Type, created.GetProperty("type").GetString());
+            Assert.Equal(reportCase.Marketplace, created.GetProperty("marketplace").GetString());
             Assert.Equal(reportCase.Category, created.GetProperty("category").GetString());
             Assert.Equal(reportCase.Sku, created.GetProperty("sku").GetString());
             Assert.Equal(reportCase.Warehouse, created.GetProperty("warehouse").GetString());
@@ -172,7 +222,7 @@ public sealed class ReportEndpointsTests(ApiFactory factory)
             var report = await WaitForReportAsync(client, reportId);
             Assert.Equal("succeeded", report.GetProperty("status").GetString());
             Assert.Equal(
-                $"report-{reportCase.Type}-{FormatDate(from)}_{FormatDate(today)}-wb.xlsx",
+                $"report-{reportCase.Type}-{FormatDate(from)}_{FormatDate(today)}-{reportCase.Marketplace}.xlsx",
                 report.GetProperty("fileName").GetString());
             var downloadUrl = report.GetProperty("downloadUrl").GetString();
             Assert.False(string.IsNullOrWhiteSpace(downloadUrl));
@@ -187,7 +237,9 @@ public sealed class ReportEndpointsTests(ApiFactory factory)
             Assert.All(
                 reportCase.ExpectedFilterLabels,
                 expected => Assert.Contains(expected, filtersText, StringComparison.Ordinal));
-            Assert.Equal("WB", mainSheet.Cell("B3").GetString());
+            Assert.Equal(
+                reportCase.Marketplace == "ozon" ? "Ozon" : "WB",
+                mainSheet.Cell("B3").GetString());
         }
 
         using var listResponse = await client.GetAsync("/api/v1/reports");
@@ -200,6 +252,12 @@ public sealed class ReportEndpointsTests(ApiFactory factory)
         Assert.Contains(entries, entry =>
             entry.GetProperty("type").GetString() == "stocks"
             && entry.GetProperty("warehouse").GetString() == "Коледино");
+        Assert.Contains(entries, entry =>
+            entry.GetProperty("type").GetString() == "prices"
+            && entry.GetProperty("marketplace").GetString() == "ozon");
+        Assert.Contains(entries, entry =>
+            entry.GetProperty("type").GetString() == "finance"
+            && entry.GetProperty("sku").GetString() == "TSH-BASIC-01");
     }
 
     [Fact]
@@ -392,12 +450,13 @@ public sealed class ReportEndpointsTests(ApiFactory factory)
 
     private sealed record DashboardReportCase(
         string Type,
-        string Category,
+        string? Category,
         string? Sku,
         string? Warehouse,
         string? Campaign,
         string[] ExpectedSheets,
-        string[] ExpectedFilterLabels);
+        string[] ExpectedFilterLabels,
+        string Marketplace = "wb");
 
     private static async Task<JsonElement> WaitForReportAsync(
         HttpClient client,

@@ -92,12 +92,7 @@ public sealed class ReportService(
         }
 
         var normalized = type.Trim().ToLowerInvariant();
-        return normalized is ReportJob.SummaryType
-            or ReportJob.AssortmentType
-            or ReportJob.StocksType
-            or ReportJob.AdsType
-                ? normalized
-                : null;
+        return ReportJob.IsSupportedType(normalized) ? normalized : null;
     }
 
     private static bool ExceedsLength(string? value, int maxLength)

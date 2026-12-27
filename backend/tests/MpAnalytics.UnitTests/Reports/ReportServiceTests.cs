@@ -56,6 +56,34 @@ public sealed class ReportServiceTests
         Assert.Equal([job.Id], queue.Enqueued);
     }
 
+    [Theory]
+    [InlineData("funnel")]
+    [InlineData("reviews")]
+    [InlineData("search")]
+    [InlineData("finance")]
+    [InlineData("supplies")]
+    [InlineData("prices")]
+    public async Task CreateAsync_AcceptsSprint7ReportTypes(string type)
+    {
+        var repository = new FakeReportJobRepository();
+        var queue = new FakeReportJobEnqueuer();
+        var service = new ReportService(
+            repository,
+            new FakeFileStorage(),
+            queue,
+            new ReportOptions(),
+            new FixedTimeProvider(Now));
+
+        var result = await service.CreateAsync(
+            new ReportCreateRequest(type, null, From, To, null, null),
+            CancellationToken.None);
+
+        Assert.Equal(ReportCreateStatus.Created, result.Status);
+        var job = Assert.Single(repository.Jobs);
+        Assert.Equal(type, job.Type);
+        Assert.Equal([job.Id], queue.Enqueued);
+    }
+
     [Fact]
     public async Task CreateAsync_RejectsUnknownType()
     {

@@ -1,4 +1,5 @@
 using MpAnalytics.Core.Accounts;
+using MpAnalytics.Core.Analytics;
 using MpAnalytics.Core.Metrics;
 using MpAnalytics.Core.Reports;
 using MpAnalytics.Core.Storage;
@@ -193,6 +194,163 @@ public sealed class ReportProcessorTests
     }
 
     [Fact]
+    public async Task ProcessAsync_FunnelReviewsSearchPricesJobs_BuildExpectedDocuments()
+    {
+        var repository = new FakeReportJobRepository();
+        var exporter = new StubReportExporter([1]);
+        var metricsRepository = new FakeMetricsRepository();
+        var funnelRepository = new FakeFunnelRepository();
+        var reviewsRepository = new FakeReviewsRepository();
+        var searchRepository = new FakeSearchRepository();
+        var pricesRepository = new FakePricesRepository();
+        var processor = CreateProcessor(
+            repository,
+            metricsRepository,
+            exporter,
+            new FakeFileStorage(),
+            new FixedTimeProvider(Now),
+            funnelRepository: funnelRepository,
+            reviewsRepository: reviewsRepository,
+            searchRepository: searchRepository,
+            pricesRepository: pricesRepository);
+        var cases = new[]
+        {
+            ReportJob.FunnelType,
+            ReportJob.ReviewsType,
+            ReportJob.SearchType,
+            ReportJob.PricesType,
+        };
+
+        foreach (var type in cases)
+        {
+            var job = ReportJob.Create(
+                type,
+                Marketplace.Wb,
+                From,
+                To,
+                null,
+                null,
+                Now,
+                category: "Футболки",
+                sku: "SKU-A");
+            repository.Jobs.Add(job);
+            var result = await processor.ProcessAsync(job.Id, CancellationToken.None);
+
+            Assert.Equal(ReportExecutionStatus.Succeeded, result.Status);
+            var document = exporter.Documents[^1];
+            Assert.Equal(type, document.Type);
+            Assert.Equal(new ReportFilters("Футболки", "SKU-A", null, null), document.Filters);
+            Assert.Equal($"report-{type}-2026-12-01_2026-12-07-wb.xlsx", job.FileName);
+            switch (type)
+            {
+                case ReportJob.FunnelType:
+                    Assert.NotNull(document.Funnel);
+                    Assert.Equal("Футболки", document.Funnel.Category);
+                    Assert.Equal("SKU-A", document.Funnel.Sku);
+                    Assert.Equal(new DateOnly(2026, 11, 24), document.Funnel.PreviousFrom);
+                    Assert.Null(document.Reviews);
+                    break;
+                case ReportJob.ReviewsType:
+                    Assert.NotNull(document.Reviews);
+                    Assert.Equal("Футболки", document.Reviews.Category);
+                    Assert.Equal("SKU-A", document.Reviews.Sku);
+                    Assert.Equal(new DateOnly(2026, 11, 24), document.Reviews.PreviousFrom);
+                    Assert.Null(document.Funnel);
+                    break;
+                case ReportJob.SearchType:
+                    Assert.NotNull(document.Search);
+                    Assert.Equal("Футболки", document.Search.Category);
+                    Assert.Equal("SKU-A", document.Search.Sku);
+                    Assert.Equal(new DateOnly(2026, 11, 24), document.Search.PreviousFrom);
+                    Assert.Null(document.Reviews);
+                    break;
+                default:
+                    Assert.NotNull(document.Prices);
+                    Assert.Equal("Футболки", document.Prices.Category);
+                    Assert.Equal("SKU-A", document.Prices.Sku);
+                    Assert.Null(document.Search);
+                    break;
+            }
+        }
+
+        Assert.Equal(new DateOnly(2026, 11, 24), funnelRepository.LastFrom);
+        Assert.Equal(To, funnelRepository.LastTo);
+        Assert.Equal(Marketplace.Wb, funnelRepository.LastMarketplace);
+        Assert.Equal(new DateOnly(2026, 11, 24), reviewsRepository.LastFrom);
+        Assert.Equal(new DateOnly(2026, 11, 24), searchRepository.LastFrom);
+        Assert.Equal(new DateOnly(2026, 11, 24), metricsRepository.LastFrom);
+        Assert.Equal(From, pricesRepository.LastFrom);
+        Assert.Equal(To, pricesRepository.LastTo);
+        Assert.Equal(Marketplace.Wb, pricesRepository.LastMarketplace);
+    }
+
+    [Fact]
+    public async Task ProcessAsync_FinanceAndSuppliesJobs_BuildExpectedDocuments()
+    {
+        var repository = new FakeReportJobRepository();
+        var exporter = new StubReportExporter([1]);
+        var metricsRepository = new FakeMetricsRepository();
+        var adsRepository = new FakeAdsRepository();
+        var financeRepository = new FakeFinanceRepository();
+        var suppliesRepository = new FakeSuppliesRepository();
+        var processor = CreateProcessor(
+            repository,
+            metricsRepository,
+            exporter,
+            new FakeFileStorage(),
+            new FixedTimeProvider(Now),
+            adsRepository: adsRepository,
+            financeRepository: financeRepository,
+            suppliesRepository: suppliesRepository);
+        var financeJob = ReportJob.Create(
+            ReportJob.FinanceType,
+            Marketplace.Ozon,
+            From,
+            To,
+            null,
+            null,
+            Now,
+            category: "Футболки",
+            sku: "SKU-B");
+        var suppliesJob = ReportJob.Create(
+            ReportJob.SuppliesType,
+            Marketplace.Wb,
+            From,
+            To,
+            null,
+            null,
+            Now,
+            warehouse: "Коледино");
+        repository.Jobs.AddRange(financeJob, suppliesJob);
+
+        var financeResult = await processor.ProcessAsync(financeJob.Id, CancellationToken.None);
+        var suppliesResult = await processor.ProcessAsync(suppliesJob.Id, CancellationToken.None);
+
+        Assert.Equal(ReportExecutionStatus.Succeeded, financeResult.Status);
+        Assert.Equal(ReportExecutionStatus.Succeeded, suppliesResult.Status);
+        var financeDocument = exporter.Documents[0];
+        Assert.Equal(ReportJob.FinanceType, financeDocument.Type);
+        Assert.Equal(new ReportFilters("Футболки", "SKU-B", null, null), financeDocument.Filters);
+        Assert.NotNull(financeDocument.Finance);
+        Assert.Equal("SKU-B", financeDocument.Finance.Sku);
+        Assert.Equal(new DateOnly(2026, 11, 24), financeDocument.Finance.PreviousFrom);
+        Assert.Null(financeDocument.Supplies);
+        Assert.Equal(new DateOnly(2026, 11, 24), financeRepository.LastFrom);
+        Assert.Equal(new DateOnly(2026, 11, 24), metricsRepository.LastFrom);
+        Assert.Equal(new DateOnly(2026, 11, 24), adsRepository.LastFrom);
+
+        var suppliesDocument = exporter.Documents[1];
+        Assert.Equal(ReportJob.SuppliesType, suppliesDocument.Type);
+        Assert.Equal(new ReportFilters(null, null, "Коледино", null), suppliesDocument.Filters);
+        Assert.NotNull(suppliesDocument.Supplies);
+        Assert.Equal("Коледино", suppliesDocument.Supplies.Warehouse);
+        Assert.Equal(new DateOnly(2026, 11, 24), suppliesDocument.Supplies.PreviousFrom);
+        Assert.Null(suppliesDocument.Finance);
+        Assert.Equal(new DateOnly(2026, 11, 24), suppliesRepository.LastFrom);
+        Assert.Equal(To, suppliesRepository.LastTo);
+    }
+
+    [Fact]
     public async Task ProcessAsync_UnknownType_FailsSafelyWithoutUploading()
     {
         var repository = new FakeReportJobRepository();
@@ -310,19 +468,37 @@ public sealed class ReportProcessorTests
         FixedTimeProvider timeProvider,
         FakeAssortmentRepository? assortmentRepository = null,
         FakeStocksRepository? stocksRepository = null,
-        FakeAdsRepository? adsRepository = null)
-        => new(
+        FakeAdsRepository? adsRepository = null,
+        FakeFunnelRepository? funnelRepository = null,
+        FakeReviewsRepository? reviewsRepository = null,
+        FakeSearchRepository? searchRepository = null,
+        FakeFinanceRepository? financeRepository = null,
+        FakeSuppliesRepository? suppliesRepository = null,
+        FakePricesRepository? pricesRepository = null)
+    {
+        var ads = adsRepository ?? new FakeAdsRepository();
+        return new ReportProcessor(
             repository,
             new SummaryMetricsService(metricsRepository),
             new AssortmentMetricsService(
                 assortmentRepository ?? new FakeAssortmentRepository(),
                 new AssortmentOptions()),
             new StocksMetricsService(stocksRepository ?? new FakeStocksRepository()),
-            new AdsMetricsService(adsRepository ?? new FakeAdsRepository(), metricsRepository),
+            new AdsMetricsService(ads, metricsRepository),
+            new FunnelMetricsService(funnelRepository ?? new FakeFunnelRepository()),
+            new ReviewsMetricsService(reviewsRepository ?? new FakeReviewsRepository()),
+            new SearchMetricsService(searchRepository ?? new FakeSearchRepository(), metricsRepository),
+            new FinanceMetricsService(
+                financeRepository ?? new FakeFinanceRepository(),
+                metricsRepository,
+                ads),
+            new SuppliesMetricsService(suppliesRepository ?? new FakeSuppliesRepository()),
+            new PricesMetricsService(pricesRepository ?? new FakePricesRepository()),
             exporter,
             storage,
             new ReportOptions(),
             timeProvider);
+    }
 
     private sealed class StubReportExporter(byte[] bytes, Exception? failure = null) : IReportExporter
     {
