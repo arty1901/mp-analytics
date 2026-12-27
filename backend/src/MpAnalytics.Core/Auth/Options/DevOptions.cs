@@ -9,4 +9,6 @@ public sealed class DevOptions
     public bool SeedMockWbAccount { get; set; }
 
     public bool SeedMockOzonAccount { get; set; }
+
+    public bool SeedMockCosts { get; set; }
 }

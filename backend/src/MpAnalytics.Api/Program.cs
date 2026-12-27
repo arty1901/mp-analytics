@@ -3,6 +3,8 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 using MpAnalytics.Api.Auth;
 using MpAnalytics.Api.Catalog;
 using MpAnalytics.Api.Costs;
+using MpAnalytics.Api.Dashboard;
+using MpAnalytics.Api.Metrics;
 using MpAnalytics.Api.Ozon;
 using MpAnalytics.Api.Startup;
 using MpAnalytics.Api.Sync;
@@ -58,6 +60,8 @@ api.MapOzonSettingsEndpoints();
 api.MapSyncEndpoints();
 api.MapCatalogEndpoints();
 api.MapCostEndpoints();
+api.MapDashboardEndpoints();
+api.MapMetricsEndpoints();
 
 app.Run();
 

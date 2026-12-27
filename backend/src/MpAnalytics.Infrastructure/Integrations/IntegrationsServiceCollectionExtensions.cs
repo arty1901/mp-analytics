@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using MpAnalytics.Core.Accounts;
 using MpAnalytics.Core.Catalog;
 using MpAnalytics.Core.Costs;
+using MpAnalytics.Core.Metrics;
 using MpAnalytics.Core.Raw;
 using MpAnalytics.Core.Sync;
 using MpAnalytics.Infrastructure.Integrations.Ozon;
@@ -63,6 +64,8 @@ public static class IntegrationsServiceCollectionExtensions
         services.AddScoped<ProductCatalogService>();
         services.AddScoped<ICostHistoryRepository, CostHistoryRepository>();
         services.AddScoped<CostHistoryService>();
+        services.AddScoped<IMetricsRepository, MetricsRepository>();
+        services.AddScoped<SummaryMetricsService>();
         services.AddScoped<SyncUpsertStore>();
 
         services.AddWbIntegration(configuration);

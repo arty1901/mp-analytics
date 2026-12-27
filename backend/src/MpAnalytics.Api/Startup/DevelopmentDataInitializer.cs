@@ -2,6 +2,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using MpAnalytics.Core.Accounts;
 using MpAnalytics.Core.Auth;
+using MpAnalytics.Core.Costs;
+using MpAnalytics.Core.Metrics;
 using MpAnalytics.Core.Ozon;
 using MpAnalytics.Core.Sync;
 using MpAnalytics.Core.Wb;
@@ -43,6 +45,7 @@ public static class DevelopmentDataInitializer
 
         await SeedMockWbAccountAsync(scope.ServiceProvider, devOptions, logger);
         await SeedMockOzonAccountAsync(scope.ServiceProvider, devOptions, logger);
+        await SeedMockCostsAsync(scope.ServiceProvider, devOptions, timeProvider, logger);
     }
 
     private static async Task SeedMockWbAccountAsync(
@@ -108,6 +111,60 @@ public static class DevelopmentDataInitializer
             DevelopmentDataInitializerLog.SeededMockOzonAccount(logger);
         }
     }
+
+    private static readonly (string Sku, decimal Cost)[] MockCosts =
+    [
+        ("TSH-BASIC-01", 516m),
+        ("TSH-GRAPHIC-02", 596m),
+        ("TSH-LONGSLEEVE-03", 676m),
+        ("HD-BASIC-01", 1316m),
+        ("HD-ZIP-02", 1596m),
+        ("MUG-CERAMIC-01", 236m),
+        ("MUG-COLOR-02", 276m),
+        ("THERMO-500-01", 756m),
+        ("THERMO-350-02", 596m),
+        ("BAG-CANVAS-01", 196m),
+        ("CAP-BASE-01", 396m),
+        ("CAP-WINTER-02", 516m),
+        ("OZON-MUG-COLOR-450", 276m),
+        ("OZON-EXCLUSIVE-01", 636m),
+    ];
+
+    private static async Task SeedMockCostsAsync(
+        IServiceProvider services,
+        DevOptions devOptions,
+        TimeProvider timeProvider,
+        ILogger logger)
+    {
+        if (!devOptions.SeedMockCosts)
+        {
+            return;
+        }
+
+        var wbOptions = services.GetRequiredService<IOptions<WbOptions>>().Value;
+        var ozonOptions = services.GetRequiredService<IOptions<OzonOptions>>().Value;
+        if (!wbOptions.IsMock || !ozonOptions.IsMock)
+        {
+            return;
+        }
+
+        var costService = services.GetRequiredService<CostHistoryService>();
+        var effectiveFrom = MoscowTime.ToDate(timeProvider.GetUtcNow()).AddDays(-60);
+        foreach (var (sku, cost) in MockCosts)
+        {
+            await costService.SetCostAsync(
+                sku,
+                cost,
+                45m,
+                25m,
+                effectiveFrom,
+                "dev mock",
+                actorUserId: null,
+                CancellationToken.None);
+        }
+
+        DevelopmentDataInitializerLog.SeededMockCosts(logger, MockCosts.Length);
+    }
 }
 
 internal static partial class DevelopmentDataInitializerLog
@@ -123,4 +180,8 @@ internal static partial class DevelopmentDataInitializerLog
     [LoggerMessage(EventId = 2032, Level = LogLevel.Information,
         Message = "Seeded mock Ozon account for development")]
     public static partial void SeededMockOzonAccount(ILogger logger);
+
+    [LoggerMessage(EventId = 2033, Level = LogLevel.Information,
+        Message = "Seeded mock costs for {Count} SKUs for development")]
+    public static partial void SeededMockCosts(ILogger logger, int count);
 }
