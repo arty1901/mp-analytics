@@ -234,6 +234,7 @@ body {
 }
 
 .dashboard-kpi-card {
+  min-width: 0;
   border-radius: 16px;
   background: var(--app-card-bg);
 }
@@ -253,6 +254,7 @@ body {
   font: var(--mat-sys-title-large);
   font-variant-numeric: tabular-nums;
   font-weight: 700;
+  overflow-wrap: anywhere;
 }
 
 .dashboard-kpi-sub {
@@ -418,5 +420,14 @@ body {
 @media (max-width: 420px) {
   .dashboard-kpi-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .dashboard-kpi-card mat-card-content {
+    padding: 10px 12px;
+  }
+
+  .dashboard-kpi-value {
+    font-size: clamp(16px, 4.5vw, 20px);
+    line-height: 1.3;
   }
 }
