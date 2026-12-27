@@ -269,6 +269,12 @@ describe('AiChatPage', () => {
     expect(aiContextLabel('dashboards/assortment')).toBe('Ассортимент');
     expect(aiContextLabel('dashboards/stocks')).toBe('Стоки и OOS');
     expect(aiContextLabel('dashboards/ads')).toBe('Реклама');
+    expect(aiContextLabel('dashboards/funnel')).toBe('Воронка');
+    expect(aiContextLabel('dashboards/reviews')).toBe('Отзывы и вопросы');
+    expect(aiContextLabel('dashboards/search')).toBe('Поисковые запросы');
+    expect(aiContextLabel('dashboards/finance')).toBe('Финансы');
+    expect(aiContextLabel('dashboards/supplies')).toBe('Поставки');
+    expect(aiContextLabel('dashboards/prices')).toBe('Цены и конкуренты');
     expect(aiContextLabel('reports')).toBe('Отчёты');
     expect(aiContextLabel('custom')).toBe('custom');
     expect(aiContextLabel('  ')).toBeNull();

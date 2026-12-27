@@ -49,6 +49,24 @@ export function aiContextLabel(context: string | null): string | null {
     case 'dashboards/ads':
     case 'ads':
       return 'Реклама';
+    case 'dashboards/funnel':
+    case 'funnel':
+      return 'Воронка';
+    case 'dashboards/reviews':
+    case 'reviews':
+      return 'Отзывы и вопросы';
+    case 'dashboards/search':
+    case 'search':
+      return 'Поисковые запросы';
+    case 'dashboards/finance':
+    case 'finance':
+      return 'Финансы';
+    case 'dashboards/supplies':
+    case 'supplies':
+      return 'Поставки';
+    case 'dashboards/prices':
+    case 'prices':
+      return 'Цены и конкуренты';
     case 'reports':
       return 'Отчёты';
     case 'telegram':
