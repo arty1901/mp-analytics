@@ -4,7 +4,7 @@
 > implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for
 > tracking.
 
-**Статус:** запланировано; ветка `feat/sprint-4-mini-app`. Итог — в
+**Статус:** выполнено; ветка `feat/sprint-4-mini-app`. Итог — в
 `CHANGELOG.md`, решения — в ADR 0007.
 
 **Goal:** Telegram Mini App v1 на Angular 22: автоматический вход по `initData`
@@ -244,10 +244,10 @@ angular-eslint, Prettier 3.
   «Повторить».
 - `App`: вне Telegram — заглушка; внутри — router-outlet.
 
-- [ ] **Step 1: Write failing tests for Telegram theme/BackButton, TokenStore, AuthService, interceptor, guard and shell**
-- [ ] **Step 2: Implement Telegram extensions, TokenStore, AuthService, interceptor, guard and error page; green**
-- [ ] **Step 3: Implement shell, routing, app config and theme styles; update App tests; green**
-- [ ] **Step 4: Run frontend lint, format, tests and build; commit**
+- [x] **Step 1: Write failing tests for Telegram theme/BackButton, TokenStore, AuthService, interceptor, guard and shell**
+- [x] **Step 2: Implement Telegram extensions, TokenStore, AuthService, interceptor, guard and error page; green**
+- [x] **Step 3: Implement shell, routing, app config and theme styles; update App tests; green**
+- [x] **Step 4: Run frontend lint, format, tests and build; commit**
 
 ---
 
@@ -318,10 +318,10 @@ angular-eslint, Prettier 3.
   `ChartFactory`, обновляет при смене inputs, уничтожает при destroy;
   пустые данные показывают заглушку.
 
-- [ ] **Step 1: Install chart.js; write failing tests for period utils, pipes, API services, period selector and chart**
-- [ ] **Step 2: Implement models, API services, formatting pipes and period utils; green**
-- [ ] **Step 3: Implement PeriodSelector, ChartFactory and LineChart; green**
-- [ ] **Step 4: Run frontend lint, format, tests and build; commit**
+- [x] **Step 1: Install chart.js; write failing tests for period utils, pipes, API services, period selector and chart**
+- [x] **Step 2: Implement models, API services, formatting pipes and period utils; green**
+- [x] **Step 3: Implement PeriodSelector, ChartFactory and LineChart; green**
+- [x] **Step 4: Run frontend lint, format, tests and build; commit**
 
 ---
 
@@ -374,9 +374,9 @@ angular-eslint, Prettier 3.
   фильтрами и переходит на `/reports`; ошибка экспорта отображается.
 - Нулевая сводка (все нули, `series` пустая) рендерится без ошибок.
 
-- [ ] **Step 1: Write failing tests for SummaryPage (load, filters, errors, export)**
-- [ ] **Step 2: Implement SummaryPage template, styles and logic; green**
-- [ ] **Step 3: Run frontend lint, format, tests and build; commit**
+- [x] **Step 1: Write failing tests for SummaryPage (load, filters, errors, export)**
+- [x] **Step 2: Implement SummaryPage template, styles and logic; green**
+- [x] **Step 3: Run frontend lint, format, tests and build; commit**
 
 ---
 
@@ -416,9 +416,9 @@ angular-eslint, Prettier 3.
   очищается.
 - Ошибка загрузки списка и повтор.
 
-- [ ] **Step 1: Write failing tests for ReportsPage (list, create, polling, errors)**
-- [ ] **Step 2: Implement ReportsPage template, styles and logic; green**
-- [ ] **Step 3: Run frontend lint, format, tests and build; commit**
+- [x] **Step 1: Write failing tests for ReportsPage (list, create, polling, errors)**
+- [x] **Step 2: Implement ReportsPage template, styles and logic; green**
+- [x] **Step 3: Run frontend lint, format, tests and build; commit**
 
 ---
 
@@ -467,9 +467,9 @@ angular-eslint, Prettier 3.
   `409` («Синхронизация уже выполняется» / «Ozon не настроен») отображается;
   при `activeRun` включается polling и останавливается при его завершении.
 
-- [ ] **Step 1: Write failing tests for SettingsPage (statuses, token forms, sync actions, polling)**
-- [ ] **Step 2: Implement SettingsPage template, styles and logic; green**
-- [ ] **Step 3: Run frontend lint, format, tests and build; commit**
+- [x] **Step 1: Write failing tests for SettingsPage (statuses, token forms, sync actions, polling)**
+- [x] **Step 2: Implement SettingsPage template, styles and logic; green**
+- [x] **Step 3: Run frontend lint, format, tests and build; commit**
 
 ---
 
@@ -482,16 +482,18 @@ angular-eslint, Prettier 3.
 - Create (optional dev helper): `scripts/mini-app-dev-initdata.py` — генерация
   валидного Telegram `initData` для dev-бота (`Telegram:BotToken` из
   Development) и username `dev` для локальной демонстрации Mini App в браузере
+- Create (optional dev helper): `scripts/mini-app-dev-harness.js` — имитация
+  `window.Telegram.WebApp` в браузере для локальной демонстрации
 - Modify: `.github/workflows/ci.yml` (только если нужно — frontend job уже
   запускает lint/format/test/build)
 
-- [ ] **Step 1: Write ADR 0007 (auth-поток JWT в памяти + single-flight re-auth, Telegram theme/BackButton/safe area/start_param, shell и lazy-роутинг, экраны Сводка/Отчёты/Настройки, Chart.js за фабрикой, форматирование ru-RU/МСК, ограничения)**
-- [ ] **Step 2: Update README (Mini App v1, локальная демонстрация с dev initData/Telegram WebApp, ограничения спринта 4), CHANGELOG, ADR index**
-- [ ] **Step 3: Run full verification**
+- [x] **Step 1: Write ADR 0007 (auth-поток JWT в памяти + single-flight re-auth, Telegram theme/BackButton/safe area/start_param, shell и lazy-роутинг, экраны Сводка/Отчёты/Настройки, Chart.js за фабрикой, форматирование ru-RU/МСК, ограничения)**
+- [x] **Step 2: Update README (Mini App v1, локальная демонстрация с dev initData/Telegram WebApp, ограничения спринта 4), CHANGELOG, ADR index**
+- [x] **Step 3: Run full verification**
   - backend: `dotnet restore`, `dotnet build -c Release`, `dotnet test -c Release --no-build`, `dotnet format --verify-no-changes`, `dotnet ef migrations has-pending-model-changes ...`, `docker compose config --quiet`
   - frontend: `npm ci`, `npm run lint`, `npm run format:check`, `npm test -- --watch=false`, `npm run build`
-- [ ] **Step 4: Demonstrate in browser: dev-up + API + `ng serve`; открыть Mini App с валидным dev `initData` и имитацией Telegram WebApp; проверить заглушку вне Telegram, тёмную/светлую тему, навигацию и BackButton, «Сводку» с mock-данными (фильтры, график, таблицы, экспорт XLSX), «Отчёты» (создание, polling, скачивание), «Настройки» (токены, статус и ручной запуск синхронизации); убедиться, что `initData`/JWT не попадают в localStorage и логи; остановить серверы/контейнеры**
-- [ ] **Step 5: Update checkboxes and commit**
+- [x] **Step 4: Demonstrate in browser: dev-up + API + `ng serve`; открыть Mini App с валидным dev `initData` и имитацией Telegram WebApp; проверить заглушку вне Telegram, тёмную/светлую тему, навигацию и BackButton, «Сводку» с mock-данными (фильтры, график, таблицы, экспорт XLSX), «Отчёты» (создание, polling, скачивание), «Настройки» (токены, статус и ручной запуск синхронизации); убедиться, что `initData`/JWT не попадают в localStorage и логи; остановить серверы/контейнеры**
+- [x] **Step 5: Update checkboxes and commit**
 
 ---
 

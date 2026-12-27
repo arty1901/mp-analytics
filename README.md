@@ -45,8 +45,23 @@ Telegram-бот (`POST /telegram/webhook`, команды `/start`, `/help`,
 `/summary [дней]`, `/report [дней]`, доставка XLSX-файла в чат или ссылкой при
 размере > 20 МиБ) и Quartz-расписание дайджеста (09:00 МСК), недельного
 отчёта (понедельник 09:00 МСК) и очистки отчётов. В Development засеваются
-mock-COGS для 14 SKU (`Dev:SeedMockCosts`). Следующий шаг — спринт 4
-(UI Mini App).
+mock-COGS для 14 SKU (`Dev:SeedMockCosts`).
+
+Спринт 4: Telegram Mini App v1 — вход по `initData` → JWT только в памяти
+(`TokenStore`, `AuthService` с single-flight входом/переавторизацией,
+`authInterceptor` с одним retry по 401 и переходом на `/error` при отказе,
+`authGuard`, экран «Нет доступа»), тема Telegram (`--tg-theme-*`,
+`data-theme`, `color-scheme`, событие `themeChanged`), hash-роутинг с
+lazy-экранами, shell с нижней навигацией, `BackButton`, safe area и
+deep-link через `start_param`; экран «Сводка» (пресеты 7/30/90 дней и ручной
+период, фильтр WB/Ozon, KPI и P&L, график Chart.js, таблицы по
+маркетплейсам/SKU/категориям, предупреждение о неполной COGS, недоступные
+метрики, экспорт XLSX), «Отчёты» (создание summary-отчёта, polling, история,
+presigned-скачивание) и «Настройки» (токен WB, креды Ozon, статус и ручной
+запуск синхронизации WB/Ozon). Вне Telegram — заглушка «Откройте приложение
+через Telegram». Новых API и миграций нет; единственная новая npm-зависимость
+— `chart.js`. Следующий шаг — спринт 5 (дашборды ассортимента, стоков и
+рекламы).
 
 ## Стек
 
@@ -55,7 +70,7 @@ mock-COGS для 14 SKU (`Dev:SeedMockCosts`). Следующий шаг — с�
 | Backend | .NET 10, ASP.NET Core Minimal API, EF Core 10, Npgsql, JWT Bearer, Quartz.NET, AES-256-GCM, ClosedXML, AWSSDK.S3, Telegram.Bot |
 | БД | PostgreSQL 17 |
 | Файлы | S3-совместимое хранилище; локально Silo (см. ADR 0002) |
-| Frontend | Angular 22, Angular Material, Vitest, ESLint, Prettier, hash-роутинг |
+| Frontend | Angular 22, Angular Material, Chart.js, Vitest, ESLint, Prettier, hash-роутинг |
 | Тесты | xUnit, Testcontainers, WireMock.Net; Playwright — в следующих спринтах |
 | Инфраструктура | Docker Compose, GitHub Actions, Dependabot |
 
@@ -77,7 +92,8 @@ backend/
   tests/MpAnalytics.UnitTests/
   tests/MpAnalytics.IntegrationTests/
 web/                              Angular 22 Mini App
-scripts/                          dev-up.sh, dev-down.sh, seed-demo.sh
+scripts/                          dev-up.sh, dev-down.sh, seed-demo.sh,
+                                  mini-app-dev-initdata.py, mini-app-dev-harness.js
 compose.yaml                      PostgreSQL 17 + S3 (Silo)
 .github/workflows/ci.yml          backend, frontend, compose
 ```
@@ -233,8 +249,49 @@ npm start
 Angular dev server — `http://localhost:4200`, запросы `/api` и `/health`
 проксируются на `http://localhost:5080` (`web/proxy.conf.json`). Вне
 Telegram приложение показывает заглушку «Откройте приложение через
-Telegram»; внутри Telegram — маршрут «Сводка». Реальный вход в Mini App
-появится в спринте 4.
+Telegram»; внутри Telegram — экраны «Сводка», «Отчёты» и «Настройки» с
+входом по `initData`. JWT и `initData` хранятся только в памяти: после
+перезагрузки страницы вход выполняется заново.
+
+### Демонстрация Mini App локально (без Telegram)
+
+Запустите инфраструктуру, API и заполните mock-данные (см. выше):
+
+```bash
+./scripts/dev-up.sh
+dotnet run --project backend/src/MpAnalytics.Api
+# в другом терминале
+./scripts/seed-demo.sh
+```
+
+Затем запустите frontend (`cd web && npm ci && npm start`) и временно
+подмените `window.Telegram.WebApp`, чтобы приложение поверило, что открыто в
+Telegram:
+
+1. Скопируйте dev-harness в `web/public/`:
+   `cp scripts/mini-app-dev-harness.js web/public/dev-telegram-harness.js`.
+2. В `web/src/index.html` временно замените подключение
+   `https://telegram.org/js/telegram-web-app.js` на
+   `<script src="dev-telegram-harness.js"></script>`.
+3. Сгенерируйте валидный `initData` для Development-бота (пользователь `dev`)
+   и URL-кодируйте его для query-параметра:
+
+```bash
+INIT_DATA=$(python3 scripts/mini-app-dev-initdata.py)
+ENCODED=$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$INIT_DATA")
+echo "http://localhost:4200/?tgInitData=${ENCODED}#/summary"
+```
+
+Откройте напечатанный URL. Дополнительные query-параметры harness:
+`tgTheme=dark` — тёмная тема, `tgStartParam=reports|settings` — deep-link
+(например, `...&tgTheme=dark&tgStartParam=reports#/summary`). Скрипт
+имитирует `ready`/`expand`, `themeChanged` (`window.__setTelegramTheme`),
+`BackButton` (`window.__telegramBackShown`). Это только локальный dev-стенд:
+`initData` в URL не используется в production. После демонстрации удалите
+`web/public/dev-telegram-harness.js` и верните `web/src/index.html`
+(`git checkout -- web/src/index.html`). В реальном Telegram Mini App
+открывается по HTTPS-адресу из BotFather; регистрация и публичный туннель в
+спринт 4 не входят.
 
 ## Конфигурация
 
@@ -318,13 +375,25 @@ npm run build
 проверки и валидирует `compose.yaml`. Сборка Docker-образов появится вместе с
 deploy-артефактами.
 
-## Ограничения спринта 3
+## Ограничения спринта 4
 
 - Финансовые отчёты и реклама маркетплейсов не синхронизированы: метрики
   `commission`, `logistics`, `storage`, `acquiring`, `ads`, `drr`, `roas`,
   `net_revenue`, `contribution_margin` в реестре и сводке помечены
   `available = false`; P&L — это `gmv_bought − cogs` (маржа до комиссии,
   логистики, рекламы и удержаний) с признаком полноты COGS.
+- Mini App v1 содержит только «Сводку», «Отчёты» и «Настройки». Остальные
+  дашборды (ассортимент/ABC/XYZ, стоки/OOS, реклама, отзывы, поиск, финансы,
+  поставки, цены) — спринты 5 и 7; AI-чат и «Спросить ИИ» — спринт 6; UI
+  allowlist, расписаний, порогов алертов, лимитов ИИ и шаблонов — после
+  появления API; UI себестоимости (импорт XLSX/1С, ручной ввод) — спринт 7.
+  В «Настройках» это отмечено пояснением, без фиктивных контролов.
+- Сессия Mini App хранится только в памяти: перезагрузка страницы повторно
+  авторизует по `initData` (пока он валиден, 24 часа). Реальный
+  Telegram-клиент/устройство и публичный HTTPS-туннель не проверялись —
+  локальная демонстрация использует браузерный harness и dev `initData`, а
+  контракт `window.Telegram.WebApp` покрыт unit-тестами. Нет Dockerfile,
+  `compose.prod.yaml`, Caddy, раздачи статики и CSP для Telegram iframe.
 - Себестоимость задаётся только через `PUT /api/v1/costs` или mock-seed в
   Development; импорт XLSX/1С и UI ручного ввода — в спринте 7.
 - Отчёты только типа `summary` (WB/Ozon/оба); фоновая очередь отчётов,
@@ -339,9 +408,6 @@ deploy-артефактами.
   деплое; реальный Bot API не проверялся — контракт зафиксирован WireMock.
 - S3: один бакет, без IAM-ролей, мультибакетности и CDN; lifecycle-правило
   `reports/` и задача `report-cleanup` удаляют объекты через 30 дней.
-- Angular Mini App пока не содержит UI сводки, отчётов, настроек и COGS —
-  это спринт 4; AI-слой — спринт 6. Нет Dockerfile, `compose.prod.yaml` и
-  Caddy.
 - Реальные ключи WB и Ozon не проверялись: форматы запросов/ответов и
   retry-поведение зафиксированы тестами на WireMock; mock-режим не требует
   ключей.
@@ -353,7 +419,8 @@ deploy-артефактами.
 - [docs/tasks/sprint-1.md](docs/tasks/sprint-1.md) — план спринта 1;
 - [docs/tasks/sprint-2.md](docs/tasks/sprint-2.md) — план спринта 2;
 - [docs/tasks/sprint-3.md](docs/tasks/sprint-3.md) — план спринта 3;
+- [docs/tasks/sprint-4.md](docs/tasks/sprint-4.md) — план спринта 4;
 - [docs/metrics.md](docs/metrics.md) — реестр метрик и правила COGS;
-- [docs/adr/](docs/adr/) — принятые архитектурные решения (0001–0006);
+- [docs/adr/](docs/adr/) — принятые архитектурные решения (0001–0007);
 - [AGENTS.md](AGENTS.md) — правила работы для AI-агентов;
 - [CHANGELOG.md](CHANGELOG.md) — история изменений.

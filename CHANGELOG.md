@@ -138,6 +138,42 @@
   создаёт недельные отчёты каждому активному получателю.
 - `scripts/seed-demo.sh` дополнительно печатает P&L-сводку и создаёт
   XLSX-отчёт через API, печатая presigned-ссылку.
+- Спринт 4 (Telegram Mini App v1): план `docs/tasks/sprint-4.md`, ADR 0007.
+- Auth-поток Mini App: `TokenStore` (JWT только в памяти),
+  `AuthService` (single-flight вход по `initData` и переавторизация),
+  `authInterceptor` (Bearer, тихая переавторизация по 401 с одним retry и
+  переходом на `/error` при отказе, без циклов), `authGuard`, экран «Нет
+  доступа» с кнопкой «Повторить»; вне Telegram — заглушка «Откройте
+  приложение через Telegram», `/api/v1/auth/dev` фронтендом не используется.
+- Тема Telegram и навигация: `TelegramService` применяет `themeParams` к
+  `--tg-theme-*`, `data-theme`/`color-scheme`, обновляет тему по
+  `themeChanged`, управляет `BackButton` и `disableVerticalSwipes`;
+  Material 3-тема с системным fallback-стеком шрифтов; hash-роутинг с
+  lazy-экранами, shell с нижней навигацией «Сводка / Отчёты / Настройки»,
+  safe area, `start_param` (`summary`/`reports`/`settings`).
+- Общий frontend-слой: типизированные `SummaryApi`, `ReportsApi`,
+  `SettingsApi` и модели API, `problemTitle` для `ProblemDetails`, утилиты
+  МСК-периодов (`7/30/90` дней, включительно, валидация `from <= to`),
+  пайпы `appMoney`, `appPercent`, `appSignedPercent`, `appMskDate`,
+  `appMskDateTime`, `PeriodSelector`, обёртка Chart.js (`ChartFactory` с
+  `CHART_CONSTRUCTOR`, `LineChart` с обновлением данных и destroy), новая
+  зависимость `chart.js` 4.6.4 (только lazy-чанк «Сводки»).
+- Экран «Сводка»: пресеты и ручной период, фильтр «Все / WB / Ozon»,
+  KPI-карточки (GMV, валовая прибыль и маржа, заказы, средний чек, COGS),
+  предупреждение о неполной COGS, график по дням, разбивки по
+  маркетплейсам, топ-20 SKU и категориям, блок недоступных метрик, экспорт
+  XLSX с переходом на «Отчёты».
+- Экран «Отчёты»: создание summary-отчёта, история со статусами, polling
+  активных job'ов каждые 1.5 с с очисткой таймера, отметка доставки в чат,
+  скачивание по presigned-ссылке только при её наличии.
+- Экран «Настройки»: статус и сохранение/удаление токена WB и кредов Ozon
+  (inline-подтверждение, очистка полей, `ProblemDetails`-ошибки), статус
+  синхронизации WB/Ozon и ручной запуск `full`/`orders_stocks` с polling
+  активного запуска; пояснение о будущих настройках allowlist/расписаний.
+- Dev-помощники для локальной демонстрации Mini App без Telegram:
+  `scripts/mini-app-dev-initdata.py` (валидный `initData` для
+  Development-бота) и `scripts/mini-app-dev-harness.js` (имитация
+  `window.Telegram.WebApp` в браузере; в сборку не входит).
 
 ### Changed
 
@@ -174,4 +210,10 @@
   без секретов. Presigned-ссылки на отчёты выдаются только для `succeeded` и
   неистёкших job'ов с ограниченным TTL (24 часа по умолчанию).
 - Новые внешние пакеты с централизованными версиями: `ClosedXML` 0.105.1,
-  `AWSSDK.S3` 4.1.100.2, `Telegram.Bot` 22.10.5.2.
+  `AWSSDK.S3` 4.1.100.2, `Telegram.Bot` 22.10.5.2; `chart.js` 4.6.4
+  (frontend, `web/package.json`).
+- Mini App: `initData` и JWT хранятся только в памяти — не пишутся в
+  `localStorage`/`sessionStorage`, URL и логи; переавторизация single-flight
+  без шторма запросов и циклов retry; после её отказа сессия очищается. Поля
+  токена WB и ключей Ozon очищаются после сохранения, удаление требует
+  подтверждения, секреты не возвращаются API и не логируются.
