@@ -174,6 +174,57 @@
   `scripts/mini-app-dev-initdata.py` (валидный `initData` для
   Development-бота) и `scripts/mini-app-dev-harness.js` (имитация
   `window.Telegram.WebApp` в браузере; в сборку не входит).
+- Спринт 5 (дашборды: ассортимент, стоки/OOS, реклама): план
+  `docs/tasks/sprint-5.md`, ADR 0009, обновлённый реестр `docs/metrics.md`.
+- Детерминированные калькуляторы и сервисы метрик: ассортимент (ABC по
+  выручке/прибыли с накопленной долей до SKU, XYZ по популяционному CV
+  дневных продаж, новинки по `products.created_at`, dead stock, доли и
+  маржа), стоки (последний снимок дня, текущий остаток на конец периода,
+  observed/OOS-дни, days of cover, оборачиваемость, упущенные продажи,
+  стоимость остатка) и реклама (CTR, CPC, ДРР top-level и кампаний/SKU, ROAS,
+  сравнение с предыдущим периодом, строки без товара в итогах/кампаниях);
+  пороги `Metrics:Assortment:*`; реестр `GET /api/v1/metrics` дополнен
+  `abc_class`, `xyz_class`, `days_of_cover`, `oos_days`,
+  `lost_sales_estimate`, `turnover_days`, `ctr`, `cpc`, `ads`, `drr`, `roas`
+  (последние три доступны, финансовые метрики остаются `available = false`).
+- Миграция `AddSprint5Dashboards`: таблица `ad_stats_daily` с уникальным
+  ключом `(account_id, stat_date, campaign_external_id, product_external_id)`
+  и индексами `(account_id, stat_date)`/`(stat_date, marketplace)`,
+  `sync_runs.ads_synced` и фильтры `category/sku/warehouse/campaign` в
+  `report_jobs`; индексы и EXPLAIN-планы запросов дашбордов покрыты
+  интеграционными тестами.
+- API дашбордов (Bearer): `GET /api/v1/dashboard/assortment` (`category`,
+  `sku`), `/stocks` (`category`, `sku`, `warehouse`), `/ads` (`category`,
+  `sku`, `campaign`) с общими фильтрами периода/маркетплейса, валидацией
+  `ProblemDetails` и `AsNoTracking`-репозиториями без N+1.
+- Синхронизация рекламы: WB Adv (`/adv/v1/promotion/count`,
+  `/adv/v3/fullstats`, `Integrations:Wb:AdvertBaseUrl`) и Ozon Performance
+  (`/api/client/campaign`, `/api/client/statistics`,
+  `Integrations:Ozon:PerformanceBaseUrl`, `PerformanceApiKey`); mock-данные
+  30 дней (WB 3 кампании × 3 товара, Ozon 2 × 3), идемпотентный upsert,
+  raw `wb.ads`/`ozon.ads`, пропуск Ozon без Performance-ключа и этапов с
+  401/403 без остановки синхронизации; `counts.ads` и
+  `freshness.adsSyncedAt` в `/api/v1/sync/status`. Mock-история остатков
+  (`IWbStockHistoryProvider`/`IOzonStockHistoryProvider`) добавляет снимки
+  за прошедшие дни при полной синхронизации.
+- XLSX-отчёты типов `summary|assortment|stocks|ads`: фильтры отчёта
+  сохраняются в `report_jobs`, `ReportProcessor` строит документ тем же
+  сервисом метрик, `XlsxReportExporter` добавляет листы ассортимента («По
+  SKU», «По дням»), стоков («По складам», «По SKU», «По дням») и рекламы («По
+  кампаниям», «По SKU», «По дням»), метаданные и фильтры в строках 1–5.
+- Mini App: навигация «Сводка / Дашборды / Отчёты / Настройки», хаб
+  `/dashboards` и lazy-экраны `/assortment`, `/stocks`, `/ads` с общими
+  фильтрами (период, маркетплейс, категория, SKU, склад/кампания), чипами,
+  сбросом, отменой устаревших запросов (`switchMap`), ошибкой с повтором,
+  drill-down, графиками и экспортом XLSX с текущими фильтрами; `BackButton`
+  скрыт на корневых вкладках и возвращает на хаб/сводку, `start_param`
+  поддерживает новые маршруты. `DashboardsApi`, пайпы `appCount`/`appDecimal`,
+  формат серии графика `money|count` и `null`-точки; экран «Отчёты» создаёт
+  отчёты всех четырёх типов с фильтрами и показывает их в списке;
+  «Настройки» показывают счётчик рекламы и свежесть `adsSyncedAt`; в
+  «Сводке» уточнено сообщение о несинхронизированных финансах.
+- `scripts/seed-demo.sh` печатает счётчик рекламы и краткие итоги дашбордов
+  ассортимента, стоков и рекламы за 30 дней.
 
 ### Fixed
 

@@ -64,7 +64,7 @@ while time.time() < deadline:
             "Синхронизировано: "
             f"товары={counts.get('products')}, цены={counts.get('prices')}, "
             f"остатки={counts.get('stocks')}, заказы={counts.get('orders')}, "
-            f"продажи={counts.get('sales')}"
+            f"продажи={counts.get('sales')}, реклама={counts.get('ads')}"
         )
         if latest.get("error"):
             print(f"Ошибка: {latest['error']}")
@@ -109,7 +109,7 @@ print(
 )
 PY
 
-echo "5/6 P&L-сводка за 30 дней..."
+echo "5/6 Дашборды и P&L за 30 дней..."
 python3 - <<'PY'
 import json
 import os
@@ -118,13 +118,21 @@ import urllib.request
 base = os.environ["BASE"]
 token = os.environ["TOKEN"]
 
-request = urllib.request.Request(
-    f"{base}/dashboard/summary",
-    headers={"Authorization": f"Bearer {token}"},
-)
-with urllib.request.urlopen(request, timeout=30) as response:
-    summary = json.load(response)
 
+def get(path):
+    request = urllib.request.Request(
+        f"{base}{path}",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    with urllib.request.urlopen(request, timeout=30) as response:
+        return json.load(response)
+
+
+def fmt(value, suffix=""):
+    return "н/д" if value is None else f"{value:.2f}{suffix}"
+
+
+summary = get("/dashboard/summary")
 current = summary["current"]
 margin = current.get("grossMarginPercent")
 margin_text = f"{margin:.2f}%" if margin is not None else "н/д"
@@ -140,6 +148,34 @@ print(
 print(
     f"COGS: {current['cogs']:.2f} ₽, валовая прибыль: {current['grossProfit']:.2f} ₽, "
     f"маржа: {margin_text}, единиц без себестоимости: {current['unitsWithoutCost']}"
+)
+
+assortment = get("/dashboard/assortment")
+abc = assortment["abcRevenueCounts"]
+xyz = assortment["xyzCounts"]
+print(
+    f"Ассортимент: SKU={assortment['productCount']}, "
+    f"ABC(выручка)=A:{abc['a']}/B:{abc['b']}/C:{abc['c']}, "
+    f"XYZ=X:{xyz['x']}/Y:{xyz['y']}/Z:{xyz['z']}, "
+    f"неликвид={assortment['deadStockCount']}, новинки={assortment['newCount']}"
+)
+
+stocks = get("/dashboard/stocks")
+print(
+    f"Стоки: остаток={stocks['totalStockUnits']} ед. ({stocks['totalStockValue']:.2f} ₽), "
+    f"SKU={stocks['skuCount']}, нулевых={stocks['zeroStockSkuCount']}, "
+    f"OOS-дней={stocks['totalOosDays']}, наблюдаемых дней={stocks['observedDays']}, "
+    f"упущенные продажи≈{stocks['lostSalesEstimate']:.2f} ₽"
+)
+
+ads = get("/dashboard/ads")
+ads_current = ads["current"]
+print(
+    f"Реклама: расход={ads_current['spend']:.2f} ₽, "
+    f"атрибутированная выручка={ads_current['attributedRevenue']:.2f} ₽, "
+    f"CTR={fmt(ads_current['ctrPercent'], '%')}, CPC={fmt(ads_current['cpc'], ' ₽')}, "
+    f"ДРР={fmt(ads_current['drrPercent'], '%')}, ROAS={fmt(ads_current['roas'])}, "
+    f"кампаний={len(ads['byCampaign'])}"
 )
 PY
 

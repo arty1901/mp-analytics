@@ -62,8 +62,23 @@ presigned-скачивание) и «Настройки» (токен WB, кре
 через Telegram». Единственная новая npm-зависимость — `chart.js`. По итогам
 ревью добавлены миграция индексов `AddMetricsAndSyncIndexes`, rate limiting и
 лимиты запросов, оптимизация статуса/сводки/памяти синхронизации и правки
-frontend (ADR 0008). Следующий шаг — спринт 5 (дашборды ассортимента, стоков
-и рекламы).
+frontend (ADR 0008).
+
+Спринт 5: дашборды ассортимента, стоков и рекламы (ADR 0009,
+[docs/metrics.md](docs/metrics.md)). Детерминированные калькуляторы ABC/XYZ,
+dead stock, новинок, days of cover, OOS-дней, оборачиваемости, упущенных
+продаж, CTR/CPC/ДРР/ROAS в Core; API `GET /api/v1/dashboard/{assortment,stocks,ads}`
+с фильтрами (период, маркетплейс, категория, SKU, склад/кампания) и
+`ProblemDetails`; миграция `AddSprint5Dashboards` (`ad_stats_daily`, фильтры
+отчётов, `ads_synced`) и индексы под запросы дашбордов; синхронизация рекламы
+WB Adv и Ozon Performance (mock + live, raw `wb.ads`/`ozon.ads`, пропуск
+401/403 и отсутствия `PerformanceApiKey`, счётчик `ads` и `adsSyncedAt`),
+mock-история остатков за прошедшие дни; XLSX-отчёты типов
+`summary|assortment|stocks|ads` с фильтрами; Mini App — вкладка «Дашборды»,
+хаб и три дашборда с фильтрами, графиками, drill-down и экспортом XLSX,
+числовые оси/`null`-точки графика, пайпы `appCount`/`appDecimal`.
+Метрики `ads`, `drr`, `roas` стали доступными; финансовые метрики остаются
+недоступными до синхронизации финансовых отчётов (спринт 7).
 
 ## Стек
 
@@ -166,14 +181,21 @@ Development) — WB- и Ozon-аккаунты с mock-кредами, если �
   — P&L-сводка за период МСК (по умолчанию последние 30 дней, максимум 366):
   текущий и предыдущий периоды, разбивка по маркетплейсам, дням, SKU и
   категориям, список недоступных метрик (Bearer);
+- `GET /api/v1/dashboard/assortment` — ABC/XYZ, новинки, dead stock и вклад по
+  SKU (`from`, `to`, `marketplace`, `category`, `sku`); `GET
+  /api/v1/dashboard/stocks` — остатки, days of cover, оборачиваемость, OOS-дни
+  и упущенные продажи (`...`, `warehouse`); `GET /api/v1/dashboard/ads` —
+  расходы, CTR/CPC/ДРР/ROAS по кампаниям и SKU с прошлым периодом (`...`,
+  `campaign`). Все — Bearer, период МСК;
 - `GET http://localhost:5080/api/v1/metrics` — реестр метрик с признаком
   `available`, формулами и примечаниями (Bearer);
-- `/api/v1/reports` (Bearer): `POST /` (`{ "type": "summary",
-  "marketplace": "wb"|"ozon", "dateFrom": "yyyy-MM-dd", "dateTo": "yyyy-MM-dd" }`,
-  обязателен только `type`, ответ 202 + `Location`), `GET /` (последние 50,
-  `downloadUrl = null`), `GET /{id}` (статус, `fileName`, `sizeBytes`,
-  `downloadUrl` — presigned на 24 часа только для `succeeded` и неистёкших,
-  `deliveredAt`, `error`);
+- `/api/v1/reports` (Bearer): `POST /` (`{ "type": "summary"|"assortment"|"stocks"|"ads",
+  "marketplace": "wb"|"ozon", "dateFrom": "yyyy-MM-dd", "dateTo": "yyyy-MM-dd",
+  "category": "...", "sku": "...", "warehouse": "...", "campaign": "..." }`,
+  обязателен только `type`, фильтры применяются к дашбордным типам, ответ 202
+  + `Location`), `GET /` (последние 50, `downloadUrl = null`), `GET /{id}`
+  (статус, `fileName`, `sizeBytes`, `downloadUrl` — presigned на 24 часа только
+  для `succeeded` и неистёкших, `deliveredAt`, `error`);
 - `POST http://localhost:5080/telegram/webhook` — вебхук Telegram Bot API без
   JWT; заголовок `X-Telegram-Bot-Api-Secret-Token` должен совпадать с
   `Telegram:WebhookSecret` (иначе 401).
@@ -196,13 +218,15 @@ curl -H "Authorization: Bearer <accessToken>" http://localhost:5080/api/v1/me
 
 Скрипт делает dev-auth, запускает полную синхронизацию WB и Ozon
 (`"marketplace": "ozon"`), ждёт завершения обоих запусков и печатает счётчики
-каждого (`products`, `prices`, `stocks`, `orders`, `sales`), сводку каталога
-(`suggested`, `confirmed`, несопоставленные товары WB и Ozon), P&L-сводку за
-последние 30 дней (GMV заказанный/выкупленный, заказы/выкупы, COGS, валовая
-прибыль и маржа) и создаёт XLSX-отчёт через `POST /api/v1/reports`, дожидаясь
-его `succeeded` и печатая имя файла, размер и presigned-ссылку для скачивания.
+каждого (`products`, `prices`, `stocks`, `orders`, `sales`, `ads`), сводку
+каталога (`suggested`, `confirmed`, несопоставленные товары WB и Ozon), P&L
+и краткие итоги дашбордов ассортимента, стоков и рекламы за последние 30 дней,
+затем создаёт XLSX-отчёт через `POST /api/v1/reports`, дожидаясь его
+`succeeded` и печатая имя файла, размер и presigned-ссылку для скачивания.
 В PostgreSQL появятся WB-данные (12 товаров, 3 склада) и Ozon-данные (12
-товаров, 24 остатка FBO/FBS, отправления и продажи за 30 дней), записи
+товаров, 24 остатка FBO/FBS, отправления и продажи за 30 дней), рекламная
+статистика WB (3 кампании) и Ozon (2 кампании, при наличии
+`PerformanceApiKey`) и mock-история остатков за прошедшие 29 дней, записи
 `sync_runs`, `raw_payloads`, 11 предложенных привязок каталога (10 по
 артикулу и 1 по баркоду; по одному уникальному товару с каждой стороны
 остаются несопоставленными) и mock-версии `cost_history` для 14 SKU
@@ -216,7 +240,10 @@ curl -fsS -X POST http://localhost:5080/api/v1/sync -H "Authorization: Bearer $T
 curl -fsS "http://localhost:5080/api/v1/sync/status?marketplace=ozon" -H "Authorization: Bearer $TOKEN"
 curl -fsS http://localhost:5080/api/v1/catalog/links -H "Authorization: Bearer $TOKEN"
 curl -fsS http://localhost:5080/api/v1/dashboard/summary -H "Authorization: Bearer $TOKEN"
-REPORT_ID=$(curl -fsS -X POST http://localhost:5080/api/v1/reports -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"type":"summary"}' | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
+curl -fsS http://localhost:5080/api/v1/dashboard/assortment -H "Authorization: Bearer $TOKEN"
+curl -fsS http://localhost:5080/api/v1/dashboard/stocks -H "Authorization: Bearer $TOKEN"
+curl -fsS http://localhost:5080/api/v1/dashboard/ads -H "Authorization: Bearer $TOKEN"
+REPORT_ID=$(curl -fsS -X POST http://localhost:5080/api/v1/reports -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"type":"ads"}' | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
 curl -fsS "http://localhost:5080/api/v1/reports/${REPORT_ID}" -H "Authorization: Bearer $TOKEN"
 ```
 
@@ -252,9 +279,11 @@ npm start
 Angular dev server — `http://localhost:4200`, запросы `/api` и `/health`
 проксируются на `http://localhost:5080` (`web/proxy.conf.json`). Вне
 Telegram приложение показывает заглушку «Откройте приложение через
-Telegram»; внутри Telegram — экраны «Сводка», «Отчёты» и «Настройки» с
-входом по `initData`. JWT и `initData` хранятся только в памяти: после
-перезагрузки страницы вход выполняется заново.
+Telegram»; внутри Telegram — вкладки «Сводка», «Дашборды», «Отчёты» и
+«Настройки» с входом по `initData`. «Дашборды» открывают хаб с экранами
+«Ассортимент», «Стоки» и «Реклама» (фильтры, графики, таблицы, drill-down,
+экспорт XLSX). JWT и `initData` хранятся только в памяти: после перезагрузки
+страницы вход выполняется заново.
 
 ### Демонстрация Mini App локально (без Telegram)
 
@@ -286,8 +315,8 @@ echo "http://localhost:4200/?tgInitData=${ENCODED}#/summary"
 ```
 
 Откройте напечатанный URL. Дополнительные query-параметры harness:
-`tgTheme=dark` — тёмная тема, `tgStartParam=reports|settings` — deep-link
-(например, `...&tgTheme=dark&tgStartParam=reports#/summary`). Скрипт
+`tgTheme=dark` — тёмная тема, `tgStartParam=summary|dashboards|assortment|stocks|ads|reports|settings` —
+deep-link (например, `...&tgTheme=dark&tgStartParam=assortment#/summary`). Скрипт
 имитирует `ready`/`expand`, `themeChanged` (`window.__setTelegramTheme`),
 `BackButton` (`window.__telegramBackShown`). Это только локальный dev-стенд:
 `initData` в URL не используется в production. После демонстрации удалите
@@ -307,10 +336,11 @@ Backend читает стандартные .NET-конфиги; секреты 
 | `Telegram:BotToken` | Токен бота. В Development — явно фиктивный placeholder; в Production обязателен. |
 | `Security:TokenEncryptionKey` | Base64-ключ AES-256-GCM (ровно 32 байта) для шифрования токенов WB/Ozon at rest. В Production обязателен и задаётся только через секреты; в Development — явно помеченный placeholder. |
 | `Integrations:Wb:Mode` | `Mock` (Development, фикстуры за 30 дней) или `Live` (HTTP-клиент WB, по умолчанию вне Development). |
-| `Integrations:Wb:*` | Базовые URL хостов WB, таймаут, `MaxRetries`, `RetryBaseDelay`, размеры страниц `CardsPageSize`/`PricesPageSize`, лимиты запросов в минуту `CardsPerMinute`/`PricesPerMinute`/`StocksPerMinute`/`OrdersPerMinute`/`SalesPerMinute`. |
+| `Integrations:Wb:*` | Базовые URL хостов WB (`ContentBaseUrl`, `PricesBaseUrl`, `StatisticsBaseUrl`, `CommonBaseUrl`, `AdvertBaseUrl` = `https://advert-api.wildberries.ru`), таймаут, `MaxRetries`, `RetryBaseDelay`, размеры страниц `CardsPageSize`/`PricesPageSize`, лимиты запросов в минуту `CardsPerMinute`/`PricesPerMinute`/`StocksPerMinute`/`OrdersPerMinute`/`SalesPerMinute`/`AdsPerMinute`. |
 | `Integrations:Ozon:Mode` | `Mock` (Development, фикстуры за 30 дней) или `Live` (HTTP-клиент Seller API, по умолчанию вне Development). |
-| `Integrations:Ozon:*` | `BaseUrl` (`https://api-seller.ozon.ru`), таймаут, `MaxRetries`, `RetryBaseDelay`, размеры страниц `ProductsPageSize`/`InfoBatchSize`/`PricesPageSize`/`StocksPageSize`/`PostingsPageSize`, лимиты запросов в минуту `ProductsPerMinute`/`ProductInfoPerMinute`/`PricesPerMinute`/`StocksPerMinute`/`PostingsPerMinute`. |
-| `Sync:InitialBackfillDays` | Глубина первого backfill заказов/продаж (по умолчанию 30 дней). |
+| `Integrations:Ozon:*` | `BaseUrl` (`https://api-seller.ozon.ru`), `PerformanceBaseUrl` (`https://performance.ozon.ru`), таймаут, `MaxRetries`, `RetryBaseDelay`, размеры страниц `ProductsPageSize`/`InfoBatchSize`/`PricesPageSize`/`StocksPageSize`/`PostingsPageSize`, лимиты запросов в минуту `ProductsPerMinute`/`ProductInfoPerMinute`/`PricesPerMinute`/`StocksPerMinute`/`PostingsPerMinute`/`AdsPerMinute`. |
+| `Metrics:Assortment:*` | Пороги ABC/XYZ: `AbcThresholdA` (80), `AbcThresholdB` (95), `XyzThresholdX` (10), `XyzThresholdY` (25); валидируется `0 < A < B <= 100` и `0 < X < Y`. |
+| `Sync:InitialBackfillDays` | Глубина первого backfill заказов/продаж и рекламной статистики, а также mock-истории остатков за прошедшие дни (по умолчанию 30 дней). |
 | `Sync:OverlapMinutes` | Перекрытие окна инкрементальной синхронизации (по умолчанию 10 минут). |
 | `Sync:RawRetentionDays` | TTL записей `raw_payloads` (по умолчанию 90 дней). |
 | `Sync:SnapshotRetentionDays` | Срок хранения снимков `prices_snapshot`/`stocks_snapshot` (по умолчанию 90 дней); старые снимки удаляются пакетно при очистке. |
@@ -384,16 +414,18 @@ npm run build
 проверки и валидирует `compose.yaml`. Сборка Docker-образов появится вместе с
 deploy-артефактами.
 
-## Ограничения спринта 4
+## Ограничения спринта 5
 
-- Финансовые отчёты и реклама маркетплейсов не синхронизированы: метрики
-  `commission`, `logistics`, `storage`, `acquiring`, `ads`, `drr`, `roas`,
-  `net_revenue`, `contribution_margin` в реестре и сводке помечены
-  `available = false`; P&L — это `gmv_bought − cogs` (маржа до комиссии,
-  логистики, рекламы и удержаний) с признаком полноты COGS.
-- Mini App v1 содержит только «Сводку», «Отчёты» и «Настройки». Остальные
-  дашборды (ассортимент/ABC/XYZ, стоки/OOS, реклама, отзывы, поиск, финансы,
-  поставки, цены) — спринты 5 и 7; AI-чат и «Спросить ИИ» — спринт 6; UI
+- Финансовые отчёты маркетплейсов не синхронизированы: метрики `commission`,
+  `logistics`, `storage`, `acquiring`, `net_revenue`, `contribution_margin`
+  в реестре и сводке помечены `available = false`; P&L — это
+  `gmv_bought − cogs` (маржа до комиссии, логистики, рекламы и удержаний) с
+  признаком полноты COGS. Рекламные метрики `ads`, `drr`, `roas` доступны
+  через синхронизацию `ad_stats_daily`, но без рекламных данных возвращают
+  нули/`null`.
+- Mini App содержит «Сводку», «Дашборды» (ассортимент, стоки, реклама),
+  «Отчёты» и «Настройки». Остальные дашборды (отзывы, поиск, финансы,
+  поставки, цены) — спринт 7; AI-чат и «Спросить ИИ» — спринт 6; UI
   allowlist, расписаний, порогов алертов, лимитов ИИ и шаблонов — после
   появления API; UI себестоимости (импорт XLSX/1С, ручной ввод) — спринт 7.
   В «Настройках» это отмечено пояснением, без фиктивных контролов.
@@ -405,10 +437,18 @@ deploy-артефактами.
   `compose.prod.yaml`, Caddy, раздачи статики и CSP для Telegram iframe.
 - Себестоимость задаётся только через `PUT /api/v1/costs` или mock-seed в
   Development; импорт XLSX/1С и UI ручного ввода — в спринте 7.
-- Отчёты только типа `summary` (WB/Ozon/оба); фоновая очередь отчётов,
-  Quartz job store и канал обновлений бота — in-memory, рассчитаны на один
-  инстанс API; «зависшие» после рестарта отчёты помечаются `failed` без
-  автоперезапуска. Presigned-ссылки живут 24 часа, retention — 30 дней.
+- Отчёты поддерживают типы `summary`, `assortment`, `stocks`, `ads`
+  (WB/Ozon/оба) и фильтры дашбордов; фоновая очередь отчётов, Quartz job
+  store и канал обновлений бота — in-memory, рассчитаны на один инстанс API;
+  «зависшие» после рестарта отчёты помечаются `failed` без автоперезапуска.
+  Presigned-ссылки живут 24 часа, retention — 30 дней.
+- Live-контракты рекламы WB Adv (`promotion/count`, `fullstats`) и Ozon
+  Performance (`client/campaign`, `client/statistics`) зафиксированы
+  WireMock-тестами и не проверялись с реальными токенами; без
+  `PerformanceApiKey` рекламный этап Ozon пропускается. История остатков в
+  live-режиме накапливается синхронизациями и ограничена retention снимков
+  (90 дней), поэтому OOS/оборачиваемость считаются только по наблюдаемым
+  дням.
 - Бот доступен только пользователям `allowed_users` с активной записью и
   привязанным `telegram_user_id`; команды — `/start`, `/help`,
   `/summary [дней]`, `/report [дней]` (1..90 дней, по умолчанию 7/30). Файл
@@ -429,7 +469,8 @@ deploy-артефактами.
 - [docs/tasks/sprint-2.md](docs/tasks/sprint-2.md) — план спринта 2;
 - [docs/tasks/sprint-3.md](docs/tasks/sprint-3.md) — план спринта 3;
 - [docs/tasks/sprint-4.md](docs/tasks/sprint-4.md) — план спринта 4;
+- [docs/tasks/sprint-5.md](docs/tasks/sprint-5.md) — план спринта 5;
 - [docs/metrics.md](docs/metrics.md) — реестр метрик и правила COGS;
-- [docs/adr/](docs/adr/) — принятые архитектурные решения (0001–0008);
+- [docs/adr/](docs/adr/) — принятые архитектурные решения (0001–0009);
 - [AGENTS.md](AGENTS.md) — правила работы для AI-агентов;
 - [CHANGELOG.md](CHANGELOG.md) — история изменений.
