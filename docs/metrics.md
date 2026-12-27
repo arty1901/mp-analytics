@@ -63,6 +63,20 @@ FR-3.2 — спринты 5/7), поэтому следующие метрики
 | `net_revenue` | Net revenue | `gmv_bought − commission − logistics − storage − acquiring − удержания/штрафы` |
 | `contribution_margin` | Contribution margin | `net_revenue − ads − cogs` (упаковка и прочие затраты включены в `total_unit_cost`) |
 
+## Реализация и отображение (спринт 3)
+
+- `GET /api/v1/metrics` (Bearer) — реестр с признаком `available`, формулами и
+  примечаниями; недоступные метрики возвращаются с `available = false` и не
+  вычисляются.
+- `GET /api/v1/dashboard/summary?from=&to=&marketplace=` (Bearer) — сводка
+  P&L (`current`/`previous`, `byMarketplace`, `series`, `bySku`, `byCategory`,
+  `notAvailable`); `POST /api/v1/reports` формирует XLSX по той же сводке.
+- `/summary` и `/report` в Telegram-боте, дайджест и недельный отчёт
+  используют тот же `SummaryMetricsService` и форматтер текста; бизнес-метрики
+  не вычисляются в UI или LLM.
+- В Development для демо засеваются mock-версии `cost_history` для 14 SKU
+  (`Dev:SeedMockCosts`), чтобы `units_without_cost = 0` и P&L был полным.
+
 ## Плановые метрики следующих спринтов
 
 Не входят в спринт 3 и появятся вместе с соответствующими источниками данных:

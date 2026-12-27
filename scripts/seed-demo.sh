@@ -9,7 +9,7 @@ if ! curl -fsS "${API_URL%/}/health" >/dev/null 2>&1; then
   exit 1
 fi
 
-echo "1/4 Dev-авторизация..."
+echo "1/6 Dev-авторизация..."
 TOKEN="$(curl -fsS -X POST "${BASE}/auth/dev" \
   | python3 -c 'import json, sys; print(json.load(sys.stdin)["accessToken"])')"
 export BASE TOKEN
@@ -18,7 +18,7 @@ run_sync() {
   local marketplace="$1"
   local label="$2"
 
-  echo "2/4 Запуск полной синхронизации ${label} (mock-режим в Development)..."
+  echo "2/6 Запуск полной синхронизации ${label} (mock-режим в Development)..."
   local run_id
   run_id="$(curl -fsS -X POST "${BASE}/sync" \
     -H "Authorization: Bearer ${TOKEN}" \
@@ -27,7 +27,7 @@ run_sync() {
     | python3 -c 'import json, sys; print(json.load(sys.stdin)["runId"])')"
   echo "    runId: ${run_id}"
 
-  echo "3/4 Ожидание завершения ${label}..."
+  echo "3/6 Ожидание завершения ${label}..."
   MARKETPLACE="${marketplace}" RUN_ID="${run_id}" python3 - <<'PY'
 import json
 import os
@@ -80,7 +80,7 @@ PY
 run_sync wb "Wildberries"
 run_sync ozon "Ozon"
 
-echo "4/4 Итоги единого каталога..."
+echo "4/6 Итоги единого каталога..."
 python3 - <<'PY'
 import json
 import os
@@ -107,4 +107,88 @@ print(
     f"Каталог: suggested={suggested}, confirmed={confirmed}, "
     f"несопоставлено WB={len(unmatched['wb'])}, Ozon={len(unmatched['ozon'])}"
 )
+PY
+
+echo "5/6 P&L-сводка за 30 дней..."
+python3 - <<'PY'
+import json
+import os
+import urllib.request
+
+base = os.environ["BASE"]
+token = os.environ["TOKEN"]
+
+request = urllib.request.Request(
+    f"{base}/dashboard/summary",
+    headers={"Authorization": f"Bearer {token}"},
+)
+with urllib.request.urlopen(request, timeout=30) as response:
+    summary = json.load(response)
+
+current = summary["current"]
+margin = current.get("grossMarginPercent")
+margin_text = f"{margin:.2f}%" if margin is not None else "н/д"
+print(f"Период: {summary['from']} – {summary['to']} (МСК)")
+print(
+    f"GMV заказанный: {current['gmvOrdered']:.2f} ₽, "
+    f"GMV выкупленный: {current['gmvBought']:.2f} ₽"
+)
+print(
+    f"Заказы: {current['orders']}, выкупы: {current['buyouts']}, "
+    f"отмены: {current['cancellations']}, возвраты: {current['returns']}"
+)
+print(
+    f"COGS: {current['cogs']:.2f} ₽, валовая прибыль: {current['grossProfit']:.2f} ₽, "
+    f"маржа: {margin_text}, единиц без себестоимости: {current['unitsWithoutCost']}"
+)
+PY
+
+echo "6/6 Создание XLSX-отчёта и ожидание результата..."
+python3 - <<'PY'
+import json
+import os
+import sys
+import time
+import urllib.request
+
+base = os.environ["BASE"]
+token = os.environ["TOKEN"]
+headers = {"Authorization": f"Bearer {token}"}
+
+
+def get(path):
+    request = urllib.request.Request(f"{base}{path}", headers=headers)
+    with urllib.request.urlopen(request, timeout=30) as response:
+        return json.load(response)
+
+
+create_request = urllib.request.Request(
+    f"{base}/reports",
+    data=json.dumps({"type": "summary"}).encode(),
+    headers={**headers, "Content-Type": "application/json"},
+    method="POST",
+)
+with urllib.request.urlopen(create_request, timeout=30) as response:
+    created = json.load(response)
+report_id = created["id"]
+print(f"    reportId: {report_id}, статус: {created['status']}")
+
+deadline = time.time() + 120
+while time.time() < deadline:
+    report = get(f"/reports/{report_id}")
+    if report["status"] not in ("queued", "running"):
+        print(f"Статус отчёта: {report['status']}")
+        if report.get("fileName"):
+            print(f"Файл: {report['fileName']} ({report.get('sizeBytes')} байт)")
+        if report.get("downloadUrl"):
+            print(f"Ссылка для скачивания (presigned): {report['downloadUrl']}")
+        if report.get("error"):
+            print(f"Ошибка: {report['error']}")
+        sys.exit(0 if report["status"] == "succeeded" else 1)
+    print(".", end="", flush=True)
+    time.sleep(1)
+
+print()
+print("Таймаут ожидания отчёта", file=sys.stderr)
+sys.exit(1)
 PY

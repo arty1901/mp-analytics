@@ -31,13 +31,28 @@ mock-клиент, синхронизация каталога/цен/остат
 `/api/v1/catalog`; COGS-модель (`cost_history`) с историей версий по SKU и API
 `/api/v1/costs`. В Development после `./scripts/seed-demo.sh` в БД лежат
 данные WB и Ozon за 30 дней, 11 привязок каталога предложено автоматически.
-Следующий шаг — спринт 3 (метрики, сводка/P&L, XLSX, бот).
+
+Спринт 3: детерминированный семантический слой метрик ([docs/metrics.md](docs/metrics.md),
+реестр `GET /api/v1/metrics`, МСК-периоды, расчёт P&L в Core по минимальным
+проекциям), сводка `GET /api/v1/dashboard/summary` (периоды, маркетплейсы,
+дни, SKU, категории, сравнение с предыдущим периодом; финансовые и рекламные
+метрики помечены недоступными), количество единиц в позициях заказов и продаж
+(миграция `AddLineQuantities`), S3-хранилище отчётов (`IFileStorage` /
+`S3FileStorage`, lifecycle `reports/` 30 дней, presigned-ссылки), XLSX-отчёты
+(`ClosedXML`, 4 листа), асинхронная очередь отчётов (`report_jobs`, миграция
+`AddReportJobs`, `POST/GET /api/v1/reports`, очистка истёкших),
+Telegram-бот (`POST /telegram/webhook`, команды `/start`, `/help`,
+`/summary [дней]`, `/report [дней]`, доставка XLSX-файла в чат или ссылкой при
+размере > 20 МиБ) и Quartz-расписание дайджеста (09:00 МСК), недельного
+отчёта (понедельник 09:00 МСК) и очистки отчётов. В Development засеваются
+mock-COGS для 14 SKU (`Dev:SeedMockCosts`). Следующий шаг — спринт 4
+(UI Mini App).
 
 ## Стек
 
 | Слой | Технологии |
 |---|---|
-| Backend | .NET 10, ASP.NET Core Minimal API, EF Core 10, Npgsql, JWT Bearer, Quartz.NET, AES-256-GCM |
+| Backend | .NET 10, ASP.NET Core Minimal API, EF Core 10, Npgsql, JWT Bearer, Quartz.NET, AES-256-GCM, ClosedXML, AWSSDK.S3, Telegram.Bot |
 | БД | PostgreSQL 17 |
 | Файлы | S3-совместимое хранилище; локально Silo (см. ADR 0002) |
 | Frontend | Angular 22, Angular Material, Vitest, ESLint, Prettier, hash-роутинг |
@@ -53,11 +68,11 @@ docs/
   tasks/                планы задач и спринтов
 backend/
   MpAnalytics.sln
-  src/MpAnalytics.Api/            хост, REST API, auth, health, OpenAPI
-  src/MpAnalytics.Core/           домен, initData, allowlist, опции
-  src/MpAnalytics.Infrastructure/ EF Core, PostgreSQL, репозитории, миграции
+  src/MpAnalytics.Api/            хост, REST API, auth, webhook бота, health, OpenAPI
+  src/MpAnalytics.Core/           домен, initData, allowlist, метрики, отчёты, бот
+  src/MpAnalytics.Infrastructure/ EF Core, PostgreSQL, S3, XLSX, Telegram, миграции
   src/MpAnalytics.Ai/             задел под ИИ-слой
-  src/MpAnalytics.Jobs/           Quartz-расписание синхронизации
+  src/MpAnalytics.Jobs/           Quartz-расписание синхронизации, дайджеста, отчётов
   src/MpAnalytics.Contracts/      DTO
   tests/MpAnalytics.UnitTests/
   tests/MpAnalytics.IntegrationTests/
@@ -128,7 +143,21 @@ Development) — WB- и Ozon-аккаунты с mock-кредами, если �
   WB+Ozon, привязки и автосопоставление;
 - `/api/v1/costs` (Bearer): `PUT /{sku}` (`{ "cost": 500, "packagingCost": 40,
   "otherCosts": 10, "effectiveFrom": "2026-01-01", "note": "..." }`),
-  `GET /?effectiveOn=yyyy-MM-dd`, `GET /{sku}` — история себестоимости по SKU.
+  `GET /?effectiveOn=yyyy-MM-dd`, `GET /{sku}` — история себестоимости по SKU;
+- `GET http://localhost:5080/api/v1/dashboard/summary?from=yyyy-MM-dd&to=yyyy-MM-dd&marketplace=wb|ozon`
+  — P&L-сводка за период МСК (по умолчанию последние 30 дней, максимум 366):
+  текущий и предыдущий периоды, разбивка по маркетплейсам, дням, SKU и
+  категориям, список недоступных метрик (Bearer);
+- `GET http://localhost:5080/api/v1/metrics` — реестр метрик с признаком
+  `available`, формулами и примечаниями (Bearer);
+- `/api/v1/reports` (Bearer): `POST /` (`{ "type": "summary",
+  "marketplace": "wb"|"ozon", "dateFrom": "yyyy-MM-dd", "dateTo": "yyyy-MM-dd" }`,
+  обязателен только `type`, ответ 202 + `Location`), `GET /` (последние 50),
+  `GET /{id}` (статус, `fileName`, `sizeBytes`, `downloadUrl` — presigned на
+  24 часа только для `succeeded` и неистёкших, `deliveredAt`, `error`);
+- `POST http://localhost:5080/telegram/webhook` — вебхук Telegram Bot API без
+  JWT; заголовок `X-Telegram-Bot-Api-Secret-Token` должен совпадать с
+  `Telegram:WebhookSecret` (иначе 401).
 
 Пример проверки авторизации:
 
@@ -148,13 +177,18 @@ curl -H "Authorization: Bearer <accessToken>" http://localhost:5080/api/v1/me
 
 Скрипт делает dev-auth, запускает полную синхронизацию WB и Ozon
 (`"marketplace": "ozon"`), ждёт завершения обоих запусков и печатает счётчики
-каждого (`products`, `prices`, `stocks`, `orders`, `sales`), а затем сводку
-каталога (`suggested`, `confirmed`, несопоставленные товары WB и Ozon). В
-PostgreSQL появятся WB-данные (12 товаров, 3 склада) и Ozon-данные (12
+каждого (`products`, `prices`, `stocks`, `orders`, `sales`), сводку каталога
+(`suggested`, `confirmed`, несопоставленные товары WB и Ozon), P&L-сводку за
+последние 30 дней (GMV заказанный/выкупленный, заказы/выкупы, COGS, валовая
+прибыль и маржа) и создаёт XLSX-отчёт через `POST /api/v1/reports`, дожидаясь
+его `succeeded` и печатая имя файла, размер и presigned-ссылку для скачивания.
+В PostgreSQL появятся WB-данные (12 товаров, 3 склада) и Ozon-данные (12
 товаров, 24 остатка FBO/FBS, отправления и продажи за 30 дней), записи
-`sync_runs`, `raw_payloads` и 11 предложенных привязок каталога: 10 по
+`sync_runs`, `raw_payloads`, 11 предложенных привязок каталога (10 по
 артикулу и 1 по баркоду; по одному уникальному товару с каждой стороны
-остаются несопоставленными. Ручной вариант через curl:
+остаются несопоставленными) и mock-версии `cost_history` для 14 SKU
+(`Dev:SeedMockCosts=true`), поэтому P&L полный (`unitsWithoutCost = 0`).
+Ручной вариант через curl:
 
 ```bash
 TOKEN=$(curl -fsS -X POST http://localhost:5080/api/v1/auth/dev | python3 -c 'import json,sys; print(json.load(sys.stdin)["accessToken"])')
@@ -162,6 +196,23 @@ curl -fsS -X POST http://localhost:5080/api/v1/sync -H "Authorization: Bearer $T
 curl -fsS -X POST http://localhost:5080/api/v1/sync -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"type":"full","marketplace":"ozon"}'
 curl -fsS "http://localhost:5080/api/v1/sync/status?marketplace=ozon" -H "Authorization: Bearer $TOKEN"
 curl -fsS http://localhost:5080/api/v1/catalog/links -H "Authorization: Bearer $TOKEN"
+curl -fsS http://localhost:5080/api/v1/dashboard/summary -H "Authorization: Bearer $TOKEN"
+REPORT_ID=$(curl -fsS -X POST http://localhost:5080/api/v1/reports -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"type":"summary"}' | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
+curl -fsS "http://localhost:5080/api/v1/reports/${REPORT_ID}" -H "Authorization: Bearer $TOKEN"
+```
+
+Проверка бота локально без реального Telegram: в Development
+`Telegram:WebhookSecret` уже задан placeholder'ом, а для локального mock Bot
+API можно задать `Telegram__ApiBaseUrl` (по умолчанию используется
+`https://api.telegram.org`). Пользователю из allowlist нужно привязать
+`telegram_user_id` (например, `update allowed_users set telegram_user_id =
+12345 where username = 'dev'`) и отправить вебхук:
+
+```bash
+curl -fsS -X POST http://localhost:5080/telegram/webhook \
+  -H "X-Telegram-Bot-Api-Secret-Token: dev-webhook-secret-not-for-production" \
+  -H "Content-Type: application/json" \
+  -d '{"update_id":1,"message":{"chat":{"id":12345},"from":{"id":12345},"text":"/summary"}}'
 ```
 
 Проверить данные можно в PostgreSQL:
@@ -202,10 +253,19 @@ Backend читает стандартные .NET-конфиги; секреты 
 | `Sync:InitialBackfillDays` | Глубина первого backfill заказов/продаж (по умолчанию 30 дней). |
 | `Sync:OverlapMinutes` | Перекрытие окна инкрементальной синхронизации (по умолчанию 10 минут). |
 | `Sync:RawRetentionDays` | TTL записей `raw_payloads` (по умолчанию 90 дней). |
-| `Sync:Scheduling:*` | `Enabled`, `TimeZone` (`Europe/Moscow`), `FullSyncCron` (`0 0 3 * * ?` — ежедневно 03:00 МСК), `OrdersStocksCron` (`0 0/30 9-21 * * ?` — каждые 30 минут 09:00–21:00 МСК), `RawCleanupCron` (`0 30 3 * * ?`). |
+| `Sync:Scheduling:*` | `Enabled` (отключает все 8 Quartz-задач), `TimeZone` (`Europe/Moscow`, используется и для задач отчётов), `FullSyncCron` (`0 0 3 * * ?` — ежедневно 03:00 МСК), `OrdersStocksCron` (`0 0/30 9-21 * * ?` — каждые 30 минут 09:00–21:00 МСК), `RawCleanupCron` (`0 30 3 * * ?`). |
 | `Dev:SeedMockWbAccount` | В Development создавать WB-аккаунт с mock-токеном при старте (в Development — `true`). |
 | `Dev:SeedMockOzonAccount` | В Development создавать Ozon-аккаунт с mock-кредами при старте (в Development — `true`). |
 | `Telegram:InitDataMaxAge` | Максимальный возраст `initData`. Формат .NET `TimeSpan`; 24 часа = `1.00:00:00`. |
+| `Telegram:WebhookSecret` | Секрет заголовка `X-Telegram-Bot-Api-Secret-Token` для `POST /telegram/webhook`. В Production обязателен; в Development — явно фиктивный placeholder `dev-webhook-secret-not-for-production`. |
+| `Telegram:ApiBaseUrl` | Необязательный override базового URL Telegram Bot API (для локального mock/WireMock; по умолчанию `https://api.telegram.org`). |
+| `Storage:Endpoint`, `Storage:Bucket`, `Storage:AccessKey`, `Storage:SecretKey`, `Storage:Region` | S3-совместимое хранилище отчётов (локально Silo `http://localhost:9000`, бакет `mp-analytics`). В Production ключи доступа обязательны и задаются через окружение; в Development подставлены dev-значения. |
+| `Reports:RetentionDays` | Срок хранения отчётов и lifecycle-правила `reports/` (по умолчанию 30 дней). |
+| `Reports:MaxPeriodDays` | Максимальная длина периода отчёта и сводки (1..366, по умолчанию 366). |
+| `Reports:DownloadUrlTtlHours` | TTL presigned-ссылки на скачивание отчёта (по умолчанию 24 часа). |
+| `Reports:BotMaxFileBytes` | Максимальный размер XLSX для отправки файлом в чат; больше — ссылкой (по умолчанию 20 МиБ). |
+| `Reports:Scheduling:*` | Cron'ы Quartz-задач отчётов: `DailyDigestCron` (`0 0 9 * * ?` — дайджест ежедневно 09:00), `WeeklyReportCron` (`0 0 9 ? * 2` — недельный отчёт по понедельникам 09:00), `ReportCleanupCron` (`0 45 3 * * ?` — очистка истёкших отчётов 03:45). Часовой пояс — `Sync:Scheduling:TimeZone`. |
+| `Dev:SeedMockCosts` | В Development засевать mock-версии `cost_history` для 14 SKU (в Development — `true`). |
 | `Jwt:SigningKey` | Ключ подписи JWT (не менее 32 байт). В Production обязателен и задаётся только через секреты. В Development при отсутствии генерируется эфемерный ключ. |
 | `Jwt:Issuer`, `Jwt:Audience`, `Jwt:Lifetime` | Параметры JWT; по умолчанию `mp-analytics`, `mp-analytics-api`, 1 час. |
 | `Dev:AllowlistUsername` | Имя dev-пользователя, создаваемого в Development (по умолчанию `dev`). |
@@ -215,11 +275,12 @@ Backend читает стандартные .NET-конфиги; секреты 
 `Integrations__Ozon__Mode` и другие ключи через `__`. Значения из `.env` используются только Docker Compose
 и не подставляются в .NET-конфигурацию.
 
-В Production запуск без `Telegram:BotToken`, `Jwt:SigningKey` или
-`Security:TokenEncryptionKey` завершается ошибкой валидации опций. Миграции в
+В Production запуск без `Telegram:BotToken`, `Telegram:WebhookSecret`,
+`Jwt:SigningKey`, `Security:TokenEncryptionKey` или `Storage:AccessKey` /
+`Storage:SecretKey` завершается ошибкой валидации опций. Миграции в
 Development применяются автоматически; в Production их нужно запускать явно.
-В Development при рестарте «зависшие» `sync_runs` со статусом `running`
-помечаются `failed`.
+В Development при рестарте «зависшие» `sync_runs` со статусом `running` и
+`report_jobs` со статусом `queued`/`running` помечаются `failed`.
 
 ## Миграции
 
@@ -257,27 +318,33 @@ npm run build
 проверки и валидирует `compose.yaml`. Сборка Docker-образов появится вместе с
 deploy-артефактами.
 
-## Ограничения спринта 2
+## Ограничения спринта 3
 
-- Нет аудита входов/действий в отдельной таблице `audit_log`, rate limiting
-  auth-эндпоинтов и CSP-заголовков (события кредов, синхронизации, каталога и
-  COGS — в структурированных логах без секретов).
-- Angular ещё не раздаётся из API/Caddy, не выполняет вход по `initData` и не
-  содержит UI настроек, синхронизации, каталога и себестоимости — это спринт 4
-  (COGS-UI и импорт XLSX/1С — спринт 7).
-- Нет Dockerfile, `compose.prod.yaml`, Caddy и реального Telegram-туннеля.
-- Реальные ключи WB и Ozon ещё не проверялись: формат запросов/ответов и
-  лимиты зафиксированы тестами на WireMock; mock-режим не требует ключей.
-  `PerformanceApiKey` Ozon хранится зашифрованным, но пока не используется.
-- Ozon: остатки — `present` по складам FBO/FBS без разбивки; заказы/продажи —
-  по отправлениям, без финансовых транзакций и возвратов; категория — имя из
-  `info/list` или `category_id`. Воронка, реклама, финансы, отзывы/вопросы,
-  возвраты, поставки и цены конкурентов Ozon — в последующих спринтах.
-- Каталог связывает пару WB↔Ozon и не моделирует несколько кабинетов одного
-  маркетплейса и SKU-группы; COGS хранится по SKU без привязки к `product_id`.
-  Автосопоставление запускается после полной синхронизации и вручную.
-- Расписание Quartz использует in-memory job store (один инстанс API);
-  расписание отключается `Sync:Scheduling:Enabled=false`.
+- Финансовые отчёты и реклама маркетплейсов не синхронизированы: метрики
+  `commission`, `logistics`, `storage`, `acquiring`, `ads`, `drr`, `roas`,
+  `net_revenue`, `contribution_margin` в реестре и сводке помечены
+  `available = false`; P&L — это `gmv_bought − cogs` (маржа до комиссии,
+  логистики, рекламы и удержаний) с признаком полноты COGS.
+- Себестоимость задаётся только через `PUT /api/v1/costs` или mock-seed в
+  Development; импорт XLSX/1С и UI ручного ввода — в спринте 7.
+- Отчёты только типа `summary` (WB/Ozon/оба); фоновая очередь отчётов,
+  Quartz job store и канал обновлений бота — in-memory, рассчитаны на один
+  инстанс API; «зависшие» после рестарта отчёты помечаются `failed` без
+  автоперезапуска. Presigned-ссылки живут 24 часа, retention — 30 дней.
+- Бот доступен только пользователям `allowed_users` с активной записью и
+  привязанным `telegram_user_id`; команды — `/start`, `/help`,
+  `/summary [дней]`, `/report [дней]` (1..90 дней, по умолчанию 7/30). Файл
+  больше 20 МиБ отправляется presigned-ссылкой. Регистрация вебхука
+  (`setWebhook`/`deleteWebhook`) и публичный туннель выполняются вручную/при
+  деплое; реальный Bot API не проверялся — контракт зафиксирован WireMock.
+- S3: один бакет, без IAM-ролей, мультибакетности и CDN; lifecycle-правило
+  `reports/` и задача `report-cleanup` удаляют объекты через 30 дней.
+- Angular Mini App пока не содержит UI сводки, отчётов, настроек и COGS —
+  это спринт 4; AI-слой — спринт 6. Нет Dockerfile, `compose.prod.yaml` и
+  Caddy.
+- Реальные ключи WB и Ozon не проверялись: форматы запросов/ответов и
+  retry-поведение зафиксированы тестами на WireMock; mock-режим не требует
+  ключей.
 
 ## Документация
 
@@ -285,6 +352,8 @@ deploy-артефактами.
 - [docs/tasks/sprint-0.md](docs/tasks/sprint-0.md) — план спринта 0;
 - [docs/tasks/sprint-1.md](docs/tasks/sprint-1.md) — план спринта 1;
 - [docs/tasks/sprint-2.md](docs/tasks/sprint-2.md) — план спринта 2;
-- [docs/adr/](docs/adr/) — принятые архитектурные решения (0001–0005);
+- [docs/tasks/sprint-3.md](docs/tasks/sprint-3.md) — план спринта 3;
+- [docs/metrics.md](docs/metrics.md) — реестр метрик и правила COGS;
+- [docs/adr/](docs/adr/) — принятые архитектурные решения (0001–0006);
 - [AGENTS.md](AGENTS.md) — правила работы для AI-агентов;
 - [CHANGELOG.md](CHANGELOG.md) — история изменений.

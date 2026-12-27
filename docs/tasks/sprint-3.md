@@ -4,7 +4,7 @@
 > implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for
 > tracking.
 
-**Статус:** запланировано; ветка `feat/sprint-3-metrics-reports-bot`. Итог — в
+**Статус:** выполнено; ветка `feat/sprint-3-metrics-reports-bot`. Итог — в
 `CHANGELOG.md`, решения — в ADR 0006.
 
 **Goal:** семантический слой метрик и P&L-сводка WB+Ozon за период (с
@@ -180,11 +180,11 @@ FR-10.1, FR-10.3–10.5, FR-6.4, разделы 6.1, 8, 9, 10, 11; ADR 0002, ADR
   продажи с `Quantity == 2` (сумма строки = цена × количество), количество
   не изменилось после повторной синхронизации.
 
-- [ ] **Step 1: Write failing unit tests for order/sale quantities**
-- [ ] **Step 2: Add Quantity to domain models, sync data and runners**
-- [ ] **Step 3: Add EF configuration, generate migration `AddLineQuantities`, verify model sync**
-- [ ] **Step 4: Update sync integration tests for WB and Ozon quantities; green**
-- [ ] **Step 5: Run full tests, format check and commit**
+- [x] **Step 1: Write failing unit tests for order/sale quantities**
+- [x] **Step 2: Add Quantity to domain models, sync data and runners**
+- [x] **Step 3: Add EF configuration, generate migration `AddLineQuantities`, verify model sync**
+- [x] **Step 4: Update sync integration tests for WB and Ozon quantities; green**
+- [x] **Step 5: Run full tests, format check and commit**
 
 ---
 
@@ -322,12 +322,12 @@ FR-10.1, FR-10.3–10.5, FR-6.4, разделы 6.1, 8, 9, 10, 11; ADR 0002, ADR
 - Integration `MetricsEndpointsTests`: 401 и список определений с ожидаемыми
   кодами и `available`.
 
-- [ ] **Step 1: Write `docs/metrics.md` and failing unit tests for MoscowTime, registry and calculator**
-- [ ] **Step 2: Implement Core metrics types, calculator and SummaryMetricsService; green**
-- [ ] **Step 3: Implement MetricsRepository and DI registrations**
-- [ ] **Step 4: Write failing integration tests for summary and metrics endpoints**
-- [ ] **Step 5: Implement contracts, endpoints, dev mock cost seed; green**
-- [ ] **Step 6: Run full tests, format check and commit**
+- [x] **Step 1: Write `docs/metrics.md` and failing unit tests for MoscowTime, registry and calculator**
+- [x] **Step 2: Implement Core metrics types, calculator and SummaryMetricsService; green**
+- [x] **Step 3: Implement MetricsRepository and DI registrations**
+- [x] **Step 4: Write failing integration tests for summary and metrics endpoints**
+- [x] **Step 5: Implement contracts, endpoints, dev mock cost seed; green**
+- [x] **Step 6: Run full tests, format check and commit**
 
 ---
 
@@ -391,10 +391,10 @@ FR-10.1, FR-10.3–10.5, FR-6.4, разделы 6.1, 8, 9, 10, 11; ADR 0002, ADR
   ошибка подключения/неверный ключ → `StorageException` без секрета в тексте.
 - Существующие интеграционные тесты проходят с новым контейнером в `ApiFactory`.
 
-- [ ] **Step 1: Write failing S3 storage integration tests and add Silo to ApiFactory**
-- [ ] **Step 2: Implement StorageOptions, IFileStorage, S3FileStorage and DI; green**
-- [ ] **Step 3: Add Development ensure-bucket and config; update existing tests if needed**
-- [ ] **Step 4: Run full tests, format check and commit**
+- [x] **Step 1: Write failing S3 storage integration tests and add Silo to ApiFactory**
+- [x] **Step 2: Implement StorageOptions, IFileStorage, S3FileStorage and DI; green**
+- [x] **Step 3: Add Development ensure-bucket and config; update existing tests if needed**
+- [x] **Step 4: Run full tests, format check and commit**
 
 ---
 
@@ -438,9 +438,9 @@ FR-10.1, FR-10.3–10.5, FR-6.4, разделы 6.1, 8, 9, 10, 11; ADR 0002, ADR
   действительно числа, маржинальность пустая при `null`; отсутствие данных →
   листы с заголовками и пустыми таблицами без исключений.
 
-- [ ] **Step 1: Write failing unit tests for XlsxReportExporter**
-- [ ] **Step 2: Add ClosedXML, implement ReportDocument/IReportExporter and XlsxReportExporter; green**
-- [ ] **Step 3: Register exporter in DI; run tests and format check; commit**
+- [x] **Step 1: Write failing unit tests for XlsxReportExporter**
+- [x] **Step 2: Add ClosedXML, implement ReportDocument/IReportExporter and XlsxReportExporter; green**
+- [x] **Step 3: Register exporter in DI; run tests and format check; commit**
 
 ---
 
@@ -568,12 +568,12 @@ FR-10.1, FR-10.3–10.5, FR-6.4, разделы 6.1, 8, 9, 10, 11; ADR 0002, ADR
   БД) удаляет объект и переводит в `expired` (`downloadUrl == null`);
   mock-данные для отчёта — после полной WB+Ozon синхронизации.
 
-- [ ] **Step 1: Write failing unit tests for ReportJob, ReportService, ReportProcessor and cleanup**
-- [ ] **Step 2: Implement Core reports model/services and ReportOptions; green**
-- [ ] **Step 3: Add EF configuration, repository, migration `AddReportJobs` and DI**
-- [ ] **Step 4: Write failing integration tests for reports API and pipeline**
-- [ ] **Step 5: Implement contracts, endpoints, dispatcher/worker and dev startup; green**
-- [ ] **Step 6: Run full tests, format check and commit**
+- [x] **Step 1: Write failing unit tests for ReportJob, ReportService, ReportProcessor and cleanup**
+- [x] **Step 2: Implement Core reports model/services and ReportOptions; green**
+- [x] **Step 3: Add EF configuration, repository, migration `AddReportJobs` and DI**
+- [x] **Step 4: Write failing integration tests for reports API and pipeline**
+- [x] **Step 5: Implement contracts, endpoints, dispatcher/worker and dev startup; green**
+- [x] **Step 6: Run full tests, format check and commit**
 
 ---
 
@@ -696,12 +696,12 @@ FR-10.1, FR-10.3–10.5, FR-6.4, разделы 6.1, 8, 9, 10, 11; ADR 0002, ADR
   после вебхука `/start` и `/summary` в перехваченных логах нет bot token,
   webhook secret, текста сообщения, `chat_id` и `telegram_user_id`.
 
-- [ ] **Step 1: Write failing unit tests for splitter, formatter, bot service and delivery**
-- [ ] **Step 2: Add Telegram options validation and Core bot types/services; green**
-- [ ] **Step 3: Implement TelegramBotMessenger (Telegram.Bot) and DI; WireMock unit-level check via ApiFactory config**
-- [ ] **Step 4: Write failing integration tests for webhook, commands and delivery**
-- [ ] **Step 5: Implement dispatcher, webhook endpoint, worker and report delivery hook; green**
-- [ ] **Step 6: Run full tests, format check and commit**
+- [x] **Step 1: Write failing unit tests for splitter, formatter, bot service and delivery**
+- [x] **Step 2: Add Telegram options validation and Core bot types/services; green**
+- [x] **Step 3: Implement TelegramBotMessenger (Telegram.Bot) and DI; WireMock unit-level check via ApiFactory config**
+- [x] **Step 4: Write failing integration tests for webhook, commands and delivery**
+- [x] **Step 5: Implement dispatcher, webhook endpoint, worker and report delivery hook; green**
+- [x] **Step 6: Run full tests, format check and commit**
 
 ---
 
@@ -769,10 +769,10 @@ FR-10.1, FR-10.3–10.5, FR-6.4, разделы 6.1, 8, 9, 10, 11; ADR 0002, ADR
   `TelegramDigestService`/`ReportCleanupService`; disabled-режим не резолвит
   Quartz (существующий тест).
 
-- [ ] **Step 1: Write failing unit tests for digest service and scheduling**
-- [ ] **Step 2: Implement ListActiveWithTelegramUserIdAsync and TelegramDigestService; green**
-- [ ] **Step 3: Implement Quartz jobs, scheduler wiring and options validation; green**
-- [ ] **Step 4: Run full tests, format check and commit**
+- [x] **Step 1: Write failing unit tests for digest service and scheduling**
+- [x] **Step 2: Implement ListActiveWithTelegramUserIdAsync and TelegramDigestService; green**
+- [x] **Step 3: Implement Quartz jobs, scheduler wiring and options validation; green**
+- [x] **Step 4: Run full tests, format check and commit**
 
 ---
 
@@ -784,25 +784,25 @@ FR-10.1, FR-10.3–10.5, FR-6.4, разделы 6.1, 8, 9, 10, 11; ADR 0002, ADR
   `docs/tasks/sprint-3.md`, `docs/metrics.md` (актуализировать статусы),
   `scripts/seed-demo.sh` (печать P&L-сводки и создание отчёта в демо)
 
-- [ ] **Step 1: Write ADR 0006 (семантические метрики и MSK-периоды, P&L без
+- [x] **Step 1: Write ADR 0006 (семантические метрики и MSK-периоды, P&L без
   выдуманных финансов, S3-хранилище и lifecycle, отчёты и presigned URL,
   Telegram-бот/webhook/доставка, расписание, ограничения)**
-- [ ] **Step 2: Update README (эндпоинты dashboard/metrics/reports/webhook,
+- [x] **Step 2: Update README (эндпоинты dashboard/metrics/reports/webhook,
   конфиг Storage/Reports/Telegram, демо, ограничения спринта 3), CHANGELOG,
   ADR index**
-- [ ] **Step 3: Run full verification**
+- [x] **Step 3: Run full verification**
   - `dotnet restore backend/MpAnalytics.sln`
   - `dotnet build backend/MpAnalytics.sln -c Release`
   - `dotnet test backend/MpAnalytics.sln -c Release --no-build`
   - `dotnet format backend/MpAnalytics.sln --verify-no-changes`
   - `dotnet ef migrations has-pending-model-changes --project backend/src/MpAnalytics.Infrastructure --startup-project backend/src/MpAnalytics.Api --no-build --configuration Release`
   - `docker compose config --quiet`
-- [ ] **Step 4: Demonstrate on local Postgres + Silo (Docker): seed WB+Ozon mock
+- [x] **Step 4: Demonstrate on local Postgres + Silo (Docker): seed WB+Ozon mock
   data + mock costs, `GET /api/v1/dashboard/summary`, create XLSX-report via
   API and download by presigned URL, exercise `POST /telegram/webhook` for
   `/start`, `/summary`, `/report` against a local Bot API mock (Telegram:ApiBaseUrl),
   verify S3 object in Silo and logs without secrets; stop API/containers**
-- [ ] **Step 5: Update checkboxes and commit**
+- [x] **Step 5: Update checkboxes and commit**
 
 ---
 

@@ -87,6 +87,57 @@
   `/api/v1/costs` (`PUT /{sku}`, `GET /?effectiveOn=`, `GET /{sku}`).
 - `scripts/seed-demo.sh` синхронизирует WB и Ozon (mock) и печатает сводку
   каталога (suggested/confirmed/несопоставленные товары).
+- Спринт 3 (метрики, P&L, XLSX-отчёты в S3, Telegram-бот): план
+  `docs/tasks/sprint-3.md`, ADR 0006, реестр метрик `docs/metrics.md`.
+- Количество единиц в позициях: миграция `AddLineQuantities`
+  (`order_items.quantity`, `sales.quantity`; WB — 1 и -1 для сторно, Ozon —
+  количество из отправления); GMV, COGS и счётчики единиц считаются по
+  количеству, сторно уменьшает нетто.
+- Семантический слой метрик и P&L: МСК-периоды (`MoscowTime`, включительные
+  даты, по умолчанию 30 дней, максимум 366, предыдущий период той же длины),
+  `MetricRegistry` (13 доступных метрик и 9 финансовых/рекламных с
+  `available = false`), чистый `SummaryMetricsCalculator`,
+  `SummaryMetricsService`, `MetricsRepository` (EF Core, один запрос фактов),
+  API `GET /api/v1/dashboard/summary` (периоды, маркетплейсы, дни, SKU,
+  категории, `notAvailable`) и `GET /api/v1/metrics`; dev-seed mock-COGS для
+  14 SKU (`Dev:SeedMockCosts`).
+- S3-хранилище: `IFileStorage` / `S3FileStorage` (AWSSDK.S3, `ForcePathStyle`),
+  настройки `Storage:*`, идемпотентное создание бакета, lifecycle-правило
+  `reports/` на 30 дней, presigned GET-ссылки, `StorageException` без секретов;
+  в Development бакет и правило создаются при старте; интеграционные тесты
+  поднимают Silo рядом с PostgreSQL.
+- XLSX-отчёты: `ReportDocument`, `IReportExporter`, `XlsxReportExporter`
+  (ClosedXML 0.105.1) с листами «Сводка», «По SKU», «По дням», «По
+  категориям».
+- Асинхронные отчёты: миграция `AddReportJobs` (`report_jobs` со статусами
+  `queued`/`running`/`succeeded`/`failed`/`expired`, индексы), `ReportService`,
+  `ReportProcessor` (S3-ключ `reports/{yyyy}/{MM}/{id}.xlsx`, имя
+  `report-summary-{from}_{to}[-wb|-ozon].xlsx`), `ReportCleanupService`,
+  in-memory очередь `ReportJobDispatcher` + `ReportBackgroundWorker`; API
+  `/api/v1/reports` (`POST /` 202 + `Location`, `GET /`, `GET /{id}` с
+  presigned-ссылкой на 24 часа только для `succeeded` и неистёкших); при
+  старте Development зависшие `queued`/`running` помечаются `failed`.
+- Telegram-бот: `Telegram:WebhookSecret` (обязателен в Production) и
+  `Telegram:ApiBaseUrl` (override Bot API), `POST /telegram/webhook` с
+  constant-time проверкой `X-Telegram-Bot-Api-Secret-Token` (SHA-256) и
+  `ProblemDetails` 401/400, `TelegramUpdateDispatcher` +
+  `TelegramUpdateWorker`; команды `/start`, `/help`, `/summary [дней]`,
+  `/report [дней]` (1..90, по умолчанию 7/30) с проверкой allowlist по
+  `telegram_user_id`; `SummaryTextFormatter`; `TelegramMessageSplitter`
+  (чанки ≤ 4096); `TelegramBotMessenger` на Telegram.Bot 22.x (ретраи до 3
+  попыток на 429/5xx/сеть, безопасный `TelegramApiException` без URL токена);
+  `ReportDeliveryService` — XLSX-файл в чат (≤ 20 МиБ) или presigned-ссылка,
+  фиксация `delivered_at`/`delivery_error`.
+- Quartz-расписание отчётов: `daily-digest` (`Reports:Scheduling:DailyDigestCron`,
+  `0 0 9 * * ?` — дайджест за предыдущий день МСК, 09:00 МСК), `weekly-report`
+  (`WeeklyReportCron`, `0 0 9 ? * 2` — отчёт за прошлую неделю пн–вс,
+  понедельник 09:00 МСК), `report-cleanup` (`ReportCleanupCron`,
+  `0 45 3 * * ?`); всего 8 job'ов, часовой пояс `Sync:Scheduling:TimeZone`,
+  валидация cron'ов при старте (`ReportsScheduling`), `Sync:Scheduling:Enabled=false`
+  отключает всё расписание; `TelegramDigestService` рассылает дайджест и
+  создаёт недельные отчёты каждому активному получателю.
+- `scripts/seed-demo.sh` дополнительно печатает P&L-сводку и создаёт
+  XLSX-отчёт через API, печатая presigned-ссылку.
 
 ### Changed
 
@@ -113,3 +164,14 @@
   `hasPerformanceKey`), не попадают в логи, ответы ошибок, сообщения
   `sync_runs` и `raw_payloads` (покрыто тестами). Пустые/отклонённые ключи и
   недоступность Ozon API не затирают сохранённые креды.
+- Секрет вебхука Telegram сравнивается constant-time по SHA-256; неверный
+  секрет → 401 без логирования присланного значения. Логи бота не содержат
+  bot token, webhook secret, текст сообщения, `chat_id` и `telegram_user_id`
+  (покрыто тестами); ошибки Telegram API заменяются безопасным
+  `TelegramApiException` без внутреннего исключения и URL с токеном.
+- Ключи S3 (`Storage:AccessKey`/`SecretKey`) в Production обязательны и
+  задаются через окружение; ошибки хранилища оборачиваются в `StorageException`
+  без секретов. Presigned-ссылки на отчёты выдаются только для `succeeded` и
+  неистёкших job'ов с ограниченным TTL (24 часа по умолчанию).
+- Новые внешние пакеты с централизованными версиями: `ClosedXML` 0.105.1,
+  `AWSSDK.S3` 4.1.100.2, `Telegram.Bot` 22.10.5.2.
