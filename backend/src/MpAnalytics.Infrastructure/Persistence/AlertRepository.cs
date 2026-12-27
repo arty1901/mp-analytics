@@ -7,7 +7,6 @@ public sealed class AlertRepository(AppDbContext dbContext) : IAlertRepository
 {
     public async Task<IReadOnlyList<AlertRule>> ListRulesAsync(CancellationToken cancellationToken)
         => await dbContext.AlertRules
-            .AsNoTracking()
             .OrderBy(rule => rule.CreatedAt)
             .ThenBy(rule => rule.Id)
             .ToListAsync(cancellationToken);

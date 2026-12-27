@@ -74,7 +74,10 @@ public sealed class AlertService(
             return new AlertRuleSaveResult(AlertRuleSaveStatus.NotFound);
         }
 
-        var validation = Validate(input);
+        var effectiveInput = string.IsNullOrWhiteSpace(input.Type)
+            ? input with { Type = rule.Type }
+            : input;
+        var validation = Validate(effectiveInput);
         if (validation.Error is not null)
         {
             return new AlertRuleSaveResult(AlertRuleSaveStatus.Invalid, rule, validation.Error);

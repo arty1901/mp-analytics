@@ -79,21 +79,21 @@ public sealed class MetricRegistryTests
     [InlineData("acquiring")]
     [InlineData("net_revenue")]
     [InlineData("contribution_margin")]
-    public void All_UnavailableMetricsAreMarkedWithReason(string code)
+    public void All_FinanceMetricsAreAvailableWithDashboardNote(string code)
     {
         var metric = Assert.Single(MetricRegistry.All, item => item.Code == code);
 
-        Assert.False(metric.Available);
+        Assert.True(metric.Available);
         Assert.NotNull(metric.Note);
-        Assert.Contains("нет данных", metric.Note, StringComparison.Ordinal);
+        Assert.Contains("Финансы", metric.Note, StringComparison.Ordinal);
+        Assert.False(string.IsNullOrWhiteSpace(metric.Source));
     }
 
     [Fact]
-    public void Unavailable_ReturnsOnlyUnavailableDefinitions()
+    public void Unavailable_IsEmptyWhenAllRegisteredMetricsAreAvailable()
     {
         var unavailable = MetricRegistry.Unavailable;
 
-        Assert.NotEmpty(unavailable);
-        Assert.All(unavailable, metric => Assert.False(metric.Available));
+        Assert.Empty(unavailable);
     }
 }

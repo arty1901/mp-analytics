@@ -16,7 +16,7 @@ public sealed class RateLimitingOptions
 
     public int ApiWindowSeconds { get; set; } = 60;
 
-    public long MaxRequestBodyBytes { get; set; } = 1_048_576;
+    public long MaxRequestBodyBytes { get; set; } = 4_194_304;
 
     public void Validate()
     {

@@ -184,6 +184,15 @@ public sealed class AlertServiceTests
         Assert.Equal(0, rule.CooldownMinutes);
         Assert.Equal(777, rule.ChatId);
 
+        var updatedWithoutType = await harness.Service.UpdateRuleAsync(
+            rule.Id,
+            Input(type: null, name: "Продажи без типа", isEnabled: false, threshold: 30m),
+            CancellationToken.None);
+        Assert.Equal(AlertRuleSaveStatus.Updated, updatedWithoutType.Status);
+        Assert.Equal(AlertRuleTypes.SalesDrop, rule.Type);
+        Assert.Equal("Продажи без типа", rule.Name);
+        Assert.Equal(30m, rule.Threshold);
+
         var updatedMissing = await harness.Service.UpdateRuleAsync(
             Guid.CreateVersion7(),
             Input(type: AlertRuleTypes.SalesDrop),
@@ -201,8 +210,31 @@ public sealed class AlertServiceTests
         Assert.Empty(await harness.Service.ListRulesAsync(CancellationToken.None));
     }
 
+    [Fact]
+    public async Task AlertCheckRunner_RejectsOverlappingRunUntilReleased()
+    {
+        var harness = AlertHarness.Create(Now, ProductA);
+        using var gate = new AlertCheckGate();
+        var runner = new AlertCheckRunner(harness.Service, gate, harness.Time);
+
+        Assert.True(gate.TryEnter());
+        var rejected = await runner.TryCheckAsync(CancellationToken.None);
+        Assert.False(rejected.Started);
+        Assert.Null(rejected.Summary);
+        gate.Exit();
+
+        var started = await runner.TryCheckAsync(CancellationToken.None);
+        Assert.True(started.Started);
+        Assert.NotNull(started.Summary);
+        Assert.Equal(0, started.Summary!.RulesChecked);
+        Assert.Equal(Now, started.CheckedAt);
+
+        var again = await runner.TryCheckAsync(CancellationToken.None);
+        Assert.True(again.Started);
+    }
+
     private static AlertRuleInput Input(
-        string type = AlertRuleTypes.Oos,
+        string? type = AlertRuleTypes.Oos,
         string? name = null,
         Marketplace? marketplace = null,
         bool isEnabled = true,

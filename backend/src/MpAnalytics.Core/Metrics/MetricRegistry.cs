@@ -2,8 +2,7 @@ namespace MpAnalytics.Core.Metrics;
 
 public static class MetricRegistry
 {
-    private const string UnavailableNote =
-        "нет данных: финансы маркетплейсов не синхронизированы";
+    private const string FinanceNote = "дашборд «Финансы» и юнит-экономика";
 
     private const string PeriodGranularity = "день, маркетплейс, SKU, категория, период";
 
@@ -201,12 +200,54 @@ public static class MetricRegistry
             "период, маркетплейс, кампания, SKU",
             true,
             null),
-        new("commission", "Комиссия МП", "Σ комиссий из финансовых отчётов WB/Ozon", "финансы МП", "период", false, UnavailableNote),
-        new("logistics", "Логистика", "Σ логистики и обработки из финансовых отчётов", "финансы МП", "период", false, UnavailableNote),
-        new("storage", "Хранение", "Σ хранения из финансовых отчётов", "финансы МП", "период", false, UnavailableNote),
-        new("acquiring", "Эквайринг", "Σ эквайринга из финансовых отчётов", "финансы МП", "период", false, UnavailableNote),
-        new("net_revenue", "Net revenue", "gmv_bought − commission − logistics − storage − acquiring − удержания/штрафы", "расчёт", "период", false, UnavailableNote),
-        new("contribution_margin", "Contribution margin", "net_revenue − ads − cogs", "расчёт", "период", false, UnavailableNote),
+        new(
+            "commission",
+            "Комиссия МП",
+            "Σ finance_operations(commission) за период",
+            "finance_operations",
+            PeriodGranularity,
+            true,
+            FinanceNote),
+        new(
+            "logistics",
+            "Логистика",
+            "Σ finance_operations(logistics) за период",
+            "finance_operations",
+            PeriodGranularity,
+            true,
+            FinanceNote),
+        new(
+            "storage",
+            "Хранение",
+            "Σ finance_operations(storage) за период",
+            "finance_operations",
+            PeriodGranularity,
+            true,
+            FinanceNote),
+        new(
+            "acquiring",
+            "Эквайринг",
+            "Σ finance_operations(acquiring) за период",
+            "finance_operations",
+            PeriodGranularity,
+            true,
+            FinanceNote),
+        new(
+            "net_revenue",
+            "Net revenue",
+            "revenue − commission − logistics − storage − acquiring − penalty − deduction − other",
+            "finance_operations",
+            PeriodGranularity,
+            true,
+            FinanceNote),
+        new(
+            "contribution_margin",
+            "Contribution margin",
+            "net_revenue − ads − cogs",
+            "finance_operations, ad_stats_daily, sales, cost_history",
+            PeriodGranularity,
+            true,
+            FinanceNote),
     ];
 
     public static IReadOnlyList<MetricDefinition> Unavailable { get; } =

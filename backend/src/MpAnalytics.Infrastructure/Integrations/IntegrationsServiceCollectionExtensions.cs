@@ -117,6 +117,8 @@ public static class IntegrationsServiceCollectionExtensions
         services.AddScoped<PricesMetricsService>();
         services.AddScoped<IAlertRepository, AlertRepository>();
         services.AddScoped<AlertService>();
+        services.AddSingleton<AlertCheckGate>();
+        services.AddScoped<AlertCheckRunner>();
         services.AddScoped<SyncUpsertStore>();
 
         services.AddWbIntegration(configuration);

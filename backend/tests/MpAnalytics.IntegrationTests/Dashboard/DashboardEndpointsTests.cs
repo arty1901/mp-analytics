@@ -72,9 +72,7 @@ public sealed class DashboardEndpointsTests(ApiFactory factory)
         Assert.Equal(2, root.GetProperty("series").GetArrayLength());
         Assert.Equal(2, root.GetProperty("byMarketplace").GetArrayLength());
         Assert.Empty(root.GetProperty("bySku").EnumerateArray());
-        Assert.Contains(
-            root.GetProperty("notAvailable").EnumerateArray(),
-            item => item.GetProperty("code").GetString() == "commission");
+        Assert.Empty(root.GetProperty("notAvailable").EnumerateArray());
 
         using var defaultResponse = await client.GetAsync("/api/v1/dashboard/summary");
         Assert.Equal(HttpStatusCode.OK, defaultResponse.StatusCode);

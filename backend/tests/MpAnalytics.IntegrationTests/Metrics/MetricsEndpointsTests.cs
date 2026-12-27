@@ -19,7 +19,7 @@ public sealed class MetricsEndpointsTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task GetMetrics_ReturnsRegistryWithAvailableAndUnavailableDefinitions()
+    public async Task GetMetrics_ReturnsRegistryWithAllMetricsAvailable()
     {
         using var client = await OzonTestApi.CreateAuthorizedClientAsync(factory);
 
@@ -39,11 +39,13 @@ public sealed class MetricsEndpointsTests(ApiFactory factory)
         Assert.False(string.IsNullOrWhiteSpace(gmvBought.GetProperty("source").GetString()));
 
         var commission = byCode["commission"];
-        Assert.False(commission.GetProperty("available").GetBoolean());
+        Assert.True(commission.GetProperty("available").GetBoolean());
+        Assert.Equal("finance_operations", commission.GetProperty("source").GetString());
         Assert.Contains(
-            "нет данных",
+            "Финансы",
             commission.GetProperty("note").GetString(),
             StringComparison.Ordinal);
+        Assert.All(metrics, metric => Assert.True(metric.GetProperty("available").GetBoolean()));
         Assert.Equal(metrics.Count, byCode.Count);
     }
 }
