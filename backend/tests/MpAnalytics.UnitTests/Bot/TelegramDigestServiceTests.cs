@@ -1,3 +1,4 @@
+using MpAnalytics.Core.Ai;
 using MpAnalytics.Core.Auth;
 using MpAnalytics.Core.Bot;
 using MpAnalytics.Core.Metrics;
@@ -34,6 +35,7 @@ public sealed class TelegramDigestServiceTests
         Assert.Contains("GMV заказанный: 0,00 ₽", aliceMessage.Text);
         Assert.Single(context.Messenger.Messages, message => message.ChatId == 1002);
         Assert.Empty(context.Reports.Jobs);
+        Assert.Equal(0, context.Ai.InsightCalls);
     }
 
     [Fact]
@@ -89,6 +91,18 @@ public sealed class TelegramDigestServiceTests
         Assert.Equal(new DateOnly(2026, 12, 20), bobJob.PeriodTo);
         Assert.Equal(1002, bobJob.NotifyChatId);
         Assert.Equal(2, context.Queue.Enqueued.Count);
+
+        Assert.Equal(1, context.Ai.InsightCalls);
+        var period = Assert.Single(context.Ai.InsightPeriods);
+        Assert.Equal(new DateOnly(2026, 12, 14), period.From);
+        Assert.Equal(new DateOnly(2026, 12, 20), period.To);
+        Assert.Equal(2, context.Messenger.Messages.Count);
+        var aliceDigest = Assert.Single(context.Messenger.Messages, message => message.ChatId == 1001);
+        Assert.StartsWith("Недельный дайджест за 14.12.2026 – 20.12.2026", aliceDigest.Text);
+        Assert.Contains("Сводка за 14.12.2026 – 20.12.2026", aliceDigest.Text);
+        Assert.Contains("GMV заказанный: 0,00 ₽", aliceDigest.Text);
+        Assert.Contains("ИИ-комментарий:\nИнсайт ИИ", aliceDigest.Text);
+        Assert.Single(context.Messenger.Messages, message => message.ChatId == 1002);
     }
 
     [Fact]
@@ -120,6 +134,9 @@ public sealed class TelegramDigestServiceTests
         Assert.Equal(0, created);
         Assert.Empty(context.Reports.Jobs);
         Assert.Empty(context.Queue.Enqueued);
+        Assert.Empty(context.Messenger.Messages);
+        Assert.Equal(0, context.Ai.InsightCalls);
+        Assert.Null(context.Metrics.LastFrom);
     }
 
     [Fact]
@@ -139,6 +156,70 @@ public sealed class TelegramDigestServiceTests
         var job = Assert.Single(context.Reports.Jobs);
         Assert.Equal(bob.Id, job.RequestedBy);
         Assert.Equal([job.Id], context.Queue.Enqueued);
+        Assert.Equal(1, context.Ai.InsightCalls);
+        Assert.Equal(2, context.Messenger.Messages.Count);
+        Assert.Single(context.Messenger.Messages, message => message.ChatId == 1001);
+        Assert.Single(context.Messenger.Messages, message => message.ChatId == 1002);
+    }
+
+    [Fact]
+    public async Task ScheduleWeeklyReportsAsync_AiInsightFails_StillSendsStaticDigest()
+    {
+        var context = new DigestContext();
+        var alice = AllowedUser.Create("alice", 1001, Now);
+        var bob = AllowedUser.Create("bob", 1002, Now);
+        context.Allowlist.ActiveRecipients.AddRange([alice, bob]);
+        context.Ai.InsightFailure = new InvalidOperationException("ai down");
+
+        var created = await context.Service.ScheduleWeeklyReportsAsync(CancellationToken.None);
+
+        Assert.Equal(2, created);
+        Assert.Equal(2, context.Reports.Jobs.Count);
+        Assert.Equal(1, context.Ai.InsightCalls);
+        Assert.Equal(2, context.Messenger.Messages.Count);
+        Assert.All(context.Messenger.Messages, message =>
+        {
+            Assert.Contains("Недельный дайджест за", message.Text, StringComparison.Ordinal);
+            Assert.Contains("Сводка за", message.Text, StringComparison.Ordinal);
+            Assert.DoesNotContain("ИИ-комментарий", message.Text, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public async Task ScheduleWeeklyReportsAsync_AiFallbackInsight_IsIncludedInDigest()
+    {
+        var context = new DigestContext();
+        var alice = AllowedUser.Create("alice", 1001, Now);
+        context.Allowlist.ActiveRecipients.Add(alice);
+        context.Ai.Insight = new AiInsightResult(
+            "Детерминированный инсайт",
+            Fallback: true,
+            new AiTokenUsage(0, 0, 0));
+
+        var created = await context.Service.ScheduleWeeklyReportsAsync(CancellationToken.None);
+
+        Assert.Equal(1, created);
+        var message = Assert.Single(context.Messenger.Messages);
+        Assert.Contains("ИИ-комментарий:\nДетерминированный инсайт", message.Text);
+    }
+
+    [Fact]
+    public async Task ScheduleWeeklyReportsAsync_OneRecipientSendFails_ContinuesWithOthers()
+    {
+        var context = new DigestContext();
+        var alice = AllowedUser.Create("alice", 1001, Now);
+        var bob = AllowedUser.Create("bob", 1002, Now);
+        context.Allowlist.ActiveRecipients.AddRange([alice, bob]);
+        context.Messenger.FailingChatIds.Add(1001);
+
+        var created = await context.Service.ScheduleWeeklyReportsAsync(CancellationToken.None);
+
+        Assert.Equal(2, created);
+        Assert.Equal(2, context.Reports.Jobs.Count);
+        Assert.Equal(1, context.Ai.InsightCalls);
+        var message = Assert.Single(context.Messenger.Messages);
+        Assert.Equal(1002, message.ChatId);
+        Assert.Contains("Недельный дайджест за", message.Text, StringComparison.Ordinal);
     }
 
     private sealed class DigestContext
@@ -162,10 +243,13 @@ public sealed class TelegramDigestServiceTests
 
         public FakeTelegramMessenger Messenger { get; } = new();
 
+        public FakeAiAssistant Ai { get; } = new();
+
         public TelegramDigestService Service => new(
             Allowlist,
             new SummaryMetricsService(Metrics),
             new ReportService(Reports, Storage, Queue, new ReportOptions(), Time),
+            Ai,
             Messenger,
             Time);
     }

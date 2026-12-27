@@ -258,7 +258,7 @@ FR-13.1–13.9, NFR-2/10; ADR 0006, 0007, 0009; `docs/metrics.md`.
   `ApiFactory`/appsettings, логирование (без вопроса/секретов), интеграционные
   тесты API/лимита/кэша/fallback/WireMock DeepSeek; eval-набор 24 вопроса и
   CI-тест точности чисел относительно детерминированного API.
-- [ ] 5. Бот и дайджест: `/ask` + свободный текст в `TelegramBotService`,
+- [x] 5. Бот и дайджест: `/ask` + свободный текст в `TelegramBotService`,
   форматтер ответа/таблицы, подсказка `/ask` в help, `IAiAssistant` в DI;
   AI-инсайты недельного дайджеста в `TelegramDigestService` (один вызов на
   рассылку, fallback, ошибки получателей); unit/интеграционные тесты бота и

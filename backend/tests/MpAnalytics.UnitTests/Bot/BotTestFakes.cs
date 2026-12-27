@@ -1,3 +1,4 @@
+using MpAnalytics.Core.Ai;
 using MpAnalytics.Core.Auth;
 using MpAnalytics.Core.Bot;
 
@@ -86,4 +87,61 @@ internal sealed class FakeTelegramMessenger : ITelegramMessenger
         Documents.Add((chatId, fileName, content, caption));
         return Task.CompletedTask;
     }
+}
+
+internal sealed class FakeAiAssistant : IAiAssistant, IWeeklyInsightsGenerator
+{
+    public List<AiAskCommand> Commands { get; } = [];
+
+    public Func<AiAskCommand, AiAskResult>? AskHandler { get; set; }
+
+    public AiInsightResult Insight { get; set; } = new(
+        "Инсайт ИИ",
+        Fallback: false,
+        new AiTokenUsage(10, 5, 15));
+
+    public Exception? InsightFailure { get; set; }
+
+    public int InsightCalls { get; private set; }
+
+    public List<(DateOnly From, DateOnly To)> InsightPeriods { get; } = [];
+
+    public Task<AiAskResult> AskAsync(AiAskCommand command, CancellationToken cancellationToken)
+    {
+        Commands.Add(command);
+        var result = AskHandler?.Invoke(command) ?? AiAskResult.Answered(Answer("Ответ ИИ"));
+        return Task.FromResult(result);
+    }
+
+    public Task<AiInsightResult> GenerateWeeklyInsightsAsync(
+        DateOnly fromDate,
+        DateOnly toDate,
+        CancellationToken cancellationToken)
+    {
+        InsightCalls++;
+        InsightPeriods.Add((fromDate, toDate));
+        if (InsightFailure is { } exception)
+        {
+            throw exception;
+        }
+
+        return Task.FromResult(Insight);
+    }
+
+    public static AiAnswer Answer(
+        string text,
+        AiTable? table = null,
+        bool fallback = false,
+        bool cached = false)
+        => new(
+            text,
+            table,
+            ["get_kpi"],
+            new AiUsageSummary(new AiTokenUsage(10, 5, 15), 1, 50),
+            cached,
+            fallback,
+            new DateOnly(2026, 12, 22),
+            new DateOnly(2026, 12, 28),
+            Marketplace: null,
+            new DateTimeOffset(2026, 12, 28, 7, 0, 0, TimeSpan.Zero));
 }

@@ -1,3 +1,4 @@
+using MpAnalytics.Core.Ai;
 using MpAnalytics.Core.Auth;
 using MpAnalytics.Core.Bot;
 using MpAnalytics.Core.Metrics;
@@ -59,6 +60,7 @@ public sealed class TelegramBotServiceTests
         Assert.Equal(ChatId, message.ChatId);
         Assert.Contains("/summary [дней]", message.Text);
         Assert.Contains("/report [дней]", message.Text);
+        Assert.Contains("/ask <вопрос>", message.Text);
         Assert.Empty(context.Reports.Jobs);
     }
 
@@ -227,9 +229,10 @@ public sealed class TelegramBotServiceTests
     }
 
     [Theory]
-    [InlineData("привет")]
     [InlineData(null)]
-    public async Task HandleAsync_FreeTextOrEmptyText_SendsShortHint(string? text)
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task HandleAsync_EmptyText_SendsShortHintWithoutCallingAi(string? text)
     {
         var context = new BotContext();
 
@@ -238,9 +241,110 @@ public sealed class TelegramBotServiceTests
         Assert.Equal(TelegramBotOutcome.Handled, result.Outcome);
         Assert.Equal("text", result.Command);
         var message = Assert.Single(context.Messenger.Messages);
-        Assert.Equal("Доступны команды: /start, /summary, /report, /help.", message.Text);
+        Assert.Equal("Доступны команды: /start, /summary, /report, /ask, /help.", message.Text);
+        Assert.Empty(context.Ai.Commands);
         Assert.Empty(context.Reports.Jobs);
         Assert.Null(context.Metrics.LastFrom);
+    }
+
+    [Fact]
+    public async Task HandleAsync_AskCommand_CallsAiWithContextPeriodAndChat()
+    {
+        var context = new BotContext();
+        var table = new AiTable(
+            "Ключевые KPI за 22.12.2026 – 28.12.2026",
+            [
+                new("metric", "Показатель", AiColumnFormat.Text),
+                new("current", "Значение", AiColumnFormat.Money),
+            ],
+            [
+                new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["metric"] = "GMV выкупленный",
+                    ["current"] = "1 500,00 ₽",
+                },
+            ]);
+        context.Ai.AskHandler = _ => AiAskResult.Answered(FakeAiAssistant.Answer(
+            "GMV выкупленный 1 500,00 ₽",
+            table));
+
+        var result = await context.Service.HandleAsync(
+            Update("/ask@vladawbbot Почему упала выручка?"),
+            CancellationToken.None);
+
+        Assert.Equal(TelegramBotOutcome.Handled, result.Outcome);
+        Assert.Equal("ask", result.Command);
+        Assert.Equal(context.User.Id, result.AllowedUserId);
+        var command = Assert.Single(context.Ai.Commands);
+        Assert.Equal(context.User.Id, command.UserId);
+        Assert.Equal("Почему упала выручка?", command.Question);
+        Assert.Equal("telegram", command.Context);
+        Assert.Equal(MoscowToday.AddDays(-6), command.From);
+        Assert.Equal(MoscowToday, command.To);
+        Assert.Null(command.Marketplace);
+        Assert.Equal(ChatId, command.NotifyChatId);
+        var message = Assert.Single(context.Messenger.Messages);
+        Assert.Equal(ChatId, message.ChatId);
+        Assert.Equal(
+            "GMV выкупленный 1 500,00 ₽\n\n"
+            + "Ключевые KPI за 22.12.2026 – 28.12.2026\n"
+            + "Показатель | Значение\n"
+            + "GMV выкупленный | 1 500,00 ₽",
+            message.Text);
+    }
+
+    [Theory]
+    [InlineData("/ask")]
+    [InlineData("/ask   ")]
+    [InlineData("/ASK@vladawbbot")]
+    public async Task HandleAsync_AskWithoutQuestion_SendsHintWithoutCallingAi(string text)
+    {
+        var context = new BotContext();
+
+        var result = await context.Service.HandleAsync(Update(text), CancellationToken.None);
+
+        Assert.Equal(TelegramBotOutcome.Handled, result.Outcome);
+        Assert.Equal("ask", result.Command);
+        Assert.Empty(context.Ai.Commands);
+        var message = Assert.Single(context.Messenger.Messages);
+        Assert.Equal(TelegramBotService.EmptyAskHint, message.Text);
+    }
+
+    [Fact]
+    public async Task HandleAsync_FreeText_CallsAiAssistantWithQuestion()
+    {
+        var context = new BotContext();
+        context.Ai.AskHandler = command => AiAskResult.Answered(
+            FakeAiAssistant.Answer($"Ответ на: {command.Question}"));
+
+        var result = await context.Service.HandleAsync(
+            Update("  Что с OOS?  "),
+            CancellationToken.None);
+
+        Assert.Equal(TelegramBotOutcome.Handled, result.Outcome);
+        Assert.Equal("text", result.Command);
+        Assert.Equal(context.User.Id, result.AllowedUserId);
+        var command = Assert.Single(context.Ai.Commands);
+        Assert.Equal("Что с OOS?", command.Question);
+        Assert.Equal("telegram", command.Context);
+        Assert.Equal(ChatId, command.NotifyChatId);
+        Assert.Equal("Ответ на: Что с OOS?", Assert.Single(context.Messenger.Messages).Text);
+    }
+
+    [Fact]
+    public async Task HandleAsync_AskLimitExceededAndInvalidQuestion_SendFriendlyMessages()
+    {
+        var context = new BotContext();
+        context.Ai.AskHandler = _ => AiAskResult.LimitExceeded();
+
+        await context.Service.HandleAsync(Update("/ask Какой GMV?"), CancellationToken.None);
+        context.Ai.AskHandler = _ => AiAskResult.InvalidQuestion();
+        await context.Service.HandleAsync(Update("/ask ?"), CancellationToken.None);
+
+        Assert.Equal(2, context.Ai.Commands.Count);
+        Assert.Equal(2, context.Messenger.Messages.Count);
+        Assert.Equal(TelegramBotService.LimitExceededText, context.Messenger.Messages[0].Text);
+        Assert.Equal(TelegramBotService.InvalidQuestionText, context.Messenger.Messages[1].Text);
     }
 
     private static TelegramIncomingUpdate Update(string? text)
@@ -266,6 +370,8 @@ public sealed class TelegramBotServiceTests
 
         public FakeTelegramMessenger Messenger { get; } = new();
 
+        public FakeAiAssistant Ai { get; } = new();
+
         public TelegramBotService Service => new(
             Allowlist,
             new SummaryMetricsService(Metrics),
@@ -275,6 +381,7 @@ public sealed class TelegramBotServiceTests
                 Queue,
                 new ReportOptions(),
                 new FixedTimeProvider(Now)),
+            Ai,
             Messenger,
             new FixedTimeProvider(Now));
     }

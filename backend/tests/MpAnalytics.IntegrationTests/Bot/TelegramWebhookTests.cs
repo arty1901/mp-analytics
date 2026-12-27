@@ -103,6 +103,7 @@ public sealed class TelegramWebhookTests(ApiFactory factory)
         Assert.NotNull(text);
         Assert.Contains("/summary [дней]", text);
         Assert.Contains("/report [дней]", text);
+        Assert.Contains("/ask", text);
         Assert.Equal(chatId, body.RootElement.GetProperty("chat_id").GetInt64());
     }
 

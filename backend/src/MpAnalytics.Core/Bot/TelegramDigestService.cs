@@ -1,4 +1,5 @@
 using System.Globalization;
+using MpAnalytics.Core.Ai;
 using MpAnalytics.Core.Auth;
 using MpAnalytics.Core.Metrics;
 using MpAnalytics.Core.Reports;
@@ -9,6 +10,7 @@ public sealed class TelegramDigestService(
     IAllowlistRepository allowlistRepository,
     SummaryMetricsService metricsService,
     ReportService reportService,
+    IWeeklyInsightsGenerator weeklyInsightsGenerator,
     ITelegramMessenger messenger,
     TimeProvider timeProvider)
 {
@@ -91,6 +93,68 @@ public sealed class TelegramDigestService(
             }
         }
 
+        await SendWeeklyDigestAsync(recipients, from, to, cancellationToken);
         return created;
     }
+
+    private async Task SendWeeklyDigestAsync(
+        IReadOnlyList<AllowedUser> recipients,
+        DateOnly from,
+        DateOnly to,
+        CancellationToken cancellationToken)
+    {
+        string baseText;
+        try
+        {
+            var summary = await metricsService.GetSummaryAsync(
+                new MetricsQuery(from, to, Marketplace: null),
+                cancellationToken);
+            baseText = $"Недельный дайджест за {FormatDate(from)} – {FormatDate(to)}"
+                + $"\n\n{SummaryTextFormatter.Format(summary)}";
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return;
+        }
+
+        string? insightText = null;
+        try
+        {
+            var insight = await weeklyInsightsGenerator.GenerateWeeklyInsightsAsync(
+                from,
+                to,
+                cancellationToken);
+            if (!string.IsNullOrWhiteSpace(insight.Text))
+            {
+                insightText = insight.Text.Trim();
+            }
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            // The digest is still useful without the AI commentary.
+        }
+
+        var text = insightText is null
+            ? baseText
+            : $"{baseText}\n\nИИ-комментарий:\n{insightText}";
+        foreach (var user in recipients)
+        {
+            if (user.TelegramUserId is not { } chatId)
+            {
+                continue;
+            }
+
+            try
+            {
+                await messenger.SendMessageAsync(chatId, text, cancellationToken);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                // One failed recipient must not stop the digest for others.
+            }
+        }
+    }
+
+    private static string FormatDate(DateOnly date)
+        => date.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
 }

@@ -1,4 +1,5 @@
 using System.Globalization;
+using MpAnalytics.Core.Ai;
 using MpAnalytics.Core.Auth;
 using MpAnalytics.Core.Metrics;
 using MpAnalytics.Core.Reports;
@@ -9,17 +10,23 @@ public sealed class TelegramBotService(
     IAllowlistRepository allowlistRepository,
     SummaryMetricsService metricsService,
     ReportService reportService,
+    IAiAssistant aiAssistant,
     ITelegramMessenger messenger,
     TimeProvider timeProvider)
 {
     public const int DefaultSummaryDays = 7;
     public const int DefaultReportDays = 30;
     public const int MaxDays = 90;
+    public const string EmptyTextHint = "Доступны команды: /start, /summary, /report, /ask, /help.";
+    public const string EmptyAskHint = "Напишите вопрос после команды /ask, например: /ask Почему упала выручка?";
+    public const string LimitExceededText = "Дневной лимит вопросов ИИ исчерпан. Попробуйте завтра.";
+    public const string InvalidQuestionText = "Не удалось обработать вопрос. Уточните формулировку и попробуйте снова.";
 
     private const string HelpText =
         "MP Analytics — аналитика WB и Ozon.\n"
         + "/summary [дней] — сводка P&L за период (по умолчанию 7 дней)\n"
         + "/report [дней] — XLSX-отчёт файлом в чат (по умолчанию 30 дней)\n"
+        + "/ask <вопрос> — спросить ИИ-ассистента по данным (или просто напишите вопрос)\n"
         + "/help — список команд";
 
     public async Task<BotCommandResult> HandleAsync(
@@ -42,12 +49,15 @@ public sealed class TelegramBotService(
         }
 
         var text = update.Text?.Trim();
-        if (string.IsNullOrEmpty(text) || !text.StartsWith('/'))
+        if (string.IsNullOrEmpty(text))
         {
-            await messenger.SendMessageAsync(
-                update.ChatId,
-                "Доступны команды: /start, /summary, /report, /help.",
-                cancellationToken);
+            await messenger.SendMessageAsync(update.ChatId, EmptyTextHint, cancellationToken);
+            return new BotCommandResult(TelegramBotOutcome.Handled, "text", user.Id);
+        }
+
+        if (!text.StartsWith('/'))
+        {
+            await HandleAskAsync(update, user, text, cancellationToken);
             return new BotCommandResult(TelegramBotOutcome.Handled, "text", user.Id);
         }
 
@@ -72,6 +82,9 @@ public sealed class TelegramBotService(
             case "report":
                 await HandleReportAsync(update, user, parts, cancellationToken);
                 return new BotCommandResult(TelegramBotOutcome.Handled, "report", user.Id);
+            case "ask":
+                await HandleAskCommandAsync(update, user, text, cancellationToken);
+                return new BotCommandResult(TelegramBotOutcome.Handled, "ask", user.Id);
             default:
                 await messenger.SendMessageAsync(
                     update.ChatId,
@@ -154,10 +167,77 @@ public sealed class TelegramBotService(
             cancellationToken);
     }
 
+    private async Task HandleAskCommandAsync(
+        TelegramIncomingUpdate update,
+        AllowedUser user,
+        string text,
+        CancellationToken cancellationToken)
+    {
+        var question = ExtractCommandArgument(text);
+        if (string.IsNullOrEmpty(question))
+        {
+            await messenger.SendMessageAsync(update.ChatId, EmptyAskHint, cancellationToken);
+            return;
+        }
+
+        await HandleAskAsync(update, user, question, cancellationToken);
+    }
+
+    private async Task HandleAskAsync(
+        TelegramIncomingUpdate update,
+        AllowedUser user,
+        string question,
+        CancellationToken cancellationToken)
+    {
+        var (from, to) = ResolvePeriod(DefaultSummaryDays);
+        var result = await aiAssistant.AskAsync(
+            new AiAskCommand(
+                user.Id,
+                question,
+                Context: "telegram",
+                from,
+                to,
+                Marketplace: null,
+                NotifyChatId: update.ChatId),
+            cancellationToken);
+        switch (result.Status)
+        {
+            case AiAskStatus.Answered:
+                await messenger.SendMessageAsync(
+                    update.ChatId,
+                    AiTextFormatter.Format(result.Answer!),
+                    cancellationToken);
+                break;
+            case AiAskStatus.LimitExceeded:
+                await messenger.SendMessageAsync(update.ChatId, LimitExceededText, cancellationToken);
+                break;
+            default:
+                await messenger.SendMessageAsync(update.ChatId, InvalidQuestionText, cancellationToken);
+                break;
+        }
+    }
+
     private (DateOnly From, DateOnly To) ResolvePeriod(int days)
     {
         var to = MoscowTime.Today(timeProvider.GetUtcNow());
         return (to.AddDays(-(days - 1)), to);
+    }
+
+    private static string? ExtractCommandArgument(string text)
+    {
+        var index = 0;
+        while (index < text.Length && !char.IsWhiteSpace(text[index]))
+        {
+            index++;
+        }
+
+        if (index >= text.Length)
+        {
+            return null;
+        }
+
+        var argument = text[index..].Trim();
+        return argument.Length == 0 ? null : argument;
     }
 
     private static bool TryParseDays(string[] parts, int defaultDays, out int days)

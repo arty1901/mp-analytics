@@ -2,6 +2,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using MpAnalytics.Core.Accounts;
+using MpAnalytics.Core.Ai;
 using MpAnalytics.Core.Auth;
 using MpAnalytics.Core.Bot;
 using MpAnalytics.Core.Catalog;
@@ -58,6 +59,7 @@ public sealed class SyncSchedulerTests
         services.AddSingleton<IFileStorage>(fileStorage);
         services.AddSingleton<IReportJobEnqueuer>(reportQueue);
         services.AddSingleton<ITelegramMessenger>(messenger);
+        services.AddSingleton<IWeeklyInsightsGenerator>(new FakeWeeklyInsightsGenerator());
         services.AddScoped<SummaryMetricsService>();
         services.AddScoped<ReportService>();
         services.AddScoped<TelegramDigestService>();
@@ -231,5 +233,17 @@ public sealed class SyncSchedulerTests
             CleanupCalled.TrySetResult();
             return Task.FromResult(new SnapshotCleanupResult(0, 0));
         }
+    }
+
+    private sealed class FakeWeeklyInsightsGenerator : IWeeklyInsightsGenerator
+    {
+        public Task<AiInsightResult> GenerateWeeklyInsightsAsync(
+            DateOnly fromDate,
+            DateOnly toDate,
+            CancellationToken cancellationToken)
+            => Task.FromResult(new AiInsightResult(
+                "Инсайт",
+                Fallback: false,
+                new AiTokenUsage(0, 0, 0)));
     }
 }

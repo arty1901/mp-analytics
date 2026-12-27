@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using MpAnalytics.Core.Ai;
 using MpAnalytics.Core.Auth;
 using MpAnalytics.Core.Bot;
 using MpAnalytics.Core.Metrics;
@@ -64,6 +65,7 @@ public static class ReportingServiceCollectionExtensions
             sp.GetRequiredService<IAllowlistRepository>(),
             sp.GetRequiredService<SummaryMetricsService>(),
             sp.GetRequiredService<ReportService>(),
+            sp.GetRequiredService<IWeeklyInsightsGenerator>(),
             sp.GetRequiredService<ITelegramMessenger>(),
             sp.GetRequiredService<TimeProvider>()));
 
