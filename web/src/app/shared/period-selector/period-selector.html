@@ -1,0 +1,31 @@
+<div class="period-selector">
+  <div class="period-presets" role="group" aria-label="Период">
+    @for (option of presetOptions; track option.days) {
+      <button
+        type="button"
+        mat-stroked-button
+        class="preset-button"
+        [class.active]="period().preset === option.days"
+        [attr.aria-pressed]="period().preset === option.days"
+        (click)="selectPreset(option.days)"
+      >
+        {{ option.label }}
+      </button>
+    }
+  </div>
+
+  <div class="period-dates">
+    <label class="period-date">
+      <span>С</span>
+      <input type="date" [value]="period().from" (change)="onFromChange($event)" />
+    </label>
+    <label class="period-date">
+      <span>По</span>
+      <input type="date" [value]="period().to" (change)="onToChange($event)" />
+    </label>
+  </div>
+
+  @if (!valid()) {
+    <p class="period-error" role="alert">Дата начала должна быть не позже даты окончания</p>
+  }
+</div>

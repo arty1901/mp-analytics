@@ -1,0 +1,55 @@
+:host {
+  display: block;
+}
+
+.period-selector {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.period-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.preset-button {
+  min-height: 40px;
+}
+
+.preset-button.active {
+  background: var(--app-nav-active-bg);
+  color: var(--app-nav-active-text);
+  border-color: var(--app-accent);
+}
+
+.period-dates {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.period-date {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--app-hint);
+  font: var(--mat-sys-label-medium);
+}
+
+.period-date input {
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 1px solid var(--app-border);
+  border-radius: 10px;
+  background: var(--app-card-bg);
+  color: var(--app-text);
+  font: var(--mat-sys-body-medium);
+}
+
+.period-error {
+  margin: 0;
+  color: var(--app-error);
+  font: var(--mat-sys-body-small);
+}

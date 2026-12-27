@@ -1,0 +1,16 @@
+:host {
+  display: block;
+}
+
+.line-chart {
+  position: relative;
+  height: 260px;
+}
+
+.line-chart-empty {
+  margin: 0;
+  padding: 24px 0;
+  color: var(--app-hint);
+  font: var(--mat-sys-body-medium);
+  text-align: center;
+}

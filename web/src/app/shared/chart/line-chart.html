@@ -1,0 +1,7 @@
+@if (hasData()) {
+  <div class="line-chart">
+    <canvas #canvas [attr.aria-label]="ariaLabel()" role="img"></canvas>
+  </div>
+} @else {
+  <p class="line-chart-empty">Нет данных за период</p>
+}
