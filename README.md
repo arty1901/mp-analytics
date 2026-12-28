@@ -120,6 +120,21 @@ contribution margin, поставки и приёмка, цены и конку�
 через Telegram-бота вне объёма (webhook принимает только текст); для WB цены
 конкурентов недоступны и показываются честно.
 
+Спринт 8 (v1.0): аудит действий (`audit_log`, `GET /api/v1/audit`, входы,
+настройки, себестоимость, алерты, отчёты и привязки каталога), correlation id
+(`X-Correlation-Id` во входящих/исходящих запросах, scope в JSON-логах и одна
+структурированная запись на запрос), API security headers; production-артефакты
+в `deploy/` (`compose.prod.yaml` с one-shot `migrate`, Caddy TLS/HSTS,
+`env/production.env.example`, `runbook.md`), CLI-режимы API `--migrate` и
+`--allow-user <username>`, запрет dev-заглушек секретов и отключение OpenAPI в
+Production; CSP и `Permissions-Policy` в nginx, отключённый `inlineCritical`
+(production `index.html` без inline-скриптов), прокси `/telegram/webhook`;
+скрипты бэкапа/восстановления/проверки (`backup-db.sh`, `restore-db.sh`,
+`verify-backup.sh`: custom dump, SHA-256, retention 14 дней, проверенное
+восстановление), нагрузочная проверка `scripts/load-check.py`, проверка
+заголовков `scripts/check-security-headers.sh`, CI security-job и CodeQL,
+отчёт приёмки [docs/acceptance.md](docs/acceptance.md) (ADR 0013).
+
 ## Стек
 
 | Слой | Технологии |
@@ -129,7 +144,7 @@ contribution margin, поставки и приёмка, цены и конку�
 | Файлы | S3-совместимое хранилище; локально Silo (см. ADR 0002) |
 | Frontend | Angular 22, Angular Material, Chart.js, Vitest, ESLint, Prettier, hash-роутинг |
 | Тесты | xUnit, Testcontainers, WireMock.Net; Playwright — в следующих спринтах |
-| Инфраструктура | Docker Compose, GitHub Actions, Dependabot |
+| Инфраструктура | Docker Compose, Caddy, GitHub Actions, Dependabot, CodeQL |
 
 ## Структура
 
@@ -150,13 +165,19 @@ backend/
   tests/MpAnalytics.IntegrationTests/
 web/                              Angular 22 Mini App
   Dockerfile                      многоступенчатая сборка Angular → nginx
-  nginx.conf                      раздача статики, proxy /api, /health, /openapi
+  nginx.conf                      статика, CSP/headers, proxy /api, /health,
+                                  /openapi, /telegram/webhook
 backend/Dockerfile                многоступенчатая сборка .NET API
-scripts/                          dev-up.sh, dev-down.sh, seed-demo.sh,
-                                  mini-app-dev-initdata.py, mini-app-dev-harness.js
-compose.yaml                      PostgreSQL 17 + S3 (Silo) + API + web
+deploy/                           production-деплой: compose.prod.yaml, Caddyfile,
+                                  env/production.env.example, runbook.md
+scripts/                          dev-up/down, seed-demo, backup-db, restore-db,
+                                  verify-backup, load-check.py,
+                                  check-security-headers.sh, dev-harness
+compose.yaml                      локальный стек: PostgreSQL 17 + S3 (Silo) + API + web
 .dockerignore                     минимальный контекст сборки образов
-.github/workflows/ci.yml          backend, frontend, compose
+.github/workflows/                ci.yml (backend, frontend, security, compose),
+                                  codeql.yml
+docs/acceptance.md                матрица приёмки v1.0 и результаты проверок
 ```
 
 ## Требования
@@ -164,6 +185,7 @@ compose.yaml                      PostgreSQL 17 + S3 (Silo) + API + web
 - .NET SDK 10.0.401 (зафиксирован в `global.json`);
 - Node.js 24.15+ (зафиксировано в `.nvmrc`);
 - Docker Engine/Desktop с Docker Compose;
+- `bash` и `python3` (для операционных скриптов и load-check);
 - локальный `dotnet-ef` восстанавливается командой `dotnet tool restore`.
 
 ## Быстрый старт
@@ -178,8 +200,9 @@ cp .env.example .env   # необязательно: в compose есть лок�
 
 После старта доступны:
 
-- веб-приложение (nginx): `http://localhost:4200` — раздаёт Angular-сборку и
-  проксирует `/api/`, `/health`, `/openapi/` в API;
+- веб-приложение (nginx): `http://localhost:4200` — раздаёт Angular-сборку с
+  CSP/security headers и проксирует `/api/`, `/health`, `/openapi/`,
+  `/telegram/webhook` в API;
 - API: `http://localhost:5080` (`/health`, `/openapi/v1.json`);
 - PostgreSQL: `localhost:5432` (БД `mp_analytics`, `postgres` / `postgres`);
 - S3 API: `http://localhost:9000`, консоль — `http://localhost:9001`.
@@ -194,6 +217,25 @@ runtime-образы (Alpine .NET/nginx) и `.dockerignore`. Логи:
 `docker compose logs -f api web`; остановка — `./scripts/dev-down.sh`
 (`--volumes` удаляет данные). Только инфраструктура:
 `docker compose up -d --wait postgres s3`.
+
+### Production-деплой (один сервер)
+
+Production-конфигурация лежит в `deploy/`: `compose.prod.yaml` (PostgreSQL,
+one-shot `migrate`, API и web без публикации портов, Caddy 80/443, внешний
+S3), `Caddyfile` (автоматический TLS и HSTS), `env/production.env.example`
+(только заглушки `CHANGE_ME*`) и пошаговый [deploy/runbook.md](deploy/runbook.md)
+(подготовка VM/DNS/S3, Telegram webhook/menu button, `--allow-user`,
+обновление/откат, cron бэкапов и восстановление). Проверка конфигурации без
+секретов:
+
+```bash
+docker compose -f deploy/compose.prod.yaml \
+  --env-file deploy/env/production.env.example config --quiet
+```
+
+`Production` отклоняет dev-заглушки секретов при старте, не регистрирует
+`/api/v1/auth/dev` и `/openapi/`. Реальный публичный деплой в CI не
+выполняется; см. чек-лист и ограничения в [docs/acceptance.md](docs/acceptance.md).
 
 ### Ручной запуск для разработки
 
@@ -221,6 +263,8 @@ Development) — WB- и Ozon-аккаунты с mock-кредами, если �
   Development);
 - `GET http://localhost:5080/api/v1/me` — текущий пользователь по
   `Authorization: Bearer <token>`;
+- `GET http://localhost:5080/api/v1/audit?limit=50` — журнал аудита действий
+  (Bearer, лимит 1..200; записи без секретов и ПДн);
 - `GET/PUT/DELETE http://localhost:5080/api/v1/settings/wb/token` — статус,
   установка/замена (`{ "token": "..." }`) и удаление токена WB (Bearer);
 - `GET/PUT/DELETE http://localhost:5080/api/v1/settings/ozon/credentials` —
@@ -522,14 +566,26 @@ Backend читает стандартные .NET-конфиги; секреты 
 и не подставляются в .NET-конфигурацию.
 
 В Production запуск без `Telegram:BotToken`, `Telegram:WebhookSecret`,
-`Jwt:SigningKey`, `Security:TokenEncryptionKey` или `Storage:AccessKey` /
-`Storage:SecretKey` завершается ошибкой валидации опций. Миграции в
-Development применяются автоматически; в Production их нужно запускать явно.
-При старте API во всех окружениях «зависшие» `sync_runs` со статусом
-`running` и `report_jobs` со статусом `queued`/`running` помечаются `failed`
-до запуска фоновых воркеров.
+`Jwt:SigningKey`, `Security:TokenEncryptionKey`, `Storage:AccessKey` /
+`Storage:SecretKey` или `Ai:ApiKey` (при `Ai:Enabled=true`, `Ai:Mode=Live`)
+завершается ошибкой валидации опций; известные development-заглушки
+(`not-for-production`, `dev-only`, `change-me`, `CHANGE_ME*`, dev-ключ
+шифрования и dev-пароль S3) также отклоняются. Миграции в Development
+применяются автоматически; в Production их выполняет one-shot `migrate`
+(`--migrate`). При старте API во всех окружениях «зависшие» `sync_runs` со
+статусом `running` и `report_jobs` со статусом `queued`/`running` помечаются
+`failed` до запуска фоновых воркеров. Логи API — JSON со scope
+`CorrelationId`; каждый запрос получает/возвращает `X-Correlation-Id` и
+пишет структурированную запись без query string. В Production не
+регистрируются `/api/v1/auth/dev` и `/openapi/`; `/api/*` отдаётся с
+`Cache-Control: no-store`.
 
 ## Миграции
+
+Миграции в Production применяются one-shot сервисом `migrate` из
+`deploy/compose.prod.yaml` (CLI API `dotnet MpAnalytics.Api.dll --migrate`);
+в Development — автоматически при старте. Первый пользователь allowlist в
+Production создаётся командой `--allow-user <username>` (см. runbook).
 
 ```bash
 dotnet ef migrations add <Name> \
@@ -541,6 +597,40 @@ dotnet ef migrations add <Name> \
 Миграции создаются только через EF Core. Сгенерированные файлы сохраняют
 исходную форму (block namespace/BOM) — это исключение настроено в
 `.editorconfig` для папки `Migrations`.
+
+## Бэкапы и восстановление
+
+```bash
+./scripts/backup-db.sh      # pg_dump -Fc, SHA-256, retention 14 дней
+./scripts/verify-backup.sh  # восстановление последнего дампа во временную БД
+./scripts/restore-db.sh backups/mp_analytics_<UTC>.dump --yes
+```
+
+Скрипты работают через Docker Compose (`COMPOSE_FILE=compose.yaml` по
+умолчанию; для prod — `COMPOSE_FILE=deploy/compose.prod.yaml` и
+`COMPOSE_ENV_FILE=deploy/env/production.env`), каталог дампов задаётся
+`BACKUP_DIR` (по умолчанию `backups/`, исключён из git), срок хранения —
+`RETENTION_DAYS`. `restore-db.sh` требует `--yes`, проверяет SHA-256 и
+перезаписывает объекты целевой БД; перед восстановлением остановите `api` и
+`web`. `verify-backup.sh` проверяет checksum, восстанавливает дамп во
+временную БД, сверяет EF-миграции и ключевые таблицы и удаляет временную БД.
+На production-сервере ежедневный cron бэкапа, еженедельная проверка и
+offsite-копирование описаны в [deploy/runbook.md](deploy/runbook.md).
+
+## Нагрузочная и security-проверка
+
+```bash
+./scripts/load-check.py --api-url http://localhost:5080
+./scripts/check-security-headers.sh http://localhost:4200
+dotnet list backend/MpAnalytics.sln package --vulnerable --include-transitive
+cd web && npm audit --omit=dev --audit-level=high
+```
+
+`load-check.py` требует запущенный Development-стенд с данными
+`./scripts/seed-demo.sh`: проверяет p95 всех десяти дашбордов (≤ 5 с для
+`/dashboard/summary`, ≤ 3 с для остальных при concurrency 3), e2e XLSX-отчёт
+и AI-ответ (≤ 30 с). Результаты локального прогона и матрица приёмки —
+в [docs/acceptance.md](docs/acceptance.md).
 
 ## Проверки
 
@@ -566,18 +656,51 @@ npm run build
 
 Интеграционные тесты поднимают PostgreSQL 17 через Testcontainers, поэтому
 нужен запущенный Docker. CI (`.github/workflows/ci.yml`) выполняет эти же
-проверки, валидирует `compose.yaml`, собирает образы `api`/`web`, поднимает
-полный стек и проверяет `/health` и `web`. Локальная проверка образов:
+проверки, аудит NuGet/npm (`security`), валидирует dev- и prod-compose и
+Caddyfile, собирает образы, поднимает полный стек, проверяет CSP/security
+headers, `seed-demo.sh`, `load-check.py` и `backup-db.sh` +
+`verify-backup.sh`; `.github/workflows/codeql.yml` запускает CodeQL для C# и
+TypeScript. Локальная проверка образов и приёмки:
 
 ```bash
 docker compose config --quiet
+docker compose -f deploy/compose.prod.yaml \
+  --env-file deploy/env/production.env.example config --quiet
 docker compose build
 ./scripts/dev-up.sh
 ./scripts/seed-demo.sh
+./scripts/check-security-headers.sh http://localhost:4200
+./scripts/load-check.py --api-url http://localhost:5080
+./scripts/backup-db.sh
+./scripts/verify-backup.sh
 ./scripts/dev-down.sh --volumes
 ```
 
-## Ограничения спринта 7
+## Ограничения v1.0 (приёмка)
+
+Полная матрица FR/NFR, фактические результаты проверок, известные ограничения
+и чек-лист ручной передачи — в [docs/acceptance.md](docs/acceptance.md).
+
+- Аудит действий (`audit_log`, `GET /api/v1/audit`) пишется в ту же БД и не
+  имеет UI/retention; allowlist в v1 управляется CLI-командой `--allow-user`
+  (UI/API управления allowlist нет). Отдельного канала алертов разработчику
+  нет: сбои синхронизации покрываются правилом `sync_failure` с доставкой в
+  Telegram/журналом, плюс warning/error-логи и health-check.
+- Production-артефакты (`deploy/compose.prod.yaml`, `Caddyfile`, runbook)
+  проверяются валидацией конфигурации и тестами, но публичный TLS-деплой на
+  реальном сервере/домене и реальный Telegram iOS/Android/Desktop в этом
+  окружении не выполнялись. CSP для Telegram-скрипта и iframe настроена, но
+  требует проверки в реальном клиенте; `style-src` допускает `'unsafe-inline'`
+  из-за Angular Material, скрипты ограничены `'self'` и `https://telegram.org`.
+- Бэкапы по умолчанию лежат на хосте (retention 14 дней, SHA-256, проверенное
+  восстановление); offsite-копирование и cron на сервере настраивает
+  оператор по runbook. Внешний S3 и lifecycle `reports/` в Production
+  создаются заранее оператором.
+- Нагрузочные цифры NFR-2 получены на локальном Docker/Development с
+  mock-данными и mock-ИИ; на production-железе и с live-провайдерами нужен
+  отдельный замер.
+- Ниже — ограничения функциональности, унаследованные с sprint 7 (сводка
+  P&L, live-контракты WB/Ozon/DeepSeek, Mini App, отчёты, бот, S3).
 
 - Сводка P&L намеренно остаётся валовой (`gmv_bought − cogs`): комиссия,
   логистика, хранение, эквайринг, штрафы, удержания, сверка и contribution
@@ -628,14 +751,13 @@ docker compose build
   пояснением, без фиктивных контролов.
 - Сессия Mini App хранится только в памяти: перезагрузка страницы повторно
   авторизует по `initData` (пока он валиден, 24 часа). Реальный
-  Telegram-клиент/устройство и публичный HTTPS-туннель не проверялись —
-  локальная демонстрация использует браузерный harness и dev `initData`, а
-  контракт `window.Telegram.WebApp` покрыт unit-тестами. Полный стек
-  собирается и запускается через Docker Compose (ADR 0012), `web` раздаётся
-  nginx с proxy `/api`, `/health`, `/openapi`; публичного TLS/Caddy,
-  `compose.prod.yaml` и CSP для Telegram iframe нет. Compose по умолчанию
-  использует Development и dev-заглушки секретов — для Production их нужно
-  заменить, как указано в `.env.example`.
+  Telegram-клиент/устройство не проверялся — локальная демонстрация
+  использует браузерный harness и dev `initData`, а контракт
+  `window.Telegram.WebApp` покрыт unit-тестами. Production-конфигурация
+  (`deploy/compose.prod.yaml`, Caddy TLS, CSP) добавлена в ADR 0013 и
+  проверена валидацией; публичный деплой требует ручной проверки по
+  `deploy/runbook.md`. Локальный `compose.yaml` по умолчанию использует
+  Development и dev-заглушки секретов — для Production их нужно заменить.
 - Отчёты поддерживают типы `summary`, `assortment`, `stocks`, `ads`,
   `funnel`, `reviews`, `search`, `finance`, `supplies`, `prices`
   (WB/Ozon/оба) и фильтры дашбордов; фоновая очередь отчётов, Quartz job
@@ -675,8 +797,11 @@ docker compose build
 - [docs/tasks/sprint-5.md](docs/tasks/sprint-5.md) — план спринта 5;
 - [docs/tasks/sprint-6.md](docs/tasks/sprint-6.md) — план спринта 6;
 - [docs/tasks/sprint-7.md](docs/tasks/sprint-7.md) — план спринта 7;
+- [docs/tasks/sprint-8.md](docs/tasks/sprint-8.md) — план спринта 8 (v1.0);
+- [docs/acceptance.md](docs/acceptance.md) — матрица приёмки v1.0 и результаты проверок;
+- [deploy/runbook.md](deploy/runbook.md) — production-деплой, бэкапы и эксплуатация;
 - [docs/metrics.md](docs/metrics.md) — реестр метрик, правила дашбордов, COGS и алертов;
 - [docs/ai.md](docs/ai.md) — ИИ-слой: инструменты, guardrails, конфиг и eval;
-- [docs/adr/](docs/adr/) — принятые архитектурные решения (0001–0012);
+- [docs/adr/](docs/adr/) — принятые архитектурные решения (0001–0013);
 - [AGENTS.md](AGENTS.md) — правила работы для AI-агентов;
 - [CHANGELOG.md](CHANGELOG.md) — история изменений.

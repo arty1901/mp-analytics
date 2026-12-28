@@ -2,12 +2,12 @@
 
 | | |
 |---|---|
-| Версия | 1.1 |
-| Дата | 2026-12-26 |
-| Статус | Зафиксировано, к реализации |
+| Версия | 1.3 |
+| Дата | 2026-12-28 |
+| Статус | v1.0 реализована; передача |
 | Репозиторий | `mp-analytics` (монорепо) |
 | Бот | @vladawbbot (один на WB и Ozon) |
-| Хостинг | локальная разработка; прод — РФ (позже) |
+| Хостинг | локальная разработка; прод — РФ, 1 VM, Docker Compose + Caddy |
 
 Документ — единый источник правды (Source of Truth) по ФТ, требованиям, архитектуре, подходам и плану. При изменениях — обновлять документ и фиксировать значимые решения в `docs/adr/`.
 
@@ -352,7 +352,22 @@ Telegram Mini App (Angular) ──HTTPS/REST──┐
 - Dev-auth: `/api/v1/auth/dev` только в Development.
 - Демо-данные и mock-коннекторы для разработки без токенов.
 - Проверка в реальном Telegram — после появления токена бота: HTTPS-туннель (cloudflared), webhook и menu button на туннельный URL.
-- Прод-задел в репозитории: многоступенчатые `backend/Dockerfile` и `web/Dockerfile` (Angular → nginx), `compose.prod.yaml`, `Caddyfile`, `deploy/runbook.md`. Появится сервер — деплой за вечер.
+- Production-артефакты (ADR 0013): `deploy/compose.prod.yaml` (PostgreSQL,
+  one-shot `migrate`, API и web во внутренней сети, Caddy 80/443, внешний S3),
+  `deploy/Caddyfile` (TLS/HSTS), `deploy/env/production.env.example` (только
+  заглушки), `deploy/runbook.md`; CLI API `--migrate` и `--allow-user`;
+  production-валидация отклоняет development-заглушки секретов; OpenAPI и
+  dev-auth в Production не регистрируются.
+- Бэкапы и восстановление (NFR-6): `scripts/backup-db.sh` (pg_dump custom,
+  SHA-256, retention 14 дней), `scripts/restore-db.sh`,
+  `scripts/verify-backup.sh` (восстановление во временную БД); cron и
+  offsite-копирование — в `deploy/runbook.md`, CI проверяет backup/verify.
+- CSP и security-заголовки Mini App отдаёт nginx (`web/nginx.conf`):
+  `script-src 'self' https://telegram.org`, `frame-ancestors` Telegram,
+  `Permissions-Policy`, `/telegram/webhook` proxy; production-сборка Angular
+  без inline-скриптов (`inlineCritical: false`). Аудит действий —
+  `audit_log`/`GET /api/v1/audit`, correlation id — `X-Correlation-Id` и scope
+  в JSON-логах (ADR 0013).
 
 ---
 
@@ -502,9 +517,10 @@ Telegram Mini App (Angular) ──HTTPS/REST──┐
 
 ```
 mp-analytics/
-├── docs/ (PLAN.md, adr/, metrics.md, tasks/, deploy.md)
-├── scripts/ (dev-up.sh, seed-demo.sh, gen-api-client.sh)
-├── deploy/ (Dockerfile, compose.prod.yaml, Caddyfile, env/, runbook.md)
+├── docs/ (PLAN.md, adr/, metrics.md, tasks/, acceptance.md)
+├── scripts/ (dev-up.sh, seed-demo.sh, backup-db.sh, restore-db.sh,
+│            verify-backup.sh, check-security-headers.sh, load-check.py)
+├── deploy/ (compose.prod.yaml, Caddyfile, env/, runbook.md)
 ├── compose.yaml
 ├── backend/
 │   ├── MpAnalytics.sln, Directory.Build.props, Directory.Packages.props
@@ -512,7 +528,7 @@ mp-analytics/
 │   └── tests/MpAnalytics.{UnitTests,IntegrationTests}
 ├── web/                      # Angular 22
 │   └── src/app/{core,shared,layout,features}
-└── .github/workflows/ci.yml
+└── .github/workflows/ (ci.yml, codeql.yml)
 ```
 
 ## Приложение B. Глоссарий
@@ -533,3 +549,4 @@ mp-analytics/
 | 1.0 | 2026-12-26 | Первая зафиксированная версия: ФТ, НФТ, архитектура, ИИ, подходы, план |
 | 1.1 | 2026-12-26 | Локальное S3-хранилище — Silo вместо MinIO (ADR 0002); исправлена ссылка на PLAN.md в структуре |
 | 1.2 | 2026-12-27 | Полный стек в Docker Compose (API + web + PostgreSQL + Silo) и оптимизированная сборка образов (ADR 0012) |
+| 1.3 | 2026-12-28 | v1.0: production Compose/Caddy/runbook, backup/restore, аудит и correlation id, CSP/security headers, load-check и приёмка (ADR 0013) |

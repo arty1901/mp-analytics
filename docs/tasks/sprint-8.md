@@ -1,10 +1,10 @@
 # Sprint 8 Implementation Plan — v1.0: безопасность, бэкапы, деплой и приёмка
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use `executing-plans` to
-> implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for
+> implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for
 > tracking.
 
-**Статус:** в работе; ветка `chore/sprint-8-v1`.
+**Статус:** выполнено; ветка `chore/sprint-8-v1`.
 
 **Goal:** довести продукт до версии 1.0 и передачи: закрыть пробелы
 безопасности и наблюдаемости (аудит действий, correlation id, CSP, проверка
@@ -47,113 +47,113 @@ bash, Python 3 stdlib, GitHub Actions.
 
 ### 1. Аудит действий, correlation id и наблюдаемость
 
-- [ ] `Core/Audit`: `AuditLogEntry` (`Guid` v7, `actor_user_id?`, `action`,
+- [x] `Core/Audit`: `AuditLogEntry` (`Guid` v7, `actor_user_id?`, `action`,
   `entity_type?`, `entity_id?`, `details?`, `correlation_id?`,
   `occurred_at`), `AuditActions`, `IAuditLogRepository`.
-- [ ] EF-конфигурация `audit_log`, миграция `AddAuditLog`, репозиторий,
+- [x] EF-конфигурация `audit_log`, миграция `AddAuditLog`, репозиторий,
   DI-регистрация; индексы по `occurred_at` и `actor_user_id`.
-- [ ] API: `AuditLogger` и `GET /api/v1/audit?limit=` (Bearer, 1..200,
+- [x] API: `AuditLogger` и `GET /api/v1/audit?limit=` (Bearer, 1..200,
   по умолчанию 50). Хуки: входы Telegram/dev (успех/отказ/ошибка),
   обновление/удаление токена WB и ключей Ozon, изменение/импорт
   себестоимости, CRUD правил алертов, создание отчёта, мутации привязок
   каталога. Без секретов, `initData`, JWT и ПДн.
-- [ ] `RequestContextMiddleware`: принимает безопасный
+- [x] `RequestContextMiddleware`: принимает безопасный
   `X-Correlation-Id` (`[A-Za-z0-9._-]{1,64}`) или генерирует новый,
   проставляет `HttpContext.TraceIdentifier` и заголовок ответа; JSON-логи
   консоли включают scope с `CorrelationId`; одна структурированная запись
   на запрос (метод, путь без query, статус, длительность).
-- [ ] API-заголовки для всех ответов: `X-Content-Type-Options: nosniff`,
+- [x] API-заголовки для всех ответов: `X-Content-Type-Options: nosniff`,
   `Referrer-Policy: strict-origin-when-cross-origin`, для `/api/*` —
   `Cache-Control: no-store`.
-- [ ] Интеграционные тесты: аудит входа/отказов/действий и чтение журнала;
+- [x] Интеграционные тесты: аудит входа/отказов/действий и чтение журнала;
   корреляция входящего/некорректного заголовка; заголовки безопасности;
   JSON-формат логов со scopes.
 
 ### 2. Production-деплой: Compose, Caddy, миграции и bootstrap allowlist
 
-- [ ] CLI-режимы API `--migrate` и `--allow-user <username>` (до старта
+- [x] CLI-режимы API `--migrate` и `--allow-user <username>` (до старта
   хоста, без запуска фоновых задач): парсер аргументов, применение миграций
   к пустой БД, идемпотентное создание пользователя allowlist; unit- и
   интеграционные тесты на временной БД.
-- [ ] Production-валидация секретов: при `Production` отклонять
+- [x] Production-валидация секретов: при `Production` отклонять
   development-заглушки (`not-for-production`, `dev-only`, `change-me`,
   известный dev-ключ шифрования, dev-пароль S3) с понятными ошибками;
   тест на отказ запуска production-хоста с заглушками.
-- [ ] `deploy/compose.prod.yaml`: PostgreSQL 17 без публикации портов,
+- [x] `deploy/compose.prod.yaml`: PostgreSQL 17 без публикации портов,
   one-shot `migrate`, внутренние `api` и `web`, Caddy на 80/443, внешний
   S3, обязательные переменные через `${VAR:?}`, healthcheck’и,
   `restart: unless-stopped`, именованные volumes для БД и Caddy.
-- [ ] `deploy/Caddyfile`: автоматический TLS, HSTS, reverse proxy на `web`;
+- [x] `deploy/Caddyfile`: автоматический TLS, HSTS, reverse proxy на `web`;
   `deploy/env/production.env.example` с комментариями и заглушками без
   секретов; `.gitignore` исключает `deploy/env/*.env` и `backups/`.
-- [ ] `deploy/runbook.md`: подготовка VM/DNS/S3, env, первый деплой,
+- [x] `deploy/runbook.md`: подготовка VM/DNS/S3, env, первый деплой,
   миграции, allowlist, webhook и menu button Telegram, health-check,
   обновление/откат, TLS, логи, cron бэкапов, восстановление, чек-лист
   безопасности.
-- [ ] Проверка `docker compose -f deploy/compose.prod.yaml --env-file
+- [x] Проверка `docker compose -f deploy/compose.prod.yaml --env-file
   deploy/env/production.env.example config --quiet` и `caddy validate`;
   включить валидацию prod-compose в CI.
 
 ### 3. Резервное копирование и проверенное восстановление
 
-- [ ] `scripts/backup-db.sh`: `pg_dump -Fc --no-owner --no-privileges` через
+- [x] `scripts/backup-db.sh`: `pg_dump -Fc --no-owner --no-privileges` через
   compose, атомарная запись, проверка читаемости `pg_restore --list`,
   SHA-256 контрольная сумма, права `600`, retention 14 дней
   (`RETENTION_DAYS`), поддержка `COMPOSE_FILE`/`COMPOSE_ENV_FILE`/
   `BACKUP_DIR`.
-- [ ] `scripts/restore-db.sh <file> --yes`: проверка checksum, остановка
+- [x] `scripts/restore-db.sh <file> --yes`: проверка checksum, остановка
   при несоответствии, восстановление в целевую БД контейнера postgres с
   `--clean --if-exists --no-owner --no-privileges --exit-on-error`.
-- [ ] `scripts/verify-backup.sh [file]`: берёт последний дамп, проверяет
+- [x] `scripts/verify-backup.sh [file]`: берёт последний дамп, проверяет
   checksum, создаёт временную БД, восстанавливает дамп, проверяет наличие
   миграций EF и ключевых таблиц, удаляет временную БД в `trap`.
-- [ ] Прогон на локальном compose-стеке: seed → backup → verify; проверка
+- [x] Прогон на локальном compose-стеке: seed → backup → verify; проверка
   отказов (битый checksum, пустой файл); CI запускает backup + verify
   после seed.
-- [ ] Инструкции cron (ежедневный бэкап и еженедельная проверка) и
+- [x] Инструкции cron (ежедневный бэкап и еженедельная проверка) и
   offsite-копирование — в runbook и README.
 
 ### 4. Security-усиление: CSP, заголовки, прокси и аудит зависимостей
 
-- [ ] `web/nginx.conf`: CSP `default-src 'self'`; `script-src 'self'
+- [x] `web/nginx.conf`: CSP `default-src 'self'`; `script-src 'self'
   https://telegram.org`; `style-src 'self' 'unsafe-inline'` (Angular
   Material); `connect-src 'self' https://api.telegram.org`;
   `frame-ancestors 'self' https://web.telegram.org https://*.telegram.org`;
   `object-src 'none'`; `base-uri 'self'`; `form-action 'self'`;
   `Permissions-Policy`; прокси `/telegram/webhook` на API.
-- [ ] `web/angular.json`: отключить `inlineCritical`, чтобы production
+- [x] `web/angular.json`: отключить `inlineCritical`, чтобы production
   `index.html` не содержал inline-скриптов и CSP работал без
   `script-src 'unsafe-inline'`; проверить `npm run build` и отсутствие
   inline `<script>`/`style` в `index.html`.
-- [ ] Проверка заголовков через `curl`/скрипт на compose-стеке и в CI.
-- [ ] `dotnet list backend/MpAnalytics.sln package --vulnerable
+- [x] Проверка заголовков через `curl`/скрипт на compose-стеке и в CI.
+- [x] `dotnet list backend/MpAnalytics.sln package --vulnerable
   --include-transitive` и `npm audit --omit=dev --audit-level=high` —
   чистые; добавить security job в CI; добавить workflow CodeQL для
   `csharp` и `javascript-typescript`.
 
 ### 5. Нагрузочная проверка и приёмка
 
-- [ ] `scripts/load-check.py` (stdlib): dev-auth, warm-up, запросы к
+- [x] `scripts/load-check.py` (stdlib): dev-auth, warm-up, запросы к
   `/dashboard/summary` (≤ 5 с p95) и всем девяти дашбордам (≤ 3 с p95) в
   пуле до 3 конкурентных клиентов, замер p50/p95/max и ошибочных ответов;
   e2e-отчёт XLSX (≤ 30 с) и один AI-вопрос (≤ 30 с); ненулевой exit при
   превышении порога.
-- [ ] Прогон на compose-стеке после `./scripts/seed-demo.sh`; результаты
+- [x] Прогон на compose-стеке после `./scripts/seed-demo.sh`; результаты
   зафиксированы в `docs/acceptance.md`.
-- [ ] `docs/acceptance.md`: матрица FR/NFR, результаты тестов, security-
+- [x] `docs/acceptance.md`: матрица FR/NFR, результаты тестов, security-
   проверки, бэкапа/восстановления, нагрузочной проверки, ограничения и
   чек-лист передачи v1.0 (включая непроверенные live-контракты и реальный
   Telegram).
 
 ### 6. Документация, CI и финальная проверка
 
-- [ ] `README.md`: Sprint 8, production-деплой и runbook, бэкапы,
+- [x] `README.md`: Sprint 8, production-деплой и runbook, бэкапы,
   load-check, CSP/заголовки, ограничения, документация.
-- [ ] `CHANGELOG.md`, `docs/PLAN.md` (версия 1.3, история, 8.4, структура
+- [x] `CHANGELOG.md`, `docs/PLAN.md` (версия 1.3, история, 8.4, структура
   `deploy/`), `docs/adr/README.md` (ADR 0013).
-- [ ] CI: production compose validation, seed + load-check + CSP headers +
+- [x] CI: production compose validation, seed + load-check + CSP headers +
   backup/verify, security job, CodeQL.
-- [ ] Финальная проверка: backend build/test/format/EF pending, frontend
+- [x] Финальная проверка: backend build/test/format/EF pending, frontend
   lint/format/test/build, `docker compose config/build/up` + seed + smoke +
   load-check + backup/verify, prod compose config/Caddy validate, аудит
   зависимостей и секретов (`git diff --check`, grep на заглушки/секреты).

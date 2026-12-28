@@ -69,6 +69,39 @@ jobs:
         run: npm test -- --watch=false
       - name: Build
         run: npm run build
+      - name: Verify production index has no inline scripts
+        run: |
+          set -euo pipefail
+          index="dist/mp-analytics-web/browser/index.html"
+          ! grep -Ei '<script[^>]*>[^<[:space:]]' "$index"
+          grep -Fq 'https://telegram.org/js/telegram-web-app.js' "$index"
+
+  security:
+    name: Security audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - name: Restore backend packages
+        run: dotnet restore backend/MpAnalytics.sln
+      - name: Audit NuGet packages
+        run: |
+          set -euo pipefail
+          output="$(dotnet list backend/MpAnalytics.sln package --vulnerable --include-transitive)"
+          printf '%s\n' "$output"
+          if grep -qi "has the following vulnerable packages" <<<"$output"; then
+            echo "Найдены уязвимые NuGet-пакеты." >&2
+            exit 1
+          fi
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Audit npm production dependencies
+        working-directory: web
+        run: npm audit --omit=dev --audit-level=high
 
   compose:
     name: Compose stack
@@ -78,16 +111,32 @@ jobs:
       - uses: actions/checkout@v7
       - name: Validate compose.yaml
         run: docker compose config --quiet
+      - name: Validate production compose file
+        run: docker compose -f deploy/compose.prod.yaml --env-file deploy/env/production.env.example config --quiet
+      - name: Validate Caddyfile
+        run: >-
+          docker run --rm -e DOMAIN=analytics.example.ru
+          -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro"
+          caddy:2.10-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
       - name: Build images
         run: docker compose build
       - name: Start full stack
         run: docker compose up -d --wait
-      - name: Smoke check API and web
+      - name: Smoke check API, security headers and demo seed
         run: |
           curl -fsS http://localhost:5080/health
           curl -fsS http://localhost:4200/nginx-health
           curl -fsS http://localhost:4200/health
-          curl -fsS -I http://localhost:4200/
+          ./scripts/check-security-headers.sh http://localhost:4200
+          ./scripts/seed-demo.sh
+      - name: Load check
+        run: ./scripts/load-check.py --api-url http://localhost:5080 --iterations 3 --concurrency 2
+      - name: Backup and verify restore
+        env:
+          BACKUP_DIR: ${{ runner.temp }}/mp-analytics-backups
+        run: |
+          ./scripts/backup-db.sh
+          ./scripts/verify-backup.sh
       - name: Stop stack
         if: always()
         run: docker compose down --volumes

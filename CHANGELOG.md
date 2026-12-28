@@ -362,6 +362,44 @@
   хранилище по внутреннему адресу, а presigned-ссылки подписывает отдельным
   S3-клиентом на внешний адрес (`S3_PUBLIC_ENDPOINT` в compose); валидация
   опции и unit-тесты presign/fallback/валидации.
+- Спринт 8 (v1.0, ADR 0013): план `docs/tasks/sprint-8.md`, отчёт приёмки
+  `docs/acceptance.md`, production-артефакты `deploy/` (`compose.prod.yaml` с
+  PostgreSQL/API/web во внутренней сети, one-shot `migrate`, Caddy TLS/HSTS,
+  внешним S3, обязательными `${VAR:?}` и ротацией логов; `Caddyfile`;
+  `env/production.env.example`; `runbook.md`).
+- Аудит действий: миграция `AddAuditLog`, таблица `audit_log` (`Guid` v7,
+  индексы по времени и actor), `AuditLogEntry`/`IAuditLogRepository`,
+  `AuditLogger`; записываются входы Telegram/dev (успех/отказ/ошибка), токены
+  WB/Ozon, себестоимость и импорт, CRUD алертов, создание отчёта и мутации
+  каталога; чтение `GET /api/v1/audit?limit=` (Bearer, 1..200). Секреты,
+  `initData`, JWT и ПДн в журнал не попадают.
+- Наблюдаемость: `RequestContextMiddleware` с валидируемым/генерируемым
+  `X-Correlation-Id`, `TraceIdentifier`, scope `CorrelationId` в JSON-логах
+  (`IncludeScopes=true`), структурированная запись на запрос без query string;
+  API-заголовки `X-Content-Type-Options`, `Referrer-Policy`, `Cache-Control:
+  no-store` для `/api/*`.
+- Production-режимы API: CLI `--migrate` (EF-миграции) и
+  `--allow-user <username>` (идемпотентный bootstrap allowlist с аудитом);
+  production-валидация отклоняет development-заглушки Telegram/JWT/
+  TokenEncryptionKey/Storage/AI; `/openapi/` и `/api/v1/auth/dev` в Production
+  не регистрируются.
+- CSP/security: nginx `Content-Security-Policy` (`script-src 'self'
+  https://telegram.org`, `style-src 'self' 'unsafe-inline'`, `frame-src`/
+  `frame-ancestors` с Telegram, `object-src 'none'`, `base-uri 'self'`,
+  `form-action 'self'`), `Permissions-Policy`, прокси `/telegram/webhook`,
+  скрытие дублирующихся заголовков API; production-сборка Angular с
+  `inlineCritical: false` (в `index.html` нет inline-скриптов);
+  `scripts/check-security-headers.sh`.
+- Бэкапы/восстановление: `scripts/backup-db.sh` (`pg_dump -Fc`, проверка
+  `pg_restore --list`, SHA-256, права 600, retention 14 дней),
+  `scripts/restore-db.sh` (`--yes`, checksum, `--clean --if-exists
+  --exit-on-error`), `scripts/verify-backup.sh` (восстановление во временную
+  БД, проверка миграций/ключевых таблиц), `scripts/lib/backup-common.sh`,
+  `.gitignore` для `backups/`, `deploy/env/*.env`.
+- Нагрузка и CI: `scripts/load-check.py` (p95 всех дашбордов, `/summary`,
+  e2e XLSX, AI-ответ), security-job с NuGet/npm audit, CodeQL workflow,
+  Dependabot для Docker; CI compose-job валидирует prod-compose и Caddyfile,
+  проверяет CSP-заголовки, seed, load smoke, backup и verify.
 
 ### Fixed
 
@@ -389,6 +427,9 @@
   `formatCompactMoney`; график получает цвета темы и текстовую таблицу
   значений; таблицы сводки — `caption`/`scope`, закреплённые колонки и
   ellipsis.
+- `docs/PLAN.md` обновлён до версии 1.3 (статус v1.0, production-деплой,
+  бэкапы, аудит/CSP и приёмка, ADR 0013); добавлены `deploy/runbook.md`,
+  `docs/acceptance.md`; README и ADR-индекс актуализированы.
 
 ### Security
 
@@ -413,6 +454,12 @@
   строк и хранит до 200 ошибок, тело запроса ограничено 4 МиБ; при сбое
   доставки алерта сохраняется безопасный `deliveryError`, получатели не
   логируются; входящие файлы через Telegram-бота не принимаются.
+- Спринт 8: аудит без секретов/JWT/`initData`/ПДн; JSON-логи с correlation id,
+  CSP без inline-скриптов, nginx security-заголовки, `/api/*` `no-store`,
+  OpenAPI и dev-auth отключены в Production; production-валидация секретов
+  отклоняет dev-заглушки и `CHANGE_ME*`; Docker-образ API получил
+  `krb5-libs` для чистых логов Npgsql; `restore-db.sh` проверяет SHA-256 и
+  требует `--yes`; CI проверяет prod-compose, CSP, load-check и backup/verify.
 
 ### Changed
 
