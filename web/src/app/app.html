@@ -1,4 +1,4 @@
-@if (telegram.isMiniApp()) {
+@if (telegram.isMiniApp() || devAuthEnabled) {
   <router-outlet />
 } @else {
   <main class="outside-telegram">

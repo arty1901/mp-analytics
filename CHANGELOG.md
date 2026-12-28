@@ -486,13 +486,24 @@
 
 ### Changed
 
-- `docs/PLAN.md` обновлён до версий 1.4–1.5: TTL presigned-ссылок 1 ч
+- В development-сборке Angular вне Telegram автоматически открывается полный
+  интерфейс: `App`/`authGuard` не требуют `isMiniApp`, `AuthService` и
+  `authInterceptor` входят и переавторизуются через Development-only
+  `POST /api/v1/auth/dev` без проверки `initData`/allowlist (ADR 0016);
+  environment заменяется на production через `fileReplacements`, поэтому
+  `npm run build` и `deploy/compose.prod.yaml` сохраняют строгую проверку и
+  заглушку вне Telegram. `web/Dockerfile` принимает
+  `ANGULAR_CONFIGURATION`, локальный `compose.yaml` собирает `development`;
+  dev-сборка использует `index.development.html` без внешнего Telegram SDK,
+  чтобы запуск не блокировался недоступностью telegram.org. Обновлены
+  `docs/PLAN.md` (FR-1.6, история 1.6), README и ADR 0016.
+- `docs/PLAN.md` обновлён до версий 1.4–1.6: TTL presigned-ссылок 1 ч
   (FR-9.2), формат отображаемых дат `дд.мм.гггг` в разделе 2 и NFR-8 (API/БД
   остаются ISO `yyyy-MM-dd`); добавлены ADR 0015 и запись в индексе ADR,
   актуализированы README, `deploy/runbook.md`, `docs/ai.md` и
   `docs/acceptance.md`; dev/prod Compose разделены по именам проектов и
   томам; nginx кэширует хешированные ассеты как `immutable`; backend-тесты —
-  570 unit + 271 integration, frontend — 228 тестов.
+  570 unit + 271 integration, frontend — 233 теста.
 - По итогам ревью (ADR 0008): `GET /api/v1/reports` больше не возвращает
   presigned-ссылки; `SyncStatusService` отдаёт лёгкий `SyncAccount` без кредов;
   `PeriodSelector` и `SummaryPage` используют строгую валидацию периода;

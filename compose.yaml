@@ -96,6 +96,8 @@ services:
     build:
       context: .
       dockerfile: web/Dockerfile
+      args:
+        ANGULAR_CONFIGURATION: development
     image: mp-analytics-web:local
     restart: unless-stopped
     ports:

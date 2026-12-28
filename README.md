@@ -210,7 +210,8 @@ cp .env.example .env   # необязательно: в compose есть лок�
 
 После старта доступны:
 
-- веб-приложение (nginx): `http://localhost:4200` — раздаёт Angular-сборку с
+- веб-приложение (nginx): `http://localhost:4200` — раздаёт development-сборку
+  Angular (полный интерфейс открывается вне Telegram через dev-вход) с
   CSP/security headers и проксирует `/api/`, `/health`, `/openapi/`,
   `/telegram/webhook` в API;
 - API: `http://localhost:5080` (`/health`, `/openapi/v1.json`);
@@ -454,10 +455,15 @@ npm start
 ```
 
 Angular dev server — `http://localhost:4200`, запросы `/api` и `/health`
-проксируются на `http://localhost:5080` (`web/proxy.conf.json`). Вне
-Telegram приложение показывает заглушку «Откройте приложение через
-Telegram»; внутри Telegram — вкладки «Сводка», «Дашборды», «Отчёты»,
-«Настройки» и «ИИ» с входом по `initData`. «Дашборды» открывают хаб с девятью
+проксируются на `http://localhost:5080` (`web/proxy.conf.json`). В
+development-сборке приложение автоматически входит через
+Development-only `POST /api/v1/auth/dev` и открывает полный интерфейс даже
+вне Telegram: проверка `initData`/allowlist на фронтенде не выполняется.
+Production-сборка (`npm run build`) заменяет environment на
+`environment.production.ts` (`devAuth: false`) и сохраняет строгую проверку
+`initData` и заглушку «Откройте приложение через Telegram» вне Telegram;
+`/api/v1/auth/dev` в Production не регистрируется. Внутри Telegram —
+вкладки «Сводка», «Дашборды», «Отчёты», «Настройки» и «ИИ». «Дашборды» открывают хаб с девятью
 экранами: «Ассортимент», «Стоки», «Реклама», «Воронка», «Отзывы и вопросы»,
 «Поиск», «Финансы», «Поставки», «Цены и конкуренты» (общий компонент фильтров,
 графики, таблицы, drill-down, экспорт XLSX, кнопка «Спросить ИИ»); шесть новых
@@ -481,42 +487,35 @@ Telegram»; внутри Telegram — вкладки «Сводка», «Даш�
 ./scripts/seed-demo.sh
 ```
 
-Контейнер `web` раздаёт production-сборку на `http://localhost:4200`; для
-локального браузерного harness с `window.Telegram.WebApp` остановите его и
-запустите Angular dev server с тем же proxy на API:
+Контейнер `web` собирается с `ANGULAR_CONFIGURATION=development` и раздаёт
+dev-сборку на `http://localhost:4200`; приложение само вызывает
+`POST /api/v1/auth/dev`, получает JWT для Development-пользователя `dev` и
+открывает полный интерфейс без Telegram. То же работает при ручном запуске
+`cd web && npm ci && npm start` (API должен быть на `http://localhost:5080`).
 
-```bash
-docker compose stop web
-cd web && npm ci && npm start
-```
-
-Затем временно подмените `window.Telegram.WebApp`, чтобы приложение
-поверило, что открыто в Telegram:
+Браузерный harness нужен только для имитации Telegram-темы, `BackButton` и
+`start_param`; авторизация через него не требуется:
 
 1. Скопируйте dev-harness в `web/public/`:
    `cp scripts/mini-app-dev-harness.js web/public/dev-telegram-harness.js`.
-2. В `web/src/index.html` временно замените подключение
-   `https://telegram.org/js/telegram-web-app.js` на
-   `<script src="dev-telegram-harness.js"></script>`.
-3. Сгенерируйте валидный `initData` для Development-бота (пользователь `dev`)
-   и URL-кодируйте его для query-параметра:
-
-```bash
-INIT_DATA=$(python3 scripts/mini-app-dev-initdata.py)
-ENCODED=$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$INIT_DATA")
-echo "http://localhost:4200/?tgInitData=${ENCODED}#/summary"
-```
-
-Откройте напечатанный URL. Дополнительные query-параметры harness:
-`tgTheme=dark` — тёмная тема, `tgStartParam=summary|dashboards|assortment|stocks|ads|funnel|reviews|search|finance|supplies|prices|reports|costs|ai|settings` —
-deep-link (например, `...&tgTheme=dark&tgStartParam=finance#/summary`). Скрипт
-имитирует `ready`/`expand`, `themeChanged` (`window.__setTelegramTheme`),
-`BackButton` (`window.__telegramBackShown`). Это только локальный dev-стенд:
-`initData` в URL не используется в production. После демонстрации удалите
-`web/public/dev-telegram-harness.js` и верните `web/src/index.html`
-(`git checkout -- web/src/index.html`). В реальном Telegram Mini App
-открывается по HTTPS-адресу из BotFather; регистрация и публичный туннель в
-спринт 4 не входят.
+2. В `web/src/index.development.html` временно добавьте перед `</head>`
+   строку `<script src="dev-telegram-harness.js"></script>` (development-сборка
+   не подключает внешний `telegram.org`, чтобы локальный запуск не зависел от
+   его доступности).
+3. Откройте `http://localhost:4200/?tgInitData=dev#/summary` (в dev-режиме
+   подпись `initData` не проверяется; параметр нужен только чтобы harness
+   включил Telegram-тему/кнопку «Назад»). Дополнительные query-параметры:
+   `tgTheme=dark` — тёмная тема, `tgStartParam=summary|dashboards|assortment|stocks|ads|funnel|reviews|search|finance|supplies|prices|reports|costs|ai|settings` —
+   deep-link (например, `...&tgTheme=dark&tgStartParam=finance#/summary`).
+   Скрипт имитирует `ready`/`expand`, `themeChanged`
+   (`window.__setTelegramTheme`), `BackButton` (`window.__telegramBackShown`).
+   Для проверки реального `/api/v1/auth/telegram` можно сгенерировать валидный
+   `initData` скриптом `scripts/mini-app-dev-initdata.py` и передать его в
+   `tgInitData`. После демонстрации удалите
+   `web/public/dev-telegram-harness.js` и верните `web/src/index.development.html`
+   (`git checkout -- web/src/index.development.html`). В реальном Telegram Mini App
+   открывается по HTTPS-адресу из BotFather; регистрация и публичный туннель в
+   спринт 4 не входят.
 
 ## Конфигурация
 
@@ -761,10 +760,11 @@ docker compose build
   алерты), `/costs` и «ИИ». UI allowlist, редактирования расписаний, лимитов
   ИИ и шаблонов сообщений — после появления API; в «Настройках» это отмечено
   пояснением, без фиктивных контролов.
-- Сессия Mini App хранится только в памяти: перезагрузка страницы повторно
-  авторизует по `initData` (пока он валиден, 24 часа). Реальный
-  Telegram-клиент/устройство не проверялся — локальная демонстрация
-  использует браузерный harness и dev `initData`, а контракт
+- Сессия Mini App хранится только в памяти: в production перезагрузка
+  страницы повторно авторизует по `initData` (пока он валиден, 24 часа), в
+  development-сборке — через `/api/v1/auth/dev`. Реальный
+  Telegram-клиент/устройство не проверялся — локальная демонстрация может
+  использовать браузерный harness, а контракт
   `window.Telegram.WebApp` покрыт unit-тестами. Production-конфигурация
   (`deploy/compose.prod.yaml`, Caddy TLS, CSP) добавлена в ADR 0013 и
   проверена валидацией; публичный деплой требует ручной проверки по
@@ -819,6 +819,6 @@ docker compose build
 - [deploy/runbook.md](deploy/runbook.md) — production-деплой, бэкапы и эксплуатация;
 - [docs/metrics.md](docs/metrics.md) — реестр метрик, правила дашбордов, COGS и алертов;
 - [docs/ai.md](docs/ai.md) — ИИ-слой: инструменты, guardrails, конфиг и eval;
-- [docs/adr/](docs/adr/) — принятые архитектурные решения (0001–0014);
+- [docs/adr/](docs/adr/) — принятые архитектурные решения (0001–0016);
 - [AGENTS.md](AGENTS.md) — правила работы для AI-агентов;
 - [CHANGELOG.md](CHANGELOG.md) — история изменений.

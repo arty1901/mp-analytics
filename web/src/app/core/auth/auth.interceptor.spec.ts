@@ -9,18 +9,21 @@ import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { vi } from 'vitest';
 import { authInterceptor } from './auth.interceptor';
+import { DEV_AUTH_ENABLED } from './dev-auth';
 import { TokenStore } from './token-store';
+
+const TELEGRAM_INIT_DATA = 'auth_date=1&hash=test';
 
 describe('authInterceptor', () => {
   let http: HttpClient;
-  let httpMock: HttpTestingController;
+  let httpMock: HttpTestingController | null = null;
   let tokens: TokenStore;
   let router: Router;
 
-  beforeEach(() => {
+  function configure(options: { devAuth: boolean }) {
     window.Telegram = {
       WebApp: {
-        initData: 'auth_date=1&hash=test',
+        initData: TELEGRAM_INIT_DATA,
         ready: vi.fn(),
         expand: vi.fn(),
       },
@@ -30,17 +33,20 @@ describe('authInterceptor', () => {
         provideHttpClient(withInterceptors([authInterceptor])),
         provideHttpClientTesting(),
         provideRouter([]),
+        { provide: DEV_AUTH_ENABLED, useValue: options.devAuth },
       ],
     });
     http = TestBed.inject(HttpClient);
     httpMock = TestBed.inject(HttpTestingController);
     tokens = TestBed.inject(TokenStore);
     router = TestBed.inject(Router);
-  });
+    return httpMock;
+  }
 
   afterEach(() => {
     delete window.Telegram;
-    httpMock.verify();
+    httpMock?.verify();
+    httpMock = null;
   });
 
   function setSession(token: string): void {
@@ -60,6 +66,7 @@ describe('authInterceptor', () => {
   }
 
   it('attaches the bearer token to API requests', () => {
+    const httpMock = configure({ devAuth: true });
     setSession('old-token');
 
     http.get('/api/v1/dashboard/summary').subscribe();
@@ -70,6 +77,7 @@ describe('authInterceptor', () => {
   });
 
   it('does not attach a token to auth endpoints', () => {
+    const httpMock = configure({ devAuth: true });
     setSession('old-token');
 
     http.post('/api/v1/auth/telegram', { initData: 'x' }).subscribe();
@@ -80,6 +88,7 @@ describe('authInterceptor', () => {
   });
 
   it('attaches the token to same-origin absolute API URLs only', () => {
+    const httpMock = configure({ devAuth: true });
     setSession('old-token');
     const apiUrl = `${window.location.origin}/api/v1/dashboard/summary`;
 
@@ -91,6 +100,7 @@ describe('authInterceptor', () => {
   });
 
   it('does not attach the token or reauthenticate for external or non-API URLs', () => {
+    const httpMock = configure({ devAuth: true });
     setSession('old-token');
 
     http.get('https://storage.example.test/reports/file.xlsx').subscribe();
@@ -111,6 +121,7 @@ describe('authInterceptor', () => {
   });
 
   it('shares one reauthentication request between parallel 401 responses', () => {
+    const httpMock = configure({ devAuth: false });
     setSession('old-token');
     const results: unknown[] = [];
 
@@ -141,7 +152,31 @@ describe('authInterceptor', () => {
     expect(tokens.token()).toBe('new-token');
   });
 
+  it('reauthenticates through dev auth in development mode', () => {
+    const httpMock = configure({ devAuth: true });
+    setSession('old-token');
+    let result: unknown;
+
+    http.get('/api/v1/reports').subscribe((value) => (result = value));
+
+    httpMock
+      .expectOne('/api/v1/reports')
+      .flush({ title: 'Unauthorized' }, { status: 401, statusText: 'Unauthorized' });
+    const authRequest = httpMock.expectOne('/api/v1/auth/dev');
+    expect(authRequest.request.method).toBe('POST');
+    authRequest.flush(authPayload('dev-token'));
+
+    const retry = httpMock.expectOne('/api/v1/reports');
+    expect(retry.request.headers.get('Authorization')).toBe('Bearer dev-token');
+    retry.flush({ items: ['dev'] });
+
+    expect(result).toEqual({ items: ['dev'] });
+    expect(tokens.token()).toBe('dev-token');
+    httpMock.expectNone('/api/v1/auth/telegram');
+  });
+
   it('reauthenticates once and retries the request after a 401', () => {
+    const httpMock = configure({ devAuth: false });
     setSession('old-token');
     let result: unknown;
 
@@ -164,6 +199,7 @@ describe('authInterceptor', () => {
   });
 
   it('ignores a stale 401 after another request already refreshed the session', () => {
+    const httpMock = configure({ devAuth: false });
     setSession('old-token');
     const results: unknown[] = [];
 
@@ -192,6 +228,7 @@ describe('authInterceptor', () => {
   });
 
   it('does not loop when the retried request is rejected again', () => {
+    const httpMock = configure({ devAuth: false });
     setSession('old-token');
     let error: unknown;
 
@@ -210,6 +247,7 @@ describe('authInterceptor', () => {
   });
 
   it('clears the session and navigates to /error when reauthentication fails', () => {
+    const httpMock = configure({ devAuth: false });
     setSession('old-token');
     const navigate = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
     let error: unknown;

@@ -3,12 +3,14 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, catchError, finalize, map, of, shareReplay, tap, throwError } from 'rxjs';
 import type { AuthTokenResponse } from '../api/api.models';
 import { TelegramService } from '../telegram/telegram.service';
+import { DEV_AUTH_ENABLED } from './dev-auth';
 import { TokenStore } from './token-store';
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private readonly http = inject(HttpClient);
   private readonly telegram = inject(TelegramService);
+  private readonly devAuthEnabled = inject(DEV_AUTH_ENABLED);
   private readonly tokens = inject(TokenStore);
   private pending: Observable<AuthTokenResponse> | null = null;
 
@@ -17,7 +19,7 @@ export class AuthService {
       return of(true);
     }
 
-    if (!this.telegram.isMiniApp()) {
+    if (!this.devAuthEnabled && !this.telegram.isMiniApp()) {
       return of(false);
     }
 
@@ -32,10 +34,13 @@ export class AuthService {
       return this.pending;
     }
 
-    const initData = this.telegram.initData;
-    const request$ = this.http
-      .post<AuthTokenResponse>('/api/v1/auth/telegram', { initData })
-      .pipe(tap((response) => this.tokens.setSession(response)));
+    const request$ = (
+      this.devAuthEnabled
+        ? this.http.post<AuthTokenResponse>('/api/v1/auth/dev', null)
+        : this.http.post<AuthTokenResponse>('/api/v1/auth/telegram', {
+            initData: this.telegram.initData,
+          })
+    ).pipe(tap((response) => this.tokens.setSession(response)));
 
     this.pending = request$.pipe(
       catchError((error: unknown) => {

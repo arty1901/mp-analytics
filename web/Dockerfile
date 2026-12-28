@@ -9,7 +9,8 @@ RUN --mount=type=cache,target=/root/.npm \
     npm ci --no-audit --no-fund
 
 COPY web/ ./
-RUN npm run build
+ARG ANGULAR_CONFIGURATION=production
+RUN npm run build -- --configuration ${ANGULAR_CONFIGURATION}
 
 FROM nginx:1.29-alpine AS runtime
 COPY web/nginx.conf /etc/nginx/conf.d/default.conf

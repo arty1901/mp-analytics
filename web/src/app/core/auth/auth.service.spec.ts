@@ -3,9 +3,11 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
 import type { AuthTokenResponse } from '../api/api.models';
-import { TelegramService } from '../telegram/telegram.service';
 import { AuthService } from './auth.service';
+import { DEV_AUTH_ENABLED } from './dev-auth';
 import { TokenStore } from './token-store';
+
+const TELEGRAM_INIT_DATA = 'auth_date=1&hash=test';
 
 function tokenResponse(accessToken: string): AuthTokenResponse {
   return {
@@ -16,38 +18,54 @@ function tokenResponse(accessToken: string): AuthTokenResponse {
 }
 
 describe('AuthService', () => {
-  let auth: AuthService;
-  let http: HttpTestingController;
-  let tokens: TokenStore;
+  let http: HttpTestingController | null = null;
 
-  beforeEach(() => {
-    window.Telegram = {
-      WebApp: {
-        initData: 'auth_date=1&hash=test',
-        ready: vi.fn(),
-        expand: vi.fn(),
-      },
-    };
+  function configure(options: { initData?: string; devAuth?: boolean }) {
+    if (options.initData) {
+      window.Telegram = {
+        WebApp: {
+          initData: options.initData,
+          ready: vi.fn(),
+          expand: vi.fn(),
+        },
+      };
+    } else {
+      delete window.Telegram;
+    }
     TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideHttpClientTesting()],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        ...(options.devAuth === undefined
+          ? []
+          : [{ provide: DEV_AUTH_ENABLED, useValue: options.devAuth }]),
+      ],
     });
-    auth = TestBed.inject(AuthService);
     http = TestBed.inject(HttpTestingController);
-    tokens = TestBed.inject(TokenStore);
-  });
+    return {
+      auth: TestBed.inject(AuthService),
+      http,
+      tokens: TestBed.inject(TokenStore),
+    };
+  }
 
   afterEach(() => {
     delete window.Telegram;
-    http.verify();
+    http?.verify();
+    http = null;
   });
 
   it('signs in by posting initData and stores the session', () => {
+    const { auth, http, tokens } = configure({
+      initData: TELEGRAM_INIT_DATA,
+      devAuth: false,
+    });
     let response: AuthTokenResponse | undefined;
     auth.signIn().subscribe((value) => (response = value));
 
     const request = http.expectOne('/api/v1/auth/telegram');
     expect(request.request.method).toBe('POST');
-    expect(request.request.body).toEqual({ initData: 'auth_date=1&hash=test' });
+    expect(request.request.body).toEqual({ initData: TELEGRAM_INIT_DATA });
     const payload = tokenResponse('jwt-token');
     request.flush(payload);
 
@@ -57,6 +75,7 @@ describe('AuthService', () => {
   });
 
   it('shares one in-flight sign-in between concurrent callers', () => {
+    const { auth, http } = configure({ initData: TELEGRAM_INIT_DATA, devAuth: false });
     const results: AuthTokenResponse[] = [];
     auth.signIn().subscribe((value) => results.push(value));
     auth.signIn().subscribe((value) => results.push(value));
@@ -70,6 +89,10 @@ describe('AuthService', () => {
   });
 
   it('clears the session and propagates errors when sign-in fails', () => {
+    const { auth, http, tokens } = configure({
+      initData: TELEGRAM_INIT_DATA,
+      devAuth: false,
+    });
     let error: unknown;
     auth.signIn().subscribe({ error: (value) => (error = value) });
 
@@ -82,6 +105,10 @@ describe('AuthService', () => {
   });
 
   it('ensureAuthenticated returns true for a valid session without HTTP', () => {
+    const { auth, http, tokens } = configure({
+      initData: TELEGRAM_INIT_DATA,
+      devAuth: false,
+    });
     tokens.setSession(tokenResponse('existing-token'));
     let result: boolean | undefined;
 
@@ -92,6 +119,7 @@ describe('AuthService', () => {
   });
 
   it('ensureAuthenticated signs in when there is no session', () => {
+    const { auth, http } = configure({ initData: TELEGRAM_INIT_DATA, devAuth: false });
     let result: boolean | undefined;
     auth.ensureAuthenticated().subscribe((value) => (result = value));
 
@@ -101,6 +129,7 @@ describe('AuthService', () => {
   });
 
   it('ensureAuthenticated returns false when sign-in is rejected', () => {
+    const { auth, http } = configure({ initData: TELEGRAM_INIT_DATA, devAuth: false });
     let result: boolean | undefined;
     auth.ensureAuthenticated().subscribe((value) => (result = value));
 
@@ -112,29 +141,46 @@ describe('AuthService', () => {
   });
 
   it('ensureAuthenticated returns false outside Telegram without HTTP', () => {
-    TestBed.resetTestingModule();
-    TestBed.configureTestingModule({
-      providers: [
-        provideHttpClient(),
-        provideHttpClientTesting(),
-        {
-          provide: TelegramService,
-          useValue: { isMiniApp: () => false, initData: '' },
-        },
-      ],
-    });
-    const isolatedAuth = TestBed.inject(AuthService);
-    const isolatedHttp = TestBed.inject(HttpTestingController);
+    const { auth, http } = configure({ devAuth: false });
     let result: boolean | undefined;
 
-    isolatedAuth.ensureAuthenticated().subscribe((value) => (result = value));
+    auth.ensureAuthenticated().subscribe((value) => (result = value));
 
     expect(result).toBe(false);
-    isolatedHttp.expectNone('/api/v1/auth/telegram');
-    isolatedHttp.verify();
+    http.expectNone('/api/v1/auth/telegram');
+    http.expectNone('/api/v1/auth/dev');
+  });
+
+  it('uses the dev auth endpoint in development instead of Telegram validation', () => {
+    const { auth, http, tokens } = configure({ initData: TELEGRAM_INIT_DATA });
+    let response: AuthTokenResponse | undefined;
+    auth.signIn().subscribe((value) => (response = value));
+
+    const request = http.expectOne('/api/v1/auth/dev');
+    expect(request.request.method).toBe('POST');
+    request.flush(tokenResponse('dev-token'));
+
+    expect(response?.accessToken).toBe('dev-token');
+    expect(tokens.token()).toBe('dev-token');
+    http.expectNone('/api/v1/auth/telegram');
+  });
+
+  it('ensureAuthenticated signs in outside Telegram in development mode', () => {
+    const { auth, http, tokens } = configure({});
+    let result: boolean | undefined;
+
+    auth.ensureAuthenticated().subscribe((value) => (result = value));
+    http.expectOne('/api/v1/auth/dev').flush(tokenResponse('dev-token'));
+
+    expect(result).toBe(true);
+    expect(tokens.token()).toBe('dev-token');
   });
 
   it('reauthenticate clears the old session and returns a new token', () => {
+    const { auth, http, tokens } = configure({
+      initData: TELEGRAM_INIT_DATA,
+      devAuth: false,
+    });
     tokens.setSession(tokenResponse('old-token'));
     let token: string | undefined;
 

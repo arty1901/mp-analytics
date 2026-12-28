@@ -3,10 +3,11 @@ import { CanActivateFn, Router } from '@angular/router';
 import { map } from 'rxjs';
 import { TelegramService } from '../telegram/telegram.service';
 import { AuthService } from './auth.service';
+import { DEV_AUTH_ENABLED } from './dev-auth';
 
 export const authGuard: CanActivateFn = () => {
   const telegram = inject(TelegramService);
-  if (!telegram.isMiniApp()) {
+  if (!telegram.isMiniApp() && !inject(DEV_AUTH_ENABLED)) {
     return false;
   }
 

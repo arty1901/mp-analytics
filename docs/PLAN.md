@@ -70,10 +70,10 @@ Telegram-бот + Telegram Mini App для аналитики продавца �
 - **FR-1.3.** Ролевой модели нет: все допущенные пользователи имеют полный доступ.
 - **FR-1.4.** Авторизация Mini App: Angular передаёт сырой `Telegram.WebApp.initData` в `POST /api/v1/auth/telegram`; бэкенд проверяет подпись, `auth_date` (24 ч), allowlist → выдаёт JWT (1 ч). JWT хранится в памяти, при 401 — тихая переавторизация по `initData`.
 - **FR-1.5.** Чат: доступ только пользователям из allowlist (по `from.id` после привязки).
-- **FR-1.6.** Вне Telegram: показывать заглушку «Откройте приложение через Telegram»; в Development доступен `/api/v1/auth/dev` (в Production не регистрируется).
+- **FR-1.6.** Вне Telegram: в Production показывать заглушку «Откройте приложение через Telegram»; в Development автоматически открывать полный интерфейс и входить через `/api/v1/auth/dev` без проверки Telegram `initData`/allowlist (эндпоинт в Production не регистрируется).
 - **FR-1.7.** Журнал входов и действий (аудит).
 
-**AC:** валидный `initData` → JWT; поддельный/просроченный → 401; пользователь не из allowlist → 403; вне Telegram → заглушка.
+**AC:** валидный `initData` → JWT; поддельный/просроченный → 401; пользователь не из allowlist → 403; вне Telegram в Production → заглушка; вне Telegram в Development → полный интерфейс и dev-вход.
 
 ### FR-2. Интеграция Wildberries
 - **FR-2.1.** Хранение WB-токена в зашифрованном виде, проверка валидности, замена/удаление.
@@ -552,3 +552,4 @@ mp-analytics/
 | 1.3 | 2026-12-28 | v1.0: production Compose/Caddy/runbook, backup/restore, аудит и correlation id, CSP/security headers, load-check и приёмка (ADR 0013) |
 | 1.4 | 2026-12-28 | TTL presigned-ссылок отчётов по умолчанию 1 ч вместо 24 ч, проверка будущего `auth_date`, отзыв JWT при деактивации allowlist; остальные Medium/Low-исправления ревью (ADR 0015) |
 | 1.5 | 2026-12-28 | Формат отображаемых дат унифицирован как `дд.мм.гггг` (раздел 2 и NFR-8) в соответствии со спринт-спецификациями и `docs/metrics.md`; API/БД сохраняют ISO `yyyy-MM-dd` (ADR 0015) |
+| 1.6 | 2026-12-28 | В Development Mini App автоматически открывает полный интерфейс вне Telegram и использует `/api/v1/auth/dev` вместо проверки `initData`/allowlist; production-поведение и заглушка сохранены (FR-1.6, ADR 0016) |

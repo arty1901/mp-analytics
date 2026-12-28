@@ -11,26 +11,30 @@ import {
 } from '@angular/router';
 import { firstValueFrom, isObservable } from 'rxjs';
 import { vi } from 'vitest';
-import { TelegramService } from '../telegram/telegram.service';
 import { TokenStore } from './token-store';
 import { authGuard } from './auth.guard';
+import { DEV_AUTH_ENABLED } from './dev-auth';
+
+const TELEGRAM_INIT_DATA = 'auth_date=1&hash=test';
 
 @Component({ template: '' })
 class DummyPage {}
 
 describe('authGuard', () => {
-  let http: HttpTestingController;
-  let tokens: TokenStore;
-  let router: Router;
+  let http: HttpTestingController | null = null;
 
-  beforeEach(() => {
-    window.Telegram = {
-      WebApp: {
-        initData: 'auth_date=1&hash=test',
-        ready: vi.fn(),
-        expand: vi.fn(),
-      },
-    };
+  function configure(options: { initData?: string; devAuth?: boolean }) {
+    if (options.initData) {
+      window.Telegram = {
+        WebApp: {
+          initData: options.initData,
+          ready: vi.fn(),
+          expand: vi.fn(),
+        },
+      };
+    } else {
+      delete window.Telegram;
+    }
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(),
@@ -39,16 +43,23 @@ describe('authGuard', () => {
           { path: 'error', component: DummyPage },
           { path: 'summary', component: DummyPage },
         ]),
+        ...(options.devAuth === undefined
+          ? []
+          : [{ provide: DEV_AUTH_ENABLED, useValue: options.devAuth }]),
       ],
     });
     http = TestBed.inject(HttpTestingController);
-    tokens = TestBed.inject(TokenStore);
-    router = TestBed.inject(Router);
-  });
+    return {
+      http,
+      tokens: TestBed.inject(TokenStore),
+      router: TestBed.inject(Router),
+    };
+  }
 
   afterEach(() => {
     delete window.Telegram;
-    http.verify();
+    http?.verify();
+    http = null;
   });
 
   async function runGuard(): Promise<GuardResult> {
@@ -59,6 +70,7 @@ describe('authGuard', () => {
   }
 
   it('allows access when a valid session already exists', async () => {
+    const { http, tokens } = configure({ initData: TELEGRAM_INIT_DATA, devAuth: false });
     tokens.setSession({
       accessToken: 'token',
       expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
@@ -70,6 +82,7 @@ describe('authGuard', () => {
   });
 
   it('signs in through Telegram initData and allows access', async () => {
+    const { http } = configure({ initData: TELEGRAM_INIT_DATA, devAuth: false });
     const resultPromise = runGuard();
 
     http.expectOne('/api/v1/auth/telegram').flush({
@@ -82,23 +95,28 @@ describe('authGuard', () => {
   });
 
   it('does not activate routes outside Telegram', async () => {
-    TestBed.resetTestingModule();
-    TestBed.configureTestingModule({
-      providers: [
-        provideHttpClient(),
-        provideHttpClientTesting(),
-        provideRouter([]),
-        { provide: TelegramService, useValue: { isMiniApp: () => false, initData: '' } },
-      ],
-    });
-    const isolatedHttp = TestBed.inject(HttpTestingController);
+    const { http } = configure({ devAuth: false });
 
     await expect(runGuard()).resolves.toBe(false);
-    isolatedHttp.expectNone('/api/v1/auth/telegram');
-    isolatedHttp.verify();
+    http.expectNone('/api/v1/auth/telegram');
+    http.expectNone('/api/v1/auth/dev');
+  });
+
+  it('allows access outside Telegram in development through dev auth', async () => {
+    const { http } = configure({});
+    const resultPromise = runGuard();
+
+    http.expectOne('/api/v1/auth/dev').flush({
+      accessToken: 'dev-token',
+      expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+      user: { id: 'u1', username: 'dev', telegramUserId: null },
+    });
+
+    await expect(resultPromise).resolves.toBe(true);
   });
 
   it('redirects to /error when sign-in is rejected', async () => {
+    const { http, router } = configure({ initData: TELEGRAM_INIT_DATA, devAuth: false });
     const resultPromise = runGuard();
 
     http
