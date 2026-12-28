@@ -145,6 +145,106 @@ describe('CostsPage', () => {
     expect(element.textContent).toContain('600,50\u00A0₽');
   });
 
+  it('scrolls the edit form into view when editing a cost', async () => {
+    const originalScroll = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView');
+    const scrollIntoView = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+      configurable: true,
+      writable: true,
+      value: scrollIntoView,
+    });
+    try {
+      const fixture = TestBed.createComponent(CostsPage);
+      fixture.detectChanges();
+      flushInitial([cost()], []);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      const element = fixture.nativeElement as HTMLElement;
+
+      (
+        element.querySelector('button[aria-label="Изменить TSH-BASIC-01"]') as HTMLButtonElement
+      ).click();
+
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: 'start' });
+    } finally {
+      if (originalScroll) {
+        Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', originalScroll);
+      } else {
+        delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
+      }
+    }
+  });
+
+  it('moves focus to the form on edit and links validation errors to fields', async () => {
+    const fixture = TestBed.createComponent(CostsPage);
+    fixture.detectChanges();
+    flushInitial([cost()], []);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const element = fixture.nativeElement as HTMLElement;
+
+    (
+      element.querySelector('button[aria-label="Изменить TSH-BASIC-01"]') as HTMLButtonElement
+    ).click();
+    fixture.detectChanges();
+    const skuInput = element.querySelector<HTMLInputElement>('input[name="costSku"]')!;
+    expect(document.activeElement).toBe(skuInput);
+
+    skuInput.value = '';
+    skuInput.dispatchEvent(new Event('input'));
+    const costInput = element.querySelector<HTMLInputElement>('input[name="costValue"]')!;
+    costInput.value = '-1';
+    costInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    (
+      element.querySelector('.costs-manual-card mat-card-actions button') as HTMLButtonElement
+    ).click();
+    fixture.detectChanges();
+
+    expect(skuInput.getAttribute('aria-invalid')).toBe('true');
+    expect(skuInput.getAttribute('aria-describedby')).toBe('cost-sku-error');
+    expect(element.querySelector('#cost-sku-error')?.textContent).toContain('Укажите SKU');
+    expect(document.activeElement).toBe(skuInput);
+    expect(costInput.getAttribute('aria-invalid')).toBe('true');
+    expect(costInput.getAttribute('aria-describedby')).toBe('cost-value-error');
+  });
+
+  it('ignores stale SKU history responses that arrive out of order', async () => {
+    const fixture = TestBed.createComponent(CostsPage);
+    fixture.detectChanges();
+    flushInitial([cost()], []);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const element = fixture.nativeElement as HTMLElement;
+    const historyButton = element.querySelector<HTMLButtonElement>(
+      'button[aria-label="История TSH-BASIC-01"]',
+    )!;
+
+    historyButton.click();
+    historyButton.click();
+    const requests = http.match('/api/v1/costs/TSH-BASIC-01');
+    expect(requests).toHaveLength(2);
+
+    requests[1]!.flush({
+      sku: 'TSH-BASIC-01',
+      current: cost({ cost: 600 }),
+      history: [cost({ id: 'new', cost: 600 })],
+    });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(element.textContent).toContain('600,00\u00A0₽');
+
+    requests[0]!.flush({
+      sku: 'TSH-BASIC-01',
+      current: cost({ cost: 400 }),
+      history: [cost({ id: 'old', cost: 400 })],
+    });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(element.textContent).toContain('600,00\u00A0₽');
+    expect(element.textContent).not.toContain('400,00\u00A0₽');
+  });
+
   it('rejects invalid manual amounts and loads SKU history', async () => {
     const fixture = TestBed.createComponent(CostsPage);
     fixture.detectChanges();
@@ -295,7 +395,7 @@ describe('CostsPage', () => {
     fixture.detectChanges();
     expect(createObjectURL).toHaveBeenCalledTimes(1);
     expect(anchorClick).toHaveBeenCalledTimes(1);
-    expect(revokeObjectURL).toHaveBeenCalledWith('blob:template');
+    await vi.waitFor(() => expect(revokeObjectURL).toHaveBeenCalledWith('blob:template'));
 
     const retryButtons = Array.from(
       element.querySelectorAll<HTMLButtonElement>('.costs-page button'),

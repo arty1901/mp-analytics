@@ -132,6 +132,12 @@ public sealed class AllowlistServiceTests
 
         public DateTimeOffset? LastTryBindNow { get; private set; }
 
+        public Task<AllowedUser?> FindByIdAsync(
+            Guid id,
+            CancellationToken cancellationToken)
+            => Task.FromResult<AllowedUser?>(
+                ByTelegramUserId?.Id == id ? ByTelegramUserId : null);
+
         public Task<AllowedUser?> FindByTelegramUserIdAsync(
             long telegramUserId,
             CancellationToken cancellationToken)

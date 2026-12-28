@@ -138,8 +138,7 @@ public static class AnalyticsFilters
 
         var normalized = filter.Trim();
         return (!string.IsNullOrWhiteSpace(vendorCode)
-                && (string.Equals(vendorCode.Trim(), normalized, StringComparison.OrdinalIgnoreCase)
-                    || vendorCode.Trim().Contains(normalized, StringComparison.OrdinalIgnoreCase)))
+                && string.Equals(vendorCode.Trim(), normalized, StringComparison.OrdinalIgnoreCase))
             || (!string.IsNullOrWhiteSpace(productExternalId)
                 && string.Equals(
                     productExternalId.Trim(),

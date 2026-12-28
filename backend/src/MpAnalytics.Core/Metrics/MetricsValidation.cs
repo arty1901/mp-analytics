@@ -5,6 +5,8 @@ namespace MpAnalytics.Core.Metrics;
 public static class MetricsValidation
 {
     public const string DateFormat = "yyyy-MM-dd";
+    public static readonly DateOnly MinSupportedDate = new(2000, 1, 1);
+    public static readonly DateOnly MaxSupportedDate = new(2100, 12, 31);
 
     public static bool TryParseDate(string? value, out DateOnly date)
     {
@@ -27,7 +29,9 @@ public static class MetricsValidation
         DateOnly to,
         int maxPeriodDays = MetricsLimits.MaxPeriodDays)
     {
-        if (from > to)
+        if (from > to
+            || from < MinSupportedDate
+            || to > MaxSupportedDate)
         {
             return "Некорректный период";
         }

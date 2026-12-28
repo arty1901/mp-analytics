@@ -46,7 +46,7 @@ Telegram-бот + Telegram Mini App для аналитики продавца �
 |---|---|
 | Пользователи | 1 (до 10), без ролей; доступ по allowlist: `username` + привязка к `user.id` при первом входе |
 | Магазин | 1 продавец, 1 магазин; WB + Ozon |
-| Язык/локаль | ru-RU, МСК, RUB, даты `гггг.мм.дд` |
+| Язык/локаль | ru-RU, МСК, RUB, даты `дд.мм.гггг` |
 | Клиент | Telegram-бот @vladawbbot (чат) + Telegram Mini App, запуск через меню-кнопку; вне Telegram не работает |
 | Mini App | Angular 22: standalone, signals, Angular Material, Chart.js, hash-роутинг |
 | Авторизация | Валидация `initData` (HMAC-SHA256 по бот-токену), `auth_date` ≤ 24 ч, JWT 1 ч в памяти, re-auth по 401; dev-auth только в Development |
@@ -133,7 +133,7 @@ Telegram-бот + Telegram Mini App для аналитики продавца �
 
 ### FR-9. Отчёты и выгрузки
 - **FR-9.1.** Генератор XLSX (ClosedXML): листы summary / по SKU / по дням / по категориям; только агрегаты.
-- **FR-9.2.** Асинхронная генерация, S3, presigned URL (TTL 24 ч), хранение 30 дней, lifecycle-политика.
+- **FR-9.2.** Асинхронная генерация, S3, presigned URL (TTL по умолчанию 1 ч, `Reports:DownloadUrlTtlHours`; сокращено с 24 ч в ADR 0015), хранение 30 дней, lifecycle-политика.
 - **FR-9.3.** Доставка: файлом в чат (≤ 20 МБ) или ссылкой; скачивание из Mini App; история отчётов.
 - **FR-9.4.** Отчёты по расписанию: ежедневный дайджест 09:00 МСК; недельный — понедельник 09:00 МСК (настраивается).
 - **FR-9.5.** Экспорт сырых данных — отдельный этап, вне MVP.
@@ -188,7 +188,7 @@ Telegram-бот + Telegram Mini App для аналитики продавца �
 | NFR-5 | TLS, шифрование токенов at rest, секреты вне репозитория, allowlist, JWT, защита от replay, rate limit, аудит |
 | NFR-6 | Идемпотентность синхронизации; бэкап БД ежедневно (14 дней); проверенное восстановление |
 | NFR-7 | Структурированные логи, correlation id, health-checks, `sync_runs`, алерты при сбоях |
-| NFR-8 | RU, МСК, RUB, `гггг.мм.дд` |
+| NFR-8 | RU, МСК, RUB, `дд.мм.гггг` (UI, XLSX и сообщения; API/БД — ISO `yyyy-MM-dd`) |
 | NFR-9 | Добавление второго кабинета/маркетплейса через `account_id` без переделки схемы |
 | NFR-10 | Контроль стоимости LLM: лимиты, кэш; lifecycle для S3 |
 | NFR-11 | Актуальные Telegram iOS/Android/Desktop; CSP с разрешением Telegram-скрипта и iframe `web.telegram.org` |
@@ -550,3 +550,5 @@ mp-analytics/
 | 1.1 | 2026-12-26 | Локальное S3-хранилище — Silo вместо MinIO (ADR 0002); исправлена ссылка на PLAN.md в структуре |
 | 1.2 | 2026-12-27 | Полный стек в Docker Compose (API + web + PostgreSQL + Silo) и оптимизированная сборка образов (ADR 0012) |
 | 1.3 | 2026-12-28 | v1.0: production Compose/Caddy/runbook, backup/restore, аудит и correlation id, CSP/security headers, load-check и приёмка (ADR 0013) |
+| 1.4 | 2026-12-28 | TTL presigned-ссылок отчётов по умолчанию 1 ч вместо 24 ч, проверка будущего `auth_date`, отзыв JWT при деактивации allowlist; остальные Medium/Low-исправления ревью (ADR 0015) |
+| 1.5 | 2026-12-28 | Формат отображаемых дат унифицирован как `дд.мм.гггг` (раздел 2 и NFR-8) в соответствии со спринт-спецификациями и `docs/metrics.md`; API/БД сохраняют ISO `yyyy-MM-dd` (ADR 0015) |

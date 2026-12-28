@@ -25,6 +25,7 @@ import { DecimalPipe } from '../../shared/format/decimal.pipe';
 import { MskDatePipe, MskDateTimePipe } from '../../shared/format/msk-date.pipe';
 import { PercentPipe } from '../../shared/format/percent.pipe';
 import { isPeriodRangeValid, periodForPreset, type PeriodRange } from '../../shared/format/period';
+import { createTablePager, ShowMore } from '../../shared/show-more/show-more';
 import { marketplaceLabel, reportMarketplace, shortDate, uniqueOptions } from './dashboard-helpers';
 
 @Component({
@@ -42,6 +43,7 @@ import { marketplaceLabel, reportMarketplace, shortDate, uniqueOptions } from '.
     MskDateTimePipe,
     PercentPipe,
     RouterLink,
+    ShowMore,
   ],
   templateUrl: './reviews-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -66,6 +68,16 @@ export class ReviewsPage {
   private readonly reloadTick = signal(0);
 
   protected readonly marketplaceLabel = marketplaceLabel;
+  protected readonly themePager = createTablePager();
+  protected readonly samplePager = createTablePager();
+  protected readonly skuPager = createTablePager();
+  protected readonly visibleThemes = computed(() =>
+    this.themePager.slice(this.data()?.themes ?? []),
+  );
+  protected readonly visibleSamples = computed(() =>
+    this.samplePager.slice(this.data()?.recentSamples ?? []),
+  );
+  protected readonly visibleBySku = computed(() => this.skuPager.slice(this.data()?.bySku ?? []));
 
   private readonly requestState = computed(() => ({
     period: this.period(),
@@ -112,12 +124,14 @@ export class ReviewsPage {
         data: series.map((point) => point.negativeCount),
         color: '#dc2626',
         format: 'count',
+        axis: 'right',
       },
       {
         label: 'Вопросы',
         data: series.map((point) => point.questionCount),
         color: '#d97706',
         format: 'count',
+        axis: 'right',
       },
     ];
   });
@@ -129,6 +143,9 @@ export class ReviewsPage {
           this.data.set(null);
           this.error.set(null);
           this.exportError.set(null);
+          this.themePager.reset();
+          this.samplePager.reset();
+          this.skuPager.reset();
           if (!isPeriodRangeValid(period)) {
             this.loading.set(false);
             return EMPTY;

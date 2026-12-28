@@ -15,6 +15,10 @@ public interface ICostHistoryRepository
         DateOnly onDate,
         CancellationToken cancellationToken);
 
+    Task<IReadOnlyList<CostHistory>> GetBySkusAsync(
+        IReadOnlyCollection<string> skus,
+        CancellationToken cancellationToken);
+
     void Add(CostHistory cost);
 
     Task SaveChangesAsync(CancellationToken cancellationToken);

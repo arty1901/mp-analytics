@@ -3,6 +3,9 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  ElementRef,
+  Injector,
+  afterNextRender,
   computed,
   inject,
   signal,
@@ -26,11 +29,52 @@ import { AlertsApi } from '../../core/api/alerts-api.service';
 import { SettingsApi } from '../../core/api/settings-api.service';
 import { TokenStore } from '../../core/auth/token-store';
 import { problemTitle } from '../../core/http/problem-details';
+import { CountPipe } from '../../shared/format/count.pipe';
 import { MskDateTimePipe } from '../../shared/format/msk-date.pipe';
 import { ALERT_TYPE_OPTIONS, alertTypeMeta, formatAlertThreshold } from './alert-options';
 
 const SYNC_POLL_INTERVAL_MS = 1500;
 const ALERT_EVENTS_LIMIT = 20;
+
+type AlertFormField = 'name' | 'threshold' | 'windowDays' | 'cooldownMinutes' | 'chatId';
+type FocusTarget =
+  | 'wbConfirm'
+  | 'wbDelete'
+  | 'wbToken'
+  | 'ozonConfirm'
+  | 'ozonDelete'
+  | 'ozonClient'
+  | 'alertType'
+  | 'alertSubmit'
+  | 'alertsCard';
+
+const FOCUS_SELECTORS: Record<FocusTarget, string> = {
+  wbConfirm: '#wb-confirm-delete',
+  wbDelete: '#wb-delete-token',
+  wbToken: '#wb-token-input',
+  ozonConfirm: '#ozon-confirm-delete',
+  ozonDelete: '#ozon-delete-keys',
+  ozonClient: '#ozon-client-id',
+  alertType: '#alert-type',
+  alertSubmit: '#alert-submit-button',
+  alertsCard: '#alerts-card',
+};
+
+export function formatSyncDuration(ms: number | null): string {
+  if (ms === null || !Number.isFinite(ms) || ms < 0) {
+    return '—';
+  }
+
+  if (ms < 60_000) {
+    const seconds = ms / 1000;
+    return `${seconds.toFixed(1).replace('.', ',').replace(/,0$/, '')} с`;
+  }
+
+  const totalSeconds = Math.round(ms / 1000);
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return seconds === 0 ? `${minutes} мин` : `${minutes} мин ${seconds} с`;
+}
 
 interface SyncState {
   status: SyncStatusResponse | null;
@@ -41,7 +85,7 @@ interface SyncState {
 
 @Component({
   selector: 'app-settings-page',
-  imports: [MatButtonModule, MatCardModule, MskDateTimePipe, RouterLink],
+  imports: [CountPipe, MatButtonModule, MatCardModule, MskDateTimePipe, RouterLink],
   templateUrl: './settings-page.html',
   styleUrl: './settings-page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -51,11 +95,17 @@ export class SettingsPage {
   private readonly alertsApi = inject(AlertsApi);
   private readonly tokens = inject(TokenStore);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly pollTimers: Partial<Record<MarketplaceValue, ReturnType<typeof setTimeout>>> =
     {};
   private readonly syncRequestIds: Record<MarketplaceValue, number> = { wb: 0, ozon: 0 };
-  private wbRequestId = 0;
-  private ozonRequestId = 0;
+  private wbLoadId = 0;
+  private wbMutationId = 0;
+  private ozonLoadId = 0;
+  private ozonMutationId = 0;
+  private alertsRequestId = 0;
+  private eventsRequestId = 0;
   private destroyed = false;
 
   protected readonly username = computed(() => this.tokens.user()?.username ?? '');
@@ -65,6 +115,7 @@ export class SettingsPage {
   protected readonly wbBusy = signal(false);
   protected readonly wbConfirmDelete = signal(false);
   protected readonly wbError = signal<string | null>(null);
+  protected readonly wbInputError = signal<string | null>(null);
   protected readonly wbNotice = signal<string | null>(null);
 
   protected readonly ozonStatus = signal<OzonCredentialsStatus | null>(null);
@@ -72,6 +123,7 @@ export class SettingsPage {
   protected readonly ozonBusy = signal(false);
   protected readonly ozonConfirmDelete = signal(false);
   protected readonly ozonError = signal<string | null>(null);
+  protected readonly ozonInputError = signal<string | null>(null);
   protected readonly ozonNotice = signal<string | null>(null);
 
   protected readonly sync = signal<Record<MarketplaceValue, SyncState>>({
@@ -108,6 +160,7 @@ export class SettingsPage {
   protected readonly alertFormChatId = signal('');
   protected readonly alertEditingId = signal<string | null>(null);
   protected readonly alertFormError = signal<string | null>(null);
+  protected readonly alertFieldErrors = signal<Partial<Record<AlertFormField, string>>>({});
   protected readonly alertFormNotice = signal<string | null>(null);
   protected readonly alertTypeMeta = computed(() => alertTypeMeta(this.alertFormType()));
 
@@ -118,6 +171,7 @@ export class SettingsPage {
     this.loadSync('ozon');
     this.loadAlerts();
     this.loadAlertEvents();
+
     this.destroyRef.onDestroy(() => {
       this.destroyed = true;
       this.clearAllPollTimers();
@@ -125,7 +179,7 @@ export class SettingsPage {
   }
 
   protected loadWbStatus(): void {
-    const requestId = ++this.wbRequestId;
+    const requestId = ++this.wbLoadId;
     this.wbLoading.set(true);
     this.wbError.set(null);
     this.api
@@ -133,7 +187,7 @@ export class SettingsPage {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (status) => {
-          if (requestId !== this.wbRequestId) {
+          if (requestId !== this.wbLoadId || this.wbBusy()) {
             return;
           }
 
@@ -141,7 +195,7 @@ export class SettingsPage {
           this.wbLoading.set(false);
         },
         error: (failure: unknown) => {
-          if (requestId !== this.wbRequestId) {
+          if (requestId !== this.wbLoadId || this.wbBusy()) {
             return;
           }
 
@@ -152,7 +206,7 @@ export class SettingsPage {
   }
 
   protected loadOzonStatus(): void {
-    const requestId = ++this.ozonRequestId;
+    const requestId = ++this.ozonLoadId;
     this.ozonLoading.set(true);
     this.ozonError.set(null);
     this.api
@@ -160,7 +214,7 @@ export class SettingsPage {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (status) => {
-          if (requestId !== this.ozonRequestId) {
+          if (requestId !== this.ozonLoadId || this.ozonBusy()) {
             return;
           }
 
@@ -168,7 +222,7 @@ export class SettingsPage {
           this.ozonLoading.set(false);
         },
         error: (failure: unknown) => {
-          if (requestId !== this.ozonRequestId) {
+          if (requestId !== this.ozonLoadId || this.ozonBusy()) {
             return;
           }
 
@@ -186,18 +240,25 @@ export class SettingsPage {
     const token = input.value.trim();
     this.wbNotice.set(null);
     this.wbError.set(null);
+    this.wbInputError.set(null);
     this.wbConfirmDelete.set(false);
     if (!token) {
-      this.wbError.set('Введите токен Wildberries');
+      this.wbInputError.set('Введите токен Wildberries');
       return;
     }
 
     this.wbBusy.set(true);
+    this.wbLoadId++;
+    const mutationId = ++this.wbMutationId;
     this.api
       .saveWbToken(token)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (status) => {
+          if (mutationId !== this.wbMutationId) {
+            return;
+          }
+
           this.wbBusy.set(false);
           this.wbStatus.set(status);
           input.value = '';
@@ -205,6 +266,10 @@ export class SettingsPage {
           this.loadSync('wb');
         },
         error: (failure: unknown) => {
+          if (mutationId !== this.wbMutationId) {
+            return;
+          }
+
           this.wbBusy.set(false);
           this.wbError.set(problemTitle(failure));
         },
@@ -213,10 +278,12 @@ export class SettingsPage {
 
   protected confirmWbDelete(): void {
     this.wbConfirmDelete.set(true);
+    this.focusAfterRender('wbConfirm');
   }
 
   protected cancelWbDelete(): void {
     this.wbConfirmDelete.set(false);
+    this.focusAfterRender('wbDelete');
   }
 
   protected deleteWbToken(): void {
@@ -227,18 +294,29 @@ export class SettingsPage {
     this.wbBusy.set(true);
     this.wbNotice.set(null);
     this.wbError.set(null);
+    this.wbLoadId++;
+    const mutationId = ++this.wbMutationId;
     this.api
       .deleteWbToken()
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => {
+          if (mutationId !== this.wbMutationId) {
+            return;
+          }
+
           this.wbBusy.set(false);
           this.wbConfirmDelete.set(false);
           this.wbStatus.set({ configured: false, isActive: false, updatedAt: null });
           this.wbNotice.set('Токен удалён');
           this.loadSync('wb');
+          this.focusAfterRender('wbToken');
         },
         error: (failure: unknown) => {
+          if (mutationId !== this.wbMutationId) {
+            return;
+          }
+
           this.wbBusy.set(false);
           this.wbError.set(problemTitle(failure));
         },
@@ -259,18 +337,25 @@ export class SettingsPage {
     const performanceApiKey = performanceInput.value.trim() || null;
     this.ozonNotice.set(null);
     this.ozonError.set(null);
+    this.ozonInputError.set(null);
     this.ozonConfirmDelete.set(false);
     if (!clientId || !apiKey) {
-      this.ozonError.set('Укажите Client-Id и Api-Key');
+      this.ozonInputError.set('Укажите Client-Id и Api-Key');
       return;
     }
 
     this.ozonBusy.set(true);
+    this.ozonLoadId++;
+    const mutationId = ++this.ozonMutationId;
     this.api
       .saveOzonCredentials({ clientId, apiKey, performanceApiKey })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (status) => {
+          if (mutationId !== this.ozonMutationId) {
+            return;
+          }
+
           this.ozonBusy.set(false);
           this.ozonStatus.set(status);
           clientIdInput.value = '';
@@ -280,6 +365,10 @@ export class SettingsPage {
           this.loadSync('ozon');
         },
         error: (failure: unknown) => {
+          if (mutationId !== this.ozonMutationId) {
+            return;
+          }
+
           this.ozonBusy.set(false);
           this.ozonError.set(problemTitle(failure));
         },
@@ -288,10 +377,12 @@ export class SettingsPage {
 
   protected confirmOzonDelete(): void {
     this.ozonConfirmDelete.set(true);
+    this.focusAfterRender('ozonConfirm');
   }
 
   protected cancelOzonDelete(): void {
     this.ozonConfirmDelete.set(false);
+    this.focusAfterRender('ozonDelete');
   }
 
   protected deleteOzonCredentials(): void {
@@ -302,11 +393,17 @@ export class SettingsPage {
     this.ozonBusy.set(true);
     this.ozonNotice.set(null);
     this.ozonError.set(null);
+    this.ozonLoadId++;
+    const mutationId = ++this.ozonMutationId;
     this.api
       .deleteOzonCredentials()
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => {
+          if (mutationId !== this.ozonMutationId) {
+            return;
+          }
+
           this.ozonBusy.set(false);
           this.ozonConfirmDelete.set(false);
           this.ozonStatus.set({
@@ -317,8 +414,13 @@ export class SettingsPage {
           });
           this.ozonNotice.set('Ключи Ozon удалены');
           this.loadSync('ozon');
+          this.focusAfterRender('ozonClient');
         },
         error: (failure: unknown) => {
+          if (mutationId !== this.ozonMutationId) {
+            return;
+          }
+
           this.ozonBusy.set(false);
           this.ozonError.set(problemTitle(failure));
         },
@@ -418,7 +520,16 @@ export class SettingsPage {
     return status === 'succeeded' ? 'успешно' : 'ошибка';
   }
 
+  protected triggerLabel(trigger: 'manual' | 'scheduled'): string {
+    return trigger === 'manual' ? 'вручную' : 'по расписанию';
+  }
+
+  protected durationLabel(ms: number | null): string {
+    return formatSyncDuration(ms);
+  }
+
   protected loadAlerts(): void {
+    const requestId = ++this.alertsRequestId;
     this.alertsLoading.set(true);
     this.alertsError.set(null);
     this.alertsApi
@@ -426,10 +537,18 @@ export class SettingsPage {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (rules) => {
+          if (requestId !== this.alertsRequestId) {
+            return;
+          }
+
           this.alertRules.set(rules);
           this.alertsLoading.set(false);
         },
         error: (failure: unknown) => {
+          if (requestId !== this.alertsRequestId) {
+            return;
+          }
+
           this.alertsLoading.set(false);
           this.alertsError.set(problemTitle(failure));
         },
@@ -437,6 +556,7 @@ export class SettingsPage {
   }
 
   protected loadAlertEvents(): void {
+    const requestId = ++this.eventsRequestId;
     this.eventsLoading.set(true);
     this.eventsError.set(null);
     this.alertsApi
@@ -444,10 +564,18 @@ export class SettingsPage {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (events) => {
+          if (requestId !== this.eventsRequestId) {
+            return;
+          }
+
           this.alertEvents.set(events);
           this.eventsLoading.set(false);
         },
         error: (failure: unknown) => {
+          if (requestId !== this.eventsRequestId) {
+            return;
+          }
+
           this.eventsLoading.set(false);
           this.eventsError.set(problemTitle(failure));
         },
@@ -464,10 +592,12 @@ export class SettingsPage {
     this.alertFormType.set(value);
     this.alertFormThreshold.set(String(alertTypeMeta(value).defaultThreshold));
     this.alertFormError.set(null);
+    this.clearAlertFieldError('threshold');
   }
 
   protected onAlertNameInput(event: Event): void {
     this.alertFormName.set((event.target as HTMLInputElement).value);
+    this.clearAlertFieldError('name');
   }
 
   protected onAlertMarketplaceChange(event: Event): void {
@@ -477,18 +607,22 @@ export class SettingsPage {
 
   protected onAlertThresholdInput(event: Event): void {
     this.alertFormThreshold.set((event.target as HTMLInputElement).value);
+    this.clearAlertFieldError('threshold');
   }
 
   protected onAlertWindowInput(event: Event): void {
     this.alertFormWindowDays.set((event.target as HTMLInputElement).value);
+    this.clearAlertFieldError('windowDays');
   }
 
   protected onAlertCooldownInput(event: Event): void {
     this.alertFormCooldownMinutes.set((event.target as HTMLInputElement).value);
+    this.clearAlertFieldError('cooldownMinutes');
   }
 
   protected onAlertChatIdInput(event: Event): void {
     this.alertFormChatId.set((event.target as HTMLInputElement).value);
+    this.clearAlertFieldError('chatId');
   }
 
   protected editAlertRule(rule: AlertRule): void {
@@ -503,14 +637,18 @@ export class SettingsPage {
     this.alertFormChatId.set(rule.chatId ? String(rule.chatId) : '');
     this.alertEditingId.set(rule.id);
     this.alertFormError.set(null);
+    this.alertFieldErrors.set({});
     this.alertFormNotice.set(null);
     this.alertsActionError.set(null);
+    this.focusAfterRender('alertType');
   }
 
   protected cancelAlertEdit(): void {
     this.alertFormError.set(null);
+    this.alertFieldErrors.set({});
     this.alertFormNotice.set(null);
     this.resetAlertForm();
+    this.focusAfterRender('alertSubmit');
   }
 
   protected saveAlertRule(): void {
@@ -518,28 +656,25 @@ export class SettingsPage {
       return;
     }
 
+    const errors: Partial<Record<AlertFormField, string>> = {};
     const name = this.alertFormName().trim();
     if (name.length > 128) {
-      this.alertFormError.set('Слишком длинное название правила');
-      return;
+      errors.name = 'Слишком длинное название правила';
     }
 
     const threshold = parseThreshold(this.alertFormThreshold());
     if (threshold === null) {
-      this.alertFormError.set('Укажите корректный порог (не более 2 знаков после запятой)');
-      return;
+      errors.threshold = 'Укажите корректный порог (не более 2 знаков после запятой)';
     }
 
     const windowDays = parseInteger(this.alertFormWindowDays());
     if (windowDays === null || windowDays < 1 || windowDays > 90) {
-      this.alertFormError.set('Окно должно быть от 1 до 90 дней');
-      return;
+      errors.windowDays = 'Период наблюдения должен быть от 1 до 90 дней';
     }
 
     const cooldownMinutes = parseInteger(this.alertFormCooldownMinutes());
     if (cooldownMinutes === null || cooldownMinutes < 0 || cooldownMinutes > 43200) {
-      this.alertFormError.set('Кулдаун должен быть от 0 до 43200 минут');
-      return;
+      errors.cooldownMinutes = 'Интервал между повторами должен быть от 0 до 43200 минут';
     }
 
     const chatIdRaw = this.alertFormChatId().trim();
@@ -547,11 +682,17 @@ export class SettingsPage {
     if (chatIdRaw) {
       const parsedChatId = parseInteger(chatIdRaw);
       if (parsedChatId === null || parsedChatId <= 0) {
-        this.alertFormError.set('Некорректный chat_id получателя');
-        return;
+        errors.chatId = 'Некорректный ID чата получателя';
+      } else {
+        chatId = parsedChatId;
       }
+    }
 
-      chatId = parsedChatId;
+    if (Object.keys(errors).length > 0) {
+      this.alertFieldErrors.set(errors);
+      this.alertFormError.set(null);
+      this.alertFormNotice.set(null);
+      return;
     }
 
     const editingId = this.alertEditingId();
@@ -563,13 +704,14 @@ export class SettingsPage {
       name: name || null,
       marketplace: this.alertFormMarketplace() || null,
       isEnabled: existing?.isEnabled ?? true,
-      threshold,
-      windowDays,
-      cooldownMinutes,
+      threshold: threshold as number,
+      windowDays: windowDays as number,
+      cooldownMinutes: cooldownMinutes as number,
       chatId,
     };
     this.alertsBusy.set('save-rule');
     this.alertFormError.set(null);
+    this.alertFieldErrors.set({});
     this.alertFormNotice.set(null);
     this.alertsActionError.set(null);
     const call = editingId
@@ -655,6 +797,7 @@ export class SettingsPage {
           }
 
           this.loadAlertEvents();
+          this.focusAfterRender('alertsCard');
         },
         error: (failure: unknown) => {
           this.alertsBusy.set(null);
@@ -721,6 +864,27 @@ export class SettingsPage {
     this.alertFormCooldownMinutes.set('60');
     this.alertFormChatId.set('');
     this.alertEditingId.set(null);
+    this.alertFieldErrors.set({});
+  }
+
+  private clearAlertFieldError(field: AlertFormField): void {
+    const errors = this.alertFieldErrors();
+    if (errors[field] !== undefined) {
+      const next = { ...errors };
+      delete next[field];
+      this.alertFieldErrors.set(next);
+    }
+  }
+
+  private focusAfterRender(target: FocusTarget): void {
+    afterNextRender(
+      () => {
+        const element = this.host.nativeElement.querySelector<HTMLElement>(FOCUS_SELECTORS[target]);
+        element?.scrollIntoView?.({ block: 'center' });
+        element?.focus();
+      },
+      { injector: this.injector },
+    );
   }
 
   private patchSync(marketplace: MarketplaceValue, patch: Partial<SyncState>): void {

@@ -84,7 +84,7 @@ describe('PeriodSelector', () => {
     expect(element.textContent).toContain('Дата окончания не может быть позже сегодняшнего дня');
   });
 
-  it('shows a specific message for invalid calendar dates', async () => {
+  it('shows a message when a date input is empty or invalid', async () => {
     const fixture = await create();
     const element = fixture.nativeElement as HTMLElement;
     const fromInput = element.querySelectorAll<HTMLInputElement>('input[type="date"]')[0]!;
@@ -93,6 +93,24 @@ describe('PeriodSelector', () => {
     fromInput.dispatchEvent(new Event('change'));
     fixture.detectChanges();
 
-    expect(element.textContent).toContain('Укажите корректные даты периода');
+    expect(element.textContent).toContain('Укажите даты начала и окончания периода');
+  });
+
+  it('refreshes the maximum date after Moscow midnight', () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    vi.setSystemTime(new Date('2026-12-27T20:59:30Z'));
+    TestBed.configureTestingModule({ imports: [Host] });
+    const fixture = TestBed.createComponent(Host);
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    const dateInput = element.querySelector<HTMLInputElement>('input[type="date"]')!;
+
+    expect(dateInput.getAttribute('max')).toBe('2026-12-27');
+
+    vi.advanceTimersByTime(31_000);
+    fixture.detectChanges();
+
+    expect(dateInput.getAttribute('max')).toBe('2026-12-28');
+    fixture.destroy();
   });
 });

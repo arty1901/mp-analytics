@@ -54,5 +54,7 @@ public sealed class PriceSnapshotConfiguration : IEntityTypeConfiguration<PriceS
             .HasDatabaseName("ux_prices_snapshot_product_captured");
         builder.HasIndex(snapshot => new { snapshot.AccountId, snapshot.CapturedAt })
             .HasDatabaseName("ix_prices_snapshot_account_captured");
+        builder.HasIndex(snapshot => snapshot.CapturedAt)
+            .HasDatabaseName("ix_prices_snapshot_captured_at");
     }
 }

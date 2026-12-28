@@ -20,12 +20,14 @@ import { problemTitle } from '../../core/http/problem-details';
 import { AskAiButton } from '../../shared/ask-ai-button/ask-ai-button';
 import type { LineChartDatasetInput } from '../../shared/chart/chart-factory';
 import { LineChart } from '../../shared/chart/line-chart';
+import { CountPipe } from '../../shared/format/count.pipe';
 import { MskDatePipe } from '../../shared/format/msk-date.pipe';
 import { MoneyPipe } from '../../shared/format/money.pipe';
 import { PercentPipe, SignedPercentPipe } from '../../shared/format/percent.pipe';
 import { percentChange } from '../../shared/format/percent-change';
 import { isPeriodRangeValid, periodForPreset, type PeriodRange } from '../../shared/format/period';
 import { PeriodSelector } from '../../shared/period-selector/period-selector';
+import { createTablePager, ShowMore } from '../../shared/show-more/show-more';
 
 const SERIES_COLORS = {
   gmvOrdered: '#2563eb',
@@ -33,12 +35,11 @@ const SERIES_COLORS = {
   grossProfit: '#b45309',
 };
 
-const TOP_SKU_LIMIT = 20;
-
 @Component({
   selector: 'app-summary-page',
   imports: [
     AskAiButton,
+    CountPipe,
     LineChart,
     MatButtonModule,
     MatButtonToggleModule,
@@ -49,6 +50,7 @@ const TOP_SKU_LIMIT = 20;
     PercentPipe,
     PeriodSelector,
     RouterLink,
+    ShowMore,
     SignedPercentPipe,
   ],
   templateUrl: './summary-page.html',
@@ -112,9 +114,34 @@ export class SummaryPage {
       },
     ];
   });
-  protected readonly topSkus = computed(() =>
-    (this.summary()?.bySku ?? []).slice(0, TOP_SKU_LIMIT),
-  );
+  protected readonly skuPager = createTablePager();
+  protected readonly allSkus = computed(() => this.summary()?.bySku ?? []);
+  protected readonly topSkus = computed(() => this.skuPager.slice(this.allSkus()));
+  protected readonly isEmpty = computed(() => {
+    const data = this.summary();
+    if (!data) {
+      return false;
+    }
+
+    const current = data.current;
+    const zeroTotals =
+      current.gmvOrdered === 0 &&
+      current.gmvBought === 0 &&
+      current.orders === 0 &&
+      current.buyouts === 0 &&
+      current.cogs === 0;
+    const noTables = data.bySku.length === 0 && data.byCategory.length === 0;
+    const zeroSeries = data.series.every(
+      (point) =>
+        point.gmvOrdered === 0 &&
+        point.gmvBought === 0 &&
+        point.orders === 0 &&
+        point.buyouts === 0 &&
+        point.cogs === 0 &&
+        point.grossProfit === 0,
+    );
+    return zeroTotals && noTables && zeroSeries;
+  });
 
   constructor() {
     toObservable(this.requestState)
@@ -144,6 +171,7 @@ export class SummaryPage {
       .subscribe(({ result, error }) => {
         this.loading.set(false);
         if (result) {
+          this.skuPager.reset();
           this.summary.set(result);
           this.error.set(null);
           this.exportError.set(null);

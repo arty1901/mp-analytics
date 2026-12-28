@@ -41,8 +41,8 @@ describe('PricesPage', () => {
     expect(askUrl.searchParams.get('from')).toBe('2026-11-29');
     expect(text).toContain('1\u00A0000,00\u00A0₽');
     expect(text).toContain('950,00\u00A0₽');
-    expect(text).toContain('105,26%');
-    expect(text).toContain('9,09%');
+    expect(text).toContain('105,26\u00A0%');
+    expect(text).toContain('9,09\u00A0%');
     expect(text).toContain('Дороже');
     expect(text).toContain('Конкурент А');
     expect(text).toContain('OZ-1');

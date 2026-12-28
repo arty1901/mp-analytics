@@ -1,5 +1,6 @@
 using MpAnalytics.Core.Bot;
 using MpAnalytics.Core.Reports;
+using MpAnalytics.Core.Storage;
 
 namespace MpAnalytics.Api.Reports;
 
@@ -10,6 +11,7 @@ public sealed partial class ReportBackgroundWorker(
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        await RetryPendingDeliveriesAsync(stoppingToken);
         try
         {
             await foreach (var reportId in dispatcher.ReadAllAsync(stoppingToken))
@@ -77,6 +79,32 @@ public sealed partial class ReportBackgroundWorker(
         }
     }
 
+    private async Task RetryPendingDeliveriesAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await using var scope = scopeFactory.CreateAsyncScope();
+            var repository = scope.ServiceProvider.GetRequiredService<IReportJobRepository>();
+            var pending = await repository.ListPendingDeliveriesAsync(200, cancellationToken);
+            foreach (var job in pending)
+            {
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    break;
+                }
+
+                await ProcessAsync(job.Id, cancellationToken);
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception)
+        {
+            LogPendingFailureError(logger, exception.GetType().Name);
+        }
+    }
+
     private async Task ProcessAsync(Guid reportId, CancellationToken cancellationToken)
     {
         try
@@ -94,9 +122,18 @@ public sealed partial class ReportBackgroundWorker(
                     LogSucceeded(logger, reportId, result.Job?.SizeBytes ?? 0, durationMs);
                     if (result.Job is { NotifyChatId: not null } job && result.Content is { } content)
                     {
-                        var delivery = services.GetRequiredService<ReportDeliveryService>();
-                        var outcome = await delivery.DeliverAsync(job, content, cancellationToken);
-                        LogDelivery(outcome, logger, reportId, job.DeliveryError);
+                        await DeliverContentAsync(services, job, content, reportId, cancellationToken);
+                    }
+                    break;
+                case ReportExecutionStatus.Skipped:
+                    if (result.Job is
+                        {
+                            Status: ReportStatus.Succeeded,
+                            NotifyChatId: not null,
+                            DeliveredAt: null,
+                        } pending)
+                    {
+                        await DeliverStoredAsync(services, pending, reportId, cancellationToken);
                     }
                     break;
                 case ReportExecutionStatus.Failed:
@@ -116,7 +153,64 @@ public sealed partial class ReportBackgroundWorker(
         catch (Exception exception)
         {
             LogUnexpectedFailure(logger, reportId, exception.GetType().Name);
+            await TryFailReportAsync(reportId);
         }
+    }
+
+    private async Task TryFailReportAsync(Guid reportId)
+    {
+        try
+        {
+            await using var scope = scopeFactory.CreateAsyncScope();
+            var repository = scope.ServiceProvider.GetRequiredService<IReportJobRepository>();
+            var timeProvider = scope.ServiceProvider.GetRequiredService<TimeProvider>();
+            await repository.TryFailAsync(
+                reportId,
+                ReportJob.DefaultFailureMessage,
+                timeProvider.GetUtcNow(),
+                CancellationToken.None);
+        }
+        catch (Exception exception)
+        {
+            LogPendingFailureError(logger, exception.GetType().Name);
+        }
+    }
+
+    private async Task DeliverStoredAsync(
+        IServiceProvider services,
+        ReportJob job,
+        Guid reportId,
+        CancellationToken cancellationToken)
+    {
+        var storage = services.GetRequiredService<IFileStorage>();
+        var repository = services.GetRequiredService<IReportJobRepository>();
+        var content = job.ObjectKey is null
+            ? null
+            : await storage.GetAsync(job.ObjectKey, cancellationToken);
+        if (content is null)
+        {
+            job.RecordDeliveryError(ReportDeliveryService.DeliveryFailureMessage);
+            await repository.SaveChangesAsync(CancellationToken.None);
+            LogDeliveryFailed(
+                logger,
+                reportId,
+                job.DeliveryError ?? ReportDeliveryService.DeliveryFailureMessage);
+            return;
+        }
+
+        await DeliverContentAsync(services, job, content, reportId, cancellationToken);
+    }
+
+    private async Task DeliverContentAsync(
+        IServiceProvider services,
+        ReportJob job,
+        byte[] content,
+        Guid reportId,
+        CancellationToken cancellationToken)
+    {
+        var delivery = services.GetRequiredService<ReportDeliveryService>();
+        var outcome = await delivery.DeliverAsync(job, content, cancellationToken);
+        LogDelivery(outcome, logger, reportId, job.DeliveryError);
     }
 
     [LoggerMessage(EventId = 2091, Level = LogLevel.Information,

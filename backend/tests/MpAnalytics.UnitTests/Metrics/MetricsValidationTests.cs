@@ -38,6 +38,27 @@ public sealed class MetricsValidationTests
     }
 
     [Fact]
+    public void ValidatePeriod_RejectsDatesOutsideSupportedRange()
+    {
+        Assert.Equal(
+            "Некорректный период",
+            MetricsValidation.ValidatePeriod(
+                MetricsValidation.MinSupportedDate.AddDays(-1),
+                MetricsValidation.MinSupportedDate));
+        Assert.Equal(
+            "Некорректный период",
+            MetricsValidation.ValidatePeriod(
+                MetricsValidation.MaxSupportedDate,
+                MetricsValidation.MaxSupportedDate.AddDays(1)));
+        Assert.Null(MetricsValidation.ValidatePeriod(
+            MetricsValidation.MinSupportedDate,
+            MetricsValidation.MinSupportedDate));
+        Assert.Null(MetricsValidation.ValidatePeriod(
+            MetricsValidation.MaxSupportedDate,
+            MetricsValidation.MaxSupportedDate));
+    }
+
+    [Fact]
     public void ValidatePeriod_RejectsInvertedAndTooLongRanges()
     {
         Assert.Equal(

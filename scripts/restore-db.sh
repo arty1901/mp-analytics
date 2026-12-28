@@ -35,7 +35,9 @@ fi
 build_compose_cmd
 ensure_postgres_running
 
-verify_backup_checksum "$backup_file"
+if ! verify_backup_checksum "$backup_file"; then
+  exit 1
+fi
 if ! check_archive_readable "$backup_file"; then
   echo "Дамп не читается pg_restore: ${backup_file}" >&2
   exit 1
@@ -59,6 +61,12 @@ umask 077
 mkdir -p "$BACKUP_DIR"
 chmod 700 "$BACKUP_DIR" 2>/dev/null || true
 
+if ! db_size_bytes="$(postgres_database_size_bytes)" || ! [[ "$db_size_bytes" =~ ^[0-9]+$ ]]; then
+  echo "Не удалось определить размер БД для проверки свободного места под safety-дамп." >&2
+  exit 1
+fi
+require_local_free_space "$BACKUP_DIR" "$(( db_size_bytes / 1024 + 65536 ))" "safety-дампа"
+
 safety_stamp="$(date -u +%Y%m%dT%H%M%SZ)"
 safety_name="mp_analytics_pre_restore_${safety_stamp}_$$.dump"
 safety_file="${BACKUP_DIR}/${safety_name}"
@@ -70,6 +78,8 @@ cleanup_safety_tmp() {
   rm -f "$safety_tmp" "$safety_checksum_tmp"
 }
 trap cleanup_safety_tmp EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 echo "Создание safety-дампа перед восстановлением (${COMPOSE_FILE})..."
 if ! "${COMPOSE_CMD[@]}" exec -T postgres sh -c \
@@ -83,12 +93,17 @@ if [[ ! -s "$safety_tmp" ]] || ! check_archive_readable "$safety_tmp"; then
   exit 1
 fi
 
-mv "$safety_tmp" "$safety_file"
-safety_hash="$(compute_sha256 "$safety_file")"
+# Checksum считается до переименования; trap остаётся активным до завершения.
+safety_hash="$(compute_sha256 "$safety_tmp")"
 printf '%s  %s\n' "$safety_hash" "$safety_name" > "$safety_checksum_tmp"
-mv "$safety_checksum_tmp" "$safety_checksum"
+chmod 600 "$safety_tmp" "$safety_checksum_tmp"
+mv "$safety_tmp" "$safety_file"
+if ! mv "$safety_checksum_tmp" "$safety_checksum"; then
+  rm -f "$safety_file"
+  echo "Не удалось сохранить checksum safety-дампа; восстановление отменено." >&2
+  exit 1
+fi
 chmod 600 "$safety_file" "$safety_checksum"
-trap - EXIT
 
 echo "Safety-дамп: ${safety_file}"
 echo "Восстановление ${backup_file} в PostgreSQL (${COMPOSE_FILE})..."
@@ -96,4 +111,4 @@ echo "Восстановление ${backup_file} в PostgreSQL (${COMPOSE_FILE}
   'pg_restore --clean --if-exists --single-transaction --no-owner --no-privileges --exit-on-error -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
   < "$backup_file"
 
-echo "Восстановление завершено. Запустите API/web и проверьте /health и /api/v1/audit."
+echo "Восстановление завершено. Примените миграции (сервис migrate), запустите API/web и проверьте /health и /api/v1/audit."

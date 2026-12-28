@@ -22,6 +22,7 @@
   padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 12px;
   border-bottom: 1px solid var(--app-border);
   background: var(--app-header-bg);
+  color: var(--app-header-text);
 }
 
 .shell-brand {
@@ -84,7 +85,7 @@
 
   .shell-nav a {
     font: var(--mat-sys-label-medium);
-    font-size: 11.5px;
+    font-size: 12px;
     line-height: 1.15;
   }
 }

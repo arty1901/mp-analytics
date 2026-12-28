@@ -117,6 +117,8 @@ public static partial class ReviewTextSanitizer
         var cleaned = UrlPattern().Replace(text, " ");
         cleaned = EmailPattern().Replace(cleaned, " ");
         cleaned = PhonePattern().Replace(cleaned, " ");
+        cleaned = CardNumberPattern().Replace(cleaned, " ");
+        cleaned = LongNumberPattern().Replace(cleaned, " ");
         cleaned = HandlePattern().Replace(cleaned, " ");
         cleaned = WhitespacePattern().Replace(cleaned, " ").Trim();
         if (cleaned.Length > MaxLength)
@@ -135,6 +137,12 @@ public static partial class ReviewTextSanitizer
 
     [GeneratedRegex(@"(?<!\d)(?:\+?7|8)[\s\-()]*\d{3}[\s\-()]*\d{3}[\s\-]*\d{2}[\s\-]*\d{2}(?!\d)")]
     private static partial Regex PhonePattern();
+
+    [GeneratedRegex(@"(?<!\d)(?:\d[\s\-]?){12,}\d(?!\d)")]
+    private static partial Regex CardNumberPattern();
+
+    [GeneratedRegex(@"(?<!\d)\d{6,}(?!\d)")]
+    private static partial Regex LongNumberPattern();
 
     [GeneratedRegex(@"(?<![\w@])@[A-Za-z0-9_]{2,}")]
     private static partial Regex HandlePattern();

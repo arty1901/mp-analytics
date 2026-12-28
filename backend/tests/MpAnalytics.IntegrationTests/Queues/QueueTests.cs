@@ -7,8 +7,10 @@ using MpAnalytics.Api.Sync;
 using MpAnalytics.Core.Accounts;
 using MpAnalytics.Core.Bot;
 using MpAnalytics.Core.Reports;
+using MpAnalytics.Core.Storage;
 using MpAnalytics.Core.Sync;
 using MpAnalytics.Infrastructure.Persistence;
+using MpAnalytics.IntegrationTests.Bot;
 
 namespace MpAnalytics.IntegrationTests.Queues;
 
@@ -230,6 +232,113 @@ public sealed class QueueWorkerTests(ApiFactory factory)
             var db = cleanupScope.ServiceProvider.GetRequiredService<AppDbContext>();
             var ids = jobs.Select(job => job.Id).ToArray();
             await db.ReportJobs.Where(job => ids.Contains(job.Id)).ExecuteDeleteAsync();
+        }
+    }
+
+    [Fact]
+    public async Task ReportBackgroundWorker_RetriesPendingDeliveryOnStart()
+    {
+        var chatId = BotTestApi.NextChatId();
+        BotTestApi.ResetTelegramApi(factory.TelegramApi);
+        BotTestApi.MapSuccess(factory.TelegramApi, chatId);
+        var now = DateTimeOffset.UtcNow;
+        var job = ReportJob.Create(
+            ReportJob.SummaryType,
+            null,
+            new DateOnly(2026, 12, 1),
+            new DateOnly(2026, 12, 7),
+            null,
+            chatId,
+            now);
+        job.Start(now);
+        var objectKey = $"reports/test/{job.Id}.xlsx";
+        job.Complete(objectKey, "report.xlsx", 3, now.AddDays(30), now);
+        var storage = factory.Services.GetRequiredService<IFileStorage>();
+        await storage.PutAsync(objectKey, new byte[] { 1, 2, 3 }, "application/octet-stream", CancellationToken.None);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.ReportJobs.Add(job);
+            await db.SaveChangesAsync();
+        }
+
+        try
+        {
+            var dispatcher = new ReportJobDispatcher(capacity: 1);
+            var worker = new ReportBackgroundWorker(
+                dispatcher,
+                factory.Services.GetRequiredService<IServiceScopeFactory>(),
+                NullLogger<ReportBackgroundWorker>.Instance);
+            await worker.StartAsync(CancellationToken.None);
+            try
+            {
+                var delivered = await BotTestApi.WaitForReportAsync(
+                    factory,
+                    chatId,
+                    candidate => candidate.DeliveredAt is not null || candidate.DeliveryError is not null,
+                    "Pending report delivery was not retried.");
+                Assert.Equal(job.Id, delivered.Id);
+                Assert.NotNull(delivered.DeliveredAt);
+                Assert.Null(delivered.DeliveryError);
+            }
+            finally
+            {
+                await worker.StopAsync(CancellationToken.None);
+            }
+        }
+        finally
+        {
+            await storage.DeleteAsync(objectKey, CancellationToken.None);
+            await using var cleanupScope = factory.Services.CreateAsyncScope();
+            var db = cleanupScope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await db.ReportJobs.Where(candidate => candidate.Id == job.Id).ExecuteDeleteAsync();
+        }
+    }
+
+    [Fact]
+    public async Task ReportProcessor_RealDatabase_FailsJobWithInvalidType()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var job = ReportJob.Create(
+            "bogus",
+            null,
+            new DateOnly(2026, 12, 1),
+            new DateOnly(2026, 12, 7),
+            null,
+            null,
+            now);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.ReportJobs.Add(job);
+            await db.SaveChangesAsync();
+        }
+
+        try
+        {
+            await using (var scope = factory.Services.CreateAsyncScope())
+            {
+                var processor = scope.ServiceProvider.GetRequiredService<ReportProcessor>();
+                var result = await processor.ProcessAsync(job.Id, CancellationToken.None);
+                Assert.Equal(ReportExecutionStatus.Failed, result.Status);
+            }
+
+            await using (var verifyScope = factory.Services.CreateAsyncScope())
+            {
+                var db = verifyScope.ServiceProvider.GetRequiredService<AppDbContext>();
+                var reloaded = await db.ReportJobs
+                    .AsNoTracking()
+                    .SingleAsync(candidate => candidate.Id == job.Id);
+                Assert.Equal(ReportStatus.Failed, reloaded.Status);
+                Assert.Equal(ReportJob.DefaultFailureMessage, reloaded.Error);
+                Assert.NotNull(reloaded.CompletedAt);
+            }
+        }
+        finally
+        {
+            await using var cleanupScope = factory.Services.CreateAsyncScope();
+            var db = cleanupScope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await db.ReportJobs.Where(candidate => candidate.Id == job.Id).ExecuteDeleteAsync();
         }
     }
 

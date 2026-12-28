@@ -1,0 +1,12 @@
+@if (isLimited()) {
+  <div class="show-more">
+    <span class="show-more-status" role="status" aria-live="polite">
+      Показано {{ visible() }} из {{ total() }}
+    </span>
+    @if (hasMore()) {
+      <button mat-stroked-button type="button" (click)="showMore.emit()">
+        Показать ещё {{ nextCount() }}
+      </button>
+    }
+  </div>
+}

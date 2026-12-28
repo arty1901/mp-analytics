@@ -57,19 +57,27 @@ html[data-theme='dark'] {
     --tg-theme-header-bg-color,
     var(--tg-theme-bg-color, var(--mat-sys-surface))
   );
+  --app-header-text: var(--tg-theme-text-color, var(--mat-sys-on-surface));
   --app-card-bg: var(
     --tg-theme-section-bg-color,
     var(--tg-theme-secondary-bg-color, var(--mat-sys-surface-container-low))
   );
   --app-border: color-mix(in srgb, var(--app-hint) 70%, var(--app-bg));
   --app-error: var(--tg-theme-destructive-text-color, var(--mat-sys-error));
+  --app-on-error: var(--mat-sys-on-error, #ffffff);
   --app-accent: var(--tg-theme-button-color, var(--mat-sys-primary));
   --app-accent-text: var(--tg-theme-button-text-color, var(--mat-sys-on-primary));
   --app-nav-active-bg: color-mix(in srgb, var(--app-accent) 16%, transparent);
-  --app-nav-active-text: var(--app-text);
+  --app-nav-active-text: var(--app-accent);
   --app-chart-grid: rgba(0, 0, 0, 0.12);
   --app-chart-tooltip-bg: #ffffff;
   --app-chart-tooltip-text: #1c1c1e;
+  --app-chart-blue: #2563eb;
+  --app-chart-green: #047857;
+  --app-chart-amber: #b45309;
+  --app-chart-purple: #7c3aed;
+  --app-chart-orange: #d97706;
+  --app-chart-red: #dc2626;
   --app-bottom-bar-bg: var(--tg-theme-bottom-bar-bg-color, var(--app-header-bg));
   --app-success: #1b7f4c;
 }
@@ -78,6 +86,12 @@ html[data-theme='dark'] {
   --app-chart-grid: rgba(255, 255, 255, 0.18);
   --app-chart-tooltip-bg: #1c1c1e;
   --app-chart-tooltip-text: #f5f5f5;
+  --app-chart-blue: #60a5fa;
+  --app-chart-green: #34d399;
+  --app-chart-amber: #fbbf24;
+  --app-chart-purple: #c084fc;
+  --app-chart-orange: #fb923c;
+  --app-chart-red: #f87171;
   --app-success: #5fd08f;
 }
 
@@ -91,6 +105,54 @@ html[data-theme='dark'] {
   clip: rect(0 0 0 0) !important;
   border: 0 !important;
   white-space: nowrap !important;
+}
+
+.skip-link {
+  position: fixed;
+  top: -100px;
+  left: 8px;
+  z-index: 100;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--app-accent);
+  color: var(--app-accent-text);
+  font: var(--mat-sys-label-large);
+  text-decoration: none;
+}
+
+.skip-link:focus {
+  top: calc(8px + env(safe-area-inset-top, 0px));
+}
+
+.field-error {
+  margin: 0;
+  color: var(--app-error);
+  font: var(--mat-sys-body-small);
+}
+
+.mat-mdc-unelevated-button {
+  --mat-button-filled-container-color: var(--app-accent);
+  --mat-button-filled-label-text-color: var(--app-accent-text);
+  --mdc-filled-button-container-color: var(--app-accent);
+  --mdc-filled-button-label-text-color: var(--app-accent-text);
+}
+
+.mat-mdc-outlined-button {
+  --mat-button-outlined-label-text-color: var(--app-accent);
+  --mat-button-outlined-outline-color: var(--app-border);
+  --mdc-outlined-button-label-text-color: var(--app-accent);
+  --mdc-outlined-button-outline-color: var(--app-border);
+}
+
+.destructive-button {
+  --mat-button-outlined-label-text-color: var(--app-error);
+  --mat-button-outlined-outline-color: var(--app-error);
+  --mdc-outlined-button-label-text-color: var(--app-error);
+  --mdc-outlined-button-outline-color: var(--app-error);
+  --mat-button-filled-container-color: var(--app-error);
+  --mat-button-filled-label-text-color: var(--app-on-error);
+  --mdc-filled-button-container-color: var(--app-error);
+  --mdc-filled-button-label-text-color: var(--app-on-error);
 }
 
 .mat-mdc-button-base,
@@ -860,9 +922,15 @@ body {
   .dashboard-table-hint {
     display: block;
   }
+
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
 }
 
-@media (max-width: 420px) {
+@media (max-width: 480px) {
   .dashboard-kpi-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -885,17 +953,13 @@ body {
   }
 }
 
-@media (max-width: 420px) {
-  .dashboard-kpi-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .dashboard-kpi-card mat-card-content {
-    padding: 10px 12px;
-  }
-
-  .dashboard-kpi-value {
-    font-size: clamp(16px, 4.5vw, 20px);
-    line-height: 1.3;
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
   }
 }

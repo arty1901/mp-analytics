@@ -6,6 +6,8 @@
       [from]="period().from"
       [to]="period().to"
       [marketplace]="marketplace() || null"
+      [category]="category()"
+      [sku]="sku()"
     />
   </div>
 
@@ -497,7 +499,7 @@
                 </thead>
                 <tbody>
                   @for (
-                    row of sortedBySku();
+                    row of visibleBySku();
                     track row.marketplace +
                       ':' +
                       (row.productId ?? '') +
@@ -545,6 +547,12 @@
                 </tbody>
               </table>
             </div>
+            <app-show-more
+              [shown]="bySkuPager.shown()"
+              [total]="sortedBySku().length"
+              [step]="bySkuPager.step"
+              (showMore)="bySkuPager.showMore()"
+            />
           </mat-card-content>
         </mat-card>
       }
@@ -578,7 +586,7 @@
                 </thead>
                 <tbody>
                   @for (
-                    operation of current.operations;
+                    operation of visibleOperations();
                     track operation.operationDate +
                       ':' +
                       operation.operationType +
@@ -605,6 +613,12 @@
                 </tbody>
               </table>
             </div>
+            <app-show-more
+              [shown]="operationsPager.shown()"
+              [total]="current.operations.length"
+              [step]="operationsPager.step"
+              (showMore)="operationsPager.showMore()"
+            />
           </mat-card-content>
         </mat-card>
       }

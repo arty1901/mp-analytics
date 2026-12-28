@@ -26,6 +26,7 @@ public static partial class TelegramWebhookEndpoints
     private static async Task<IResult> HandleWebhookAsync(
         HttpContext httpContext,
         TelegramUpdateDispatcher dispatcher,
+        TelegramUpdateDeduplicator deduplicator,
         IOptions<TelegramOptions> telegramOptions,
         ILogger<TelegramWebhookLogCategory> logger,
         CancellationToken cancellationToken)
@@ -66,8 +67,15 @@ public static partial class TelegramWebhookEndpoints
 
             if (TryParseUpdate(root, out var update))
             {
+                if (!deduplicator.TryBegin(update.UpdateId))
+                {
+                    LogDuplicateUpdate(logger);
+                    return Results.Ok();
+                }
+
                 if (!dispatcher.TryEnqueue(update))
                 {
+                    deduplicator.Forget(update.UpdateId);
                     LogQueueUnavailable(logger);
                     return Results.Problem(
                         statusCode: StatusCodes.Status503ServiceUnavailable,
@@ -139,6 +147,10 @@ public static partial class TelegramWebhookEndpoints
     [LoggerMessage(EventId = 2117, Level = LogLevel.Error,
         Message = "Telegram webhook update rejected: queue is unavailable")]
     private static partial void LogQueueUnavailable(ILogger logger);
+
+    [LoggerMessage(EventId = 2118, Level = LogLevel.Information,
+        Message = "Telegram webhook duplicate update ignored")]
+    private static partial void LogDuplicateUpdate(ILogger logger);
 }
 
 internal sealed class TelegramWebhookLogCategory;

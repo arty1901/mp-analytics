@@ -12,7 +12,9 @@ public sealed record ReportCreateRequest(
     string? Category = null,
     string? Sku = null,
     string? Warehouse = null,
-    string? Campaign = null);
+    string? Campaign = null,
+    string? CorrelationId = null,
+    string? AuditSource = null);
 
 public enum ReportCreateStatus
 {

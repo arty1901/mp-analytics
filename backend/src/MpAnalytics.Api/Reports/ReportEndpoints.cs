@@ -1,9 +1,7 @@
 using System.Security.Claims;
-using MpAnalytics.Api.Audit;
 using MpAnalytics.Api.Sync;
 using MpAnalytics.Contracts.Reports;
 using MpAnalytics.Core.Accounts;
-using MpAnalytics.Core.Audit;
 using MpAnalytics.Core.Auth;
 using MpAnalytics.Core.Metrics;
 using MpAnalytics.Core.Reports;
@@ -36,7 +34,6 @@ public static partial class ReportEndpoints
         ClaimsPrincipal principal,
         HttpContext httpContext,
         ReportService reportService,
-        AuditLogger auditLogger,
         TimeProvider timeProvider,
         ILogger<ReportLogCategory> logger,
         CancellationToken cancellationToken)
@@ -49,6 +46,14 @@ public static partial class ReportEndpoints
             return Results.Problem(
                 statusCode: StatusCodes.Status400BadRequest,
                 title: "Некорректная дата");
+        }
+
+        if (toDate < MetricsValidation.MinSupportedDate
+            || toDate > MetricsValidation.MaxSupportedDate)
+        {
+            return Results.Problem(
+                statusCode: StatusCodes.Status400BadRequest,
+                title: "Некорректный период");
         }
 
         var fromDate = toDate.AddDays(-(MetricsLimits.DefaultPeriodDays - 1));
@@ -93,7 +98,9 @@ public static partial class ReportEndpoints
                 request?.Category,
                 request?.Sku,
                 request?.Warehouse,
-                request?.Campaign),
+                request?.Campaign,
+                CorrelationId: httpContext.TraceIdentifier,
+                AuditSource: "api"),
             cancellationToken);
         switch (result.Status)
         {
@@ -109,14 +116,6 @@ public static partial class ReportEndpoints
                     job.PeriodFrom,
                     job.PeriodTo,
                     marketplaceValue);
-                await auditLogger.RecordAsync(
-                    actorUserId,
-                    AuditActions.ReportCreated,
-                    httpContext,
-                    entityType: "report",
-                    entityId: job.Id.ToString(),
-                    details: $"type={job.Type}",
-                    cancellationToken: cancellationToken);
                 return Results.Accepted(
                     $"/api/v1/reports/{job.Id}",
                     ReportResponseMapper.ToResponse(job, reportService.GetDownloadUrl(job)));

@@ -1,4 +1,5 @@
 using MpAnalytics.Core.Accounts;
+using MpAnalytics.Core.Audit;
 using MpAnalytics.Core.Reports;
 
 namespace MpAnalytics.UnitTests.Reports;
@@ -35,6 +36,42 @@ public sealed class ReportServiceTests
         Assert.Equal(ReportStatus.Queued, job.Status);
         Assert.Equal(Now, job.CreatedAt);
         Assert.Equal([job.Id], queue.Enqueued);
+    }
+
+    [Fact]
+    public async Task CreateAsync_RecordsReportCreatedAuditWithCorrelationAndSource()
+    {
+        var repository = new FakeReportJobRepository();
+        var queue = new FakeReportJobEnqueuer();
+        var service = new ReportService(
+            repository,
+            new FakeFileStorage(),
+            queue,
+            new ReportOptions(),
+            new FixedTimeProvider(Now));
+        var requester = Guid.NewGuid();
+
+        var result = await service.CreateAsync(
+            new ReportCreateRequest(
+                ReportJob.SummaryType,
+                Marketplace.Wb,
+                From,
+                To,
+                requester,
+                NotifyChatId: 99,
+                CorrelationId: "trace-123",
+                AuditSource: "telegram_bot"),
+            CancellationToken.None);
+
+        Assert.Equal(ReportCreateStatus.Created, result.Status);
+        var audit = Assert.Single(repository.Audits);
+        Assert.Equal(AuditActions.ReportCreated, audit.Action);
+        Assert.Equal(requester, audit.ActorUserId);
+        Assert.Equal("report", audit.EntityType);
+        Assert.Equal(result.Job!.Id.ToString(), audit.EntityId);
+        Assert.Equal("type=summary;source=telegram_bot", audit.Details);
+        Assert.Equal("trace-123", audit.CorrelationId);
+        Assert.Equal(Now, audit.OccurredAt);
     }
 
     [Fact]

@@ -18,15 +18,20 @@ import { formatCompactMoney, formatMoney } from '../format/money.pipe';
 import { formatPercent } from '../format/percent.pipe';
 
 export type ChartValueFormat = 'money' | 'count' | 'number' | 'percent';
+export type ChartAxisSide = 'left' | 'right';
 
 export interface LineChartDatasetInput {
   label: string;
   data: (number | null)[];
   color: string;
   format?: ChartValueFormat;
+  axis?: ChartAxisSide;
 }
 
-type LineDataset = ChartDataset<'line', (number | null)[]> & { format: ChartValueFormat };
+type LineDataset = ChartDataset<'line', (number | null)[]> & {
+  format: ChartValueFormat;
+  yAxisID: 'y' | 'y1';
+};
 
 export interface ChartTheme {
   textColor: string;
@@ -81,6 +86,12 @@ export const CHART_CONSTRUCTOR = new InjectionToken<ChartConstructor>('CHART_CON
   factory: () => Chart as unknown as ChartConstructor,
 });
 
+interface DatasetAxes {
+  primaryFormat: ChartValueFormat;
+  secondaryFormat: ChartValueFormat | null;
+  sides: ChartAxisSide[];
+}
+
 @Injectable({ providedIn: 'root' })
 export class ChartFactory {
   private readonly chartConstructor = inject(CHART_CONSTRUCTOR);
@@ -100,29 +111,44 @@ export class ChartFactory {
 
   create(canvas: HTMLCanvasElement, config: LineChartConfig): ChartLike {
     const theme = config.theme ?? LIGHT_CHART_THEME;
-    let axisFormat = resolveAxisFormat(config.datasets);
+    let currentTheme = theme;
+    let axes = resolveDatasetAxes(config.datasets);
     const chartConfig: ChartConfiguration<'line'> = {
       type: 'line',
       data: {
         labels: [...config.labels],
-        datasets: toDatasets(config.datasets),
+        datasets: toDatasets(config.datasets, axes),
       },
-      options: buildOptions(theme, () => axisFormat),
+      options: buildOptions(theme, () => axes),
     };
     const chart = new this.chartConstructor(canvas, chartConfig);
     return {
       destroy: () => chart.destroy(),
       update: () => chart.update(),
       setData: (labels, datasets, nextTheme) => {
-        axisFormat = resolveAxisFormat(datasets);
+        axes = resolveDatasetAxes(datasets);
         chart.data.labels = [...labels];
-        chart.data.datasets = toDatasets(datasets);
+        chart.data.datasets = toDatasets(datasets, axes);
         const options = chart.options as MutableChartOptions | undefined;
-        if (options?.scales?.y?.ticks) {
-          options.scales.y.ticks.callback = (value) => formatAxisValue(Number(value), axisFormat);
+        if (options?.scales) {
+          if (options.scales.y?.ticks) {
+            options.scales.y.ticks.callback = (value) =>
+              formatAxisValue(Number(value), axes.primaryFormat);
+          }
+
+          if (axes.secondaryFormat !== null) {
+            options.scales.y1 ??= createSecondaryScale(currentTheme, axes.secondaryFormat);
+            if (options.scales.y1.ticks) {
+              options.scales.y1.ticks.callback = (value) =>
+                formatAxisValue(Number(value), axes.secondaryFormat ?? 'money');
+            }
+          } else if (options.scales.y1) {
+            delete options.scales.y1;
+          }
         }
 
         if (nextTheme) {
+          currentTheme = nextTheme;
           applyTheme(chart, nextTheme);
         }
 
@@ -132,8 +158,27 @@ export class ChartFactory {
   }
 }
 
-function toDatasets(datasets: LineChartDatasetInput[]): LineDataset[] {
-  return datasets.map((dataset) => ({
+function resolveDatasetAxes(datasets: LineChartDatasetInput[]): DatasetAxes {
+  const referenceFormat = datasets[0]?.format ?? 'money';
+  const sides: ChartAxisSide[] = datasets.map((dataset, index) => {
+    if (dataset.axis === 'left' || dataset.axis === 'right') {
+      return dataset.axis;
+    }
+
+    const format = dataset.format ?? 'money';
+    return index > 0 && format !== referenceFormat ? 'right' : 'left';
+  });
+
+  const primaryIndex = sides.indexOf('left');
+  const primaryFormat = datasets[primaryIndex]?.format ?? referenceFormat;
+  const secondaryIndex = sides.indexOf('right');
+  const secondaryFormat =
+    secondaryIndex >= 0 ? (datasets[secondaryIndex]?.format ?? 'money') : null;
+  return { primaryFormat, secondaryFormat, sides };
+}
+
+function toDatasets(datasets: LineChartDatasetInput[], axes: DatasetAxes): LineDataset[] {
+  return datasets.map((dataset, index) => ({
     label: dataset.label,
     data: [...dataset.data],
     borderColor: dataset.color,
@@ -145,11 +190,8 @@ function toDatasets(datasets: LineChartDatasetInput[]): LineDataset[] {
     pointRadius: 2,
     pointHoverRadius: 4,
     format: dataset.format ?? 'money',
+    yAxisID: axes.sides[index] === 'right' ? 'y1' : 'y',
   }));
-}
-
-function resolveAxisFormat(datasets: LineChartDatasetInput[]): ChartValueFormat {
-  return datasets[0]?.format ?? 'money';
 }
 
 function formatAxisValue(value: number, format: ChartValueFormat): string {
@@ -180,8 +222,36 @@ function formatChartValue(value: number | null, format: ChartValueFormat): strin
 
 function buildOptions(
   theme: ChartTheme,
-  getAxisFormat: () => ChartValueFormat,
+  getAxes: () => DatasetAxes,
 ): NonNullable<ChartConfiguration<'line'>['options']> {
+  const scales: Record<string, unknown> = {
+    x: {
+      ticks: {
+        color: theme.mutedColor,
+        maxTicksLimit: 10,
+        maxRotation: 0,
+        autoSkip: true,
+        autoSkipPadding: 8,
+      },
+      grid: { color: theme.gridColor },
+      border: { color: theme.gridColor },
+    },
+    y: {
+      beginAtZero: true,
+      ticks: {
+        color: theme.mutedColor,
+        callback: (value: number | string) =>
+          formatAxisValue(Number(value), getAxes().primaryFormat),
+      },
+      grid: { color: theme.gridColor },
+      border: { color: theme.gridColor },
+    },
+  };
+
+  if (getAxes().secondaryFormat !== null) {
+    scales['y1'] = createSecondaryScale(theme, getAxes().secondaryFormat ?? 'money');
+  }
+
   return {
     responsive: true,
     maintainAspectRatio: false,
@@ -206,34 +276,23 @@ function buildOptions(
           label: (context) => {
             const label = context.dataset.label ? `${context.dataset.label}: ` : '';
             const value = context.parsed.y;
-            const format = (context.dataset as LineDataset | undefined)?.format ?? getAxisFormat();
+            const format =
+              (context.dataset as LineDataset | undefined)?.format ?? getAxes().primaryFormat;
             return `${label}${formatChartValue(typeof value === 'number' ? value : null, format)}`;
           },
         },
       },
     },
-    scales: {
-      x: {
-        ticks: {
-          color: theme.mutedColor,
-          maxTicksLimit: 10,
-          maxRotation: 0,
-          autoSkip: true,
-        },
-        grid: { color: theme.gridColor },
-        border: { color: theme.gridColor },
-      },
-      y: {
-        beginAtZero: true,
-        ticks: {
-          color: theme.mutedColor,
-          callback: (value) => formatAxisValue(Number(value), getAxisFormat()),
-        },
-        grid: { color: theme.gridColor },
-        border: { color: theme.gridColor },
-      },
-    },
+    scales: scales as NonNullable<ChartConfiguration<'line'>['options']>['scales'],
   };
+}
+
+interface MutableAxisScale {
+  position?: string;
+  beginAtZero?: boolean;
+  ticks?: { color?: string; callback?: (value: number | string) => string };
+  grid?: { color?: string; drawOnChartArea?: boolean };
+  border?: { color?: string };
 }
 
 interface MutableChartOptions {
@@ -252,11 +311,21 @@ interface MutableChartOptions {
       grid?: { color?: string };
       border?: { color?: string };
     };
-    y?: {
-      ticks?: { color?: string; callback?: (value: number | string) => string };
-      grid?: { color?: string };
-      border?: { color?: string };
-    };
+    y?: MutableAxisScale;
+    y1?: MutableAxisScale;
+  };
+}
+
+function createSecondaryScale(theme: ChartTheme, format: ChartValueFormat): MutableAxisScale {
+  return {
+    position: 'right',
+    beginAtZero: true,
+    ticks: {
+      color: theme.mutedColor,
+      callback: (value) => formatAxisValue(Number(value), format),
+    },
+    grid: { color: theme.gridColor, drawOnChartArea: false },
+    border: { color: theme.gridColor },
   };
 }
 
@@ -279,7 +348,7 @@ function applyTheme(chart: ChartInstanceLike, theme: ChartTheme): void {
     tooltip.borderColor = theme.gridColor;
   }
 
-  for (const scale of [options.scales?.x, options.scales?.y]) {
+  for (const scale of [options.scales?.x, options.scales?.y, options.scales?.y1]) {
     if (!scale) {
       continue;
     }

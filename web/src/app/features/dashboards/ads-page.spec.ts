@@ -159,12 +159,12 @@ describe('AdsPage', () => {
     expect(text).toContain('29.11.2026 – 28.12.2026');
     expect(text).toContain('1\u00A0200,00\u00A0₽');
     expect(text).toContain('4\u00A0500,00\u00A0₽');
-    expect(text).toContain('+20,0% к прошлому периоду');
-    expect(text).toContain('+50,0% к прошлому периоду');
-    expect(text).toContain('26,67%');
+    expect(text).toContain('+20,0\u00A0% к прошлому периоду');
+    expect(text).toContain('+50,0\u00A0% к прошлому периоду');
+    expect(text).toContain('26,67\u00A0%');
     expect(text).toContain('3,75');
     expect(text).toContain('2\u00A0000');
-    expect(text).toContain('CTR 2,00%');
+    expect(text).toContain('CTR 2,00\u00A0%');
     expect(text).toContain('CPC 0,60\u00A0₽');
     expect(text).toContain('показы 100\u00A0000');
     expect(text).toContain('Поиск');

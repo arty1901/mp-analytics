@@ -50,5 +50,7 @@ public sealed class StockSnapshotConfiguration : IEntityTypeConfiguration<StockS
             .HasDatabaseName("ux_stocks_snapshot_product_warehouse_captured");
         builder.HasIndex(snapshot => new { snapshot.AccountId, snapshot.CapturedAt })
             .HasDatabaseName("ix_stocks_snapshot_account_captured");
+        builder.HasIndex(snapshot => snapshot.CapturedAt)
+            .HasDatabaseName("ix_stocks_snapshot_captured_at");
     }
 }

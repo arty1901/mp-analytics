@@ -21,4 +21,5 @@ public static class AuditActions
     public const string CatalogLinkUnlinked = "catalog.link.unlinked";
     public const string CatalogAutoMatched = "catalog.auto_matched";
     public const string AllowlistUserEnsured = "admin.allowlist_user.ensured";
+    public const string AllowlistUserBound = "admin.allowlist_user.bound";
 }

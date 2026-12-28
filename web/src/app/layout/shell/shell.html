@@ -1,4 +1,5 @@
 <div class="shell">
+  <a class="skip-link" href="#main-content">Перейти к содержимому</a>
   <header class="shell-header">
     <span class="shell-brand">MP Analytics</span>
     @if (username()) {
@@ -6,7 +7,7 @@
     }
   </header>
 
-  <main class="shell-content">
+  <main id="main-content" class="shell-content" tabindex="-1">
     <router-outlet />
   </main>
 

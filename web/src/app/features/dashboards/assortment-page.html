@@ -6,6 +6,8 @@
       [from]="period().from"
       [to]="period().to"
       [marketplace]="marketplace() || null"
+      [category]="category()"
+      [sku]="sku()"
     />
   </div>
 
@@ -306,7 +308,7 @@
                 </tr>
               </thead>
               <tbody>
-                @for (row of sortedBySku(); track row.productId) {
+                @for (row of visibleBySku(); track row.productId) {
                   <tr>
                     <td>{{ marketplaceLabel(row.marketplace) }}</td>
                     <td class="cell-ellipsis" [title]="row.vendorCode ?? ''">
@@ -351,6 +353,12 @@
               </tbody>
             </table>
           </div>
+          <app-show-more
+            [shown]="bySkuPager.shown()"
+            [total]="sortedBySku().length"
+            [step]="bySkuPager.step"
+            (showMore)="bySkuPager.showMore()"
+          />
         }
       </mat-card-content>
     </mat-card>

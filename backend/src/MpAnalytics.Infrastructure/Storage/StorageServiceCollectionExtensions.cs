@@ -15,15 +15,12 @@ public static class StorageServiceCollectionExtensions
         services.AddOptions<StorageOptions>()
             .Bind(configuration.GetSection(StorageOptions.SectionName))
             .Validate(
-                options => Uri.TryCreate(options.Endpoint, UriKind.Absolute, out var uri)
-                    && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps),
-                "Storage:Endpoint must be an absolute http(s) URL.")
+                options => IsHttpUrl(options.Endpoint, allowHttp: !isProduction),
+                "Storage:Endpoint must be an absolute http(s) URL (https in Production).")
             .Validate(
                 options => string.IsNullOrWhiteSpace(options.PublicEndpoint)
-                    || Uri.TryCreate(options.PublicEndpoint, UriKind.Absolute, out var publicUri)
-                        && (publicUri.Scheme == Uri.UriSchemeHttp
-                            || publicUri.Scheme == Uri.UriSchemeHttps),
-                "Storage:PublicEndpoint must be an absolute http(s) URL.")
+                    || IsHttpUrl(options.PublicEndpoint, allowHttp: !isProduction),
+                "Storage:PublicEndpoint must be an absolute http(s) URL (https in Production).")
             .Validate(
                 options => !string.IsNullOrWhiteSpace(options.Bucket),
                 "Storage:Bucket is required.")
@@ -33,6 +30,12 @@ public static class StorageServiceCollectionExtensions
             .Validate(
                 options => !string.IsNullOrWhiteSpace(options.SecretKey),
                 "Storage:SecretKey is required.")
+            .Validate(
+                options => !isProduction || !SecretPlaceholderGuard.IsPlaceholder(options.Bucket),
+                "Storage:Bucket must not be a development placeholder in Production.")
+            .Validate(
+                options => !isProduction || !SecretPlaceholderGuard.IsPlaceholder(options.AccessKey),
+                "Storage:AccessKey must not be a development placeholder in Production.")
             .Validate(
                 options => !isProduction || !SecretPlaceholderGuard.IsPlaceholder(options.SecretKey),
                 "Storage:SecretKey must not be a development placeholder in Production.")
@@ -45,4 +48,8 @@ public static class StorageServiceCollectionExtensions
 
         return services;
     }
+
+    private static bool IsHttpUrl(string? value, bool allowHttp)
+        => Uri.TryCreate(value, UriKind.Absolute, out var uri)
+            && (uri.Scheme == Uri.UriSchemeHttps || (allowHttp && uri.Scheme == Uri.UriSchemeHttp));
 }

@@ -28,6 +28,7 @@ import { PercentPipe, SignedPercentPipe } from '../../shared/format/percent.pipe
 import { percentChange } from '../../shared/format/percent-change';
 import { isPeriodRangeValid, periodForPreset, type PeriodRange } from '../../shared/format/period';
 import { PeriodSelector } from '../../shared/period-selector/period-selector';
+import { createTablePager, ShowMore } from '../../shared/show-more/show-more';
 import { marketplaceLabel, reportMarketplace, shortDate, uniqueOptions } from './dashboard-helpers';
 
 type FilterChipKey = 'marketplace' | 'category' | 'sku' | 'campaign';
@@ -53,6 +54,7 @@ interface FilterChip {
     PercentPipe,
     PeriodSelector,
     RouterLink,
+    ShowMore,
     SignedPercentPipe,
   ],
   templateUrl: './ads-page.html',
@@ -80,6 +82,12 @@ export class AdsPage {
   private readonly reloadTick = signal(0);
 
   protected readonly marketplaceLabel = marketplaceLabel;
+  protected readonly campaignPager = createTablePager();
+  protected readonly skuPager = createTablePager();
+  protected readonly visibleCampaigns = computed(() =>
+    this.campaignPager.slice(this.data()?.byCampaign ?? []),
+  );
+  protected readonly visibleSkus = computed(() => this.skuPager.slice(this.data()?.bySku ?? []));
 
   private readonly requestState = computed(() => ({
     period: this.period(),
@@ -188,6 +196,8 @@ export class AdsPage {
           this.data.set(null);
           this.error.set(null);
           this.exportError.set(null);
+          this.campaignPager.reset();
+          this.skuPager.reset();
           if (!isPeriodRangeValid(period)) {
             this.loading.set(false);
             return EMPTY;

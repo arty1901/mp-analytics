@@ -11,7 +11,8 @@ public static class OzonIntegrationServiceCollectionExtensions
 {
     public static IServiceCollection AddOzonIntegration(
         this IServiceCollection services,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        bool isProduction = false)
     {
         services.AddOptions<OzonOptions>()
             .Bind(configuration.GetSection(OzonOptions.SectionName))
@@ -19,9 +20,12 @@ public static class OzonIntegrationServiceCollectionExtensions
                 options => IsSupportedMode(options.Mode),
                 "Integrations:Ozon:Mode must be either Mock or Live.")
             .Validate(
-                options => IsAbsoluteHttpUrl(options.BaseUrl)
-                    && IsAbsoluteHttpUrl(options.PerformanceBaseUrl),
-                "Integrations:Ozon base URLs must be absolute http(s) URLs.")
+                options => !isProduction || !options.IsMock,
+                "Integrations:Ozon:Mode=Live is required in Production.")
+            .Validate(
+                options => IsAbsoluteHttpUrl(options.BaseUrl, isProduction)
+                    && IsAbsoluteHttpUrl(options.PerformanceBaseUrl, isProduction),
+                "Integrations:Ozon base URLs must be absolute http(s) URLs (https in Production).")
             .Validate(
                 options => options.RequestTimeout > TimeSpan.Zero,
                 "Integrations:Ozon:RequestTimeout must be positive.")
@@ -78,7 +82,8 @@ public static class OzonIntegrationServiceCollectionExtensions
         => string.Equals(mode, OzonOptions.MockMode, StringComparison.OrdinalIgnoreCase)
             || string.Equals(mode, OzonOptions.LiveMode, StringComparison.OrdinalIgnoreCase);
 
-    private static bool IsAbsoluteHttpUrl(string? value)
+    private static bool IsAbsoluteHttpUrl(string? value, bool requireHttps)
         => Uri.TryCreate(value, UriKind.Absolute, out var uri)
-            && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
+            && (uri.Scheme == Uri.UriSchemeHttps
+                || (!requireHttps && uri.Scheme == Uri.UriSchemeHttp));
 }

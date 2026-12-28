@@ -11,6 +11,60 @@ namespace MpAnalytics.IntegrationTests.Sync;
 public sealed class SyncConcurrencyTests(ApiFactory factory)
 {
     [Fact]
+    public async Task TryStartAsync_ConcurrentCalls_OnlyOneSucceeds()
+    {
+        var now = DateTimeOffset.UtcNow;
+        Guid accountId;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var account = Account.Create(
+                Marketplace.Wb,
+                $"concurrency-{Guid.NewGuid():N}",
+                now);
+            db.Accounts.Add(account);
+            await db.SaveChangesAsync();
+            accountId = account.Id;
+        }
+
+        try
+        {
+            async Task<SyncRun?> StartAsync()
+            {
+                await using var scope = factory.Services.CreateAsyncScope();
+                await Task.Yield();
+                var repository = scope.ServiceProvider.GetRequiredService<ISyncRunRepository>();
+                return await repository.TryStartAsync(
+                    accountId,
+                    SyncRunType.Full,
+                    SyncTrigger.Manual,
+                    now,
+                    CancellationToken.None);
+            }
+
+            var results = await Task.WhenAll(StartAsync(), StartAsync());
+
+            var started = Assert.Single(results, run => run is not null);
+            Assert.NotNull(started);
+            await using var verifyScope = factory.Services.CreateAsyncScope();
+            var verifyDb = verifyScope.ServiceProvider.GetRequiredService<AppDbContext>();
+            Assert.Equal(1, await verifyDb.SyncRuns.CountAsync(run =>
+                run.AccountId == accountId && run.Status == SyncRunStatus.Running));
+        }
+        finally
+        {
+            await using var cleanupScope = factory.Services.CreateAsyncScope();
+            var db = cleanupScope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await db.SyncRuns
+                .Where(run => run.AccountId == accountId)
+                .ExecuteDeleteAsync();
+            await db.Accounts
+                .Where(account => account.Id == accountId)
+                .ExecuteDeleteAsync();
+        }
+    }
+
+    [Fact]
     public async Task TryStartAsync_WhenAnotherRunIsRunning_ReturnsNull()
     {
         using var client = await WbTestApi.CreateAuthorizedClientAsync(factory);

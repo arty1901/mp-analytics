@@ -46,6 +46,11 @@ public sealed class AlertService(
             return new AlertRuleSaveResult(AlertRuleSaveStatus.Invalid, Error: validation.Error);
         }
 
+        if (await ValidateChatRecipientAsync(input.ChatId, cancellationToken) is { } recipientError)
+        {
+            return new AlertRuleSaveResult(AlertRuleSaveStatus.Invalid, Error: recipientError);
+        }
+
         var rule = AlertRule.Create(
             validation.Type!,
             validation.Name!,
@@ -91,6 +96,11 @@ public sealed class AlertService(
         if (validation.Error is not null)
         {
             return new AlertRuleSaveResult(AlertRuleSaveStatus.Invalid, rule, validation.Error);
+        }
+
+        if (await ValidateChatRecipientAsync(input.ChatId, cancellationToken) is { } recipientError)
+        {
+            return new AlertRuleSaveResult(AlertRuleSaveStatus.Invalid, rule, recipientError);
         }
 
         rule.Update(
@@ -165,6 +175,10 @@ public sealed class AlertService(
                 finding.EntityKey,
                 now);
             rule.MarkTriggered(now);
+            repository.AddEvent(alertEvent);
+            events.Add(alertEvent);
+            await repository.SaveChangesAsync(cancellationToken);
+
             var (isDelivered, deliveryError) = await DeliverAsync(
                 rule,
                 alertEvent,
@@ -180,11 +194,9 @@ public sealed class AlertService(
                 alertEvent.MarkDeliveryFailed(deliveryError ?? "Не удалось доставить алерт");
             }
 
-            repository.AddEvent(alertEvent);
-            events.Add(alertEvent);
+            await repository.SaveChangesAsync(CancellationToken.None);
         }
 
-        await repository.SaveChangesAsync(cancellationToken);
         return new AlertCheckSummary(
             rules.Count,
             triggered,
@@ -497,6 +509,21 @@ public sealed class AlertService(
             affected[0].VendorCode ?? affected[0].Title);
     }
 
+    private async Task<string?> ValidateChatRecipientAsync(
+        long? chatId,
+        CancellationToken cancellationToken)
+    {
+        if (chatId is null)
+        {
+            return null;
+        }
+
+        var users = await allowlistRepository.ListActiveWithTelegramUserIdAsync(cancellationToken);
+        return users.Any(user => user.TelegramUserId == chatId.Value)
+            ? null
+            : "Получатель не найден среди активных пользователей allowlist";
+    }
+
     private static (string Type, string Name, string? Error) Validate(AlertRuleInput input)
     {
         var type = AlertRuleTypes.Normalize(input.Type);
@@ -520,7 +547,7 @@ public sealed class AlertService(
 
         if (input.CooldownMinutes is < 0 or > AlertRule.MaxCooldownMinutes)
         {
-            return (type, name, $"Кулдаун должен быть от 0 до {AlertRule.MaxCooldownMinutes} минут");
+            return (type, name, $"Интервал между повторами должен быть от 0 до {AlertRule.MaxCooldownMinutes} минут");
         }
 
         if (input.ChatId is <= 0)

@@ -487,6 +487,29 @@ public sealed class ReportProcessorTests
     }
 
     [Fact]
+    public async Task ProcessAsync_WhenFinalSaveFails_DeletesUploadedFileAndAttemptsToMarkFailed()
+    {
+        var repository = new FakeReportJobRepository();
+        var storage = new FakeFileStorage();
+        var job = ReportJob.Create("summary", null, From, To, null, null, Now);
+        repository.Jobs.Add(job);
+        repository.SaveException = new InvalidOperationException("db down");
+        var processor = CreateProcessor(
+            repository,
+            new FakeMetricsRepository(),
+            new StubReportExporter([1, 2]),
+            storage,
+            new FixedTimeProvider(Now));
+
+        var result = await processor.ProcessAsync(job.Id, CancellationToken.None);
+
+        Assert.Equal(ReportExecutionStatus.Failed, result.Status);
+        Assert.IsType<InvalidOperationException>(result.Failure);
+        Assert.Equal(1, repository.TryFailCalls);
+        Assert.Empty(storage.Objects);
+    }
+
+    [Fact]
     public async Task ProcessAsync_WhenStorageFails_MarksFailedWithSafeMessage()
     {
         var repository = new FakeReportJobRepository();

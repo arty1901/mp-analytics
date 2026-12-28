@@ -48,8 +48,6 @@ public sealed class RawPayloadConfiguration : IEntityTypeConfiguration<RawPayloa
             .WithMany()
             .HasForeignKey(payload => payload.SyncRunId)
             .OnDelete(DeleteBehavior.SetNull);
-        builder.HasIndex(payload => new { payload.AccountId, payload.Endpoint, payload.FetchedAt })
-            .HasDatabaseName("ix_raw_payloads_account_endpoint_fetched");
         builder.HasIndex(payload => payload.ExpiresAt)
             .HasDatabaseName("ix_raw_payloads_expires_at");
     }

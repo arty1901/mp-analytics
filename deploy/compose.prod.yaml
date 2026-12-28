@@ -1,4 +1,6 @@
-name: mp-analytics
+# Отдельное имя проекта и volumes (mp-analytics-prod_*): production-стек не
+# пересекается с локальным dev-стеком (mp-analytics-dev, compose.yaml).
+name: mp-analytics-prod
 
 x-logging: &default-logging
   driver: json-file
@@ -38,7 +40,9 @@ services:
     <<: *api-image
     restart: "no"
     init: true
-    command: ["dotnet", "MpAnalytics.Api.dll", "--migrate"]
+    # ENTRYPOINT образа уже содержит "dotnet MpAnalytics.Api.dll"; command
+    # заменяет только CMD, поэтому фактически выполняется `--migrate`.
+    command: ["--migrate"]
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=${POSTGRES_DB:?set POSTGRES_DB};Username=${POSTGRES_USER:?set POSTGRES_USER};Password=${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
@@ -56,6 +60,9 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       ASPNETCORE_HTTP_PORTS: "8080"
+      # Переопределяем AllowedHosts="*" из appsettings.json: API принимает
+      # запросы только через Caddy/nginx с Host домена и локальный healthcheck.
+      AllowedHosts: "${DOMAIN:?set DOMAIN};localhost;127.0.0.1"
       ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=${POSTGRES_DB:?set POSTGRES_DB};Username=${POSTGRES_USER:?set POSTGRES_USER};Password=${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
       Telegram__BotToken: ${TELEGRAM_BOT_TOKEN:?set TELEGRAM_BOT_TOKEN}
       Telegram__WebhookSecret: ${TELEGRAM_WEBHOOK_SECRET:?set TELEGRAM_WEBHOOK_SECRET}
@@ -129,6 +136,8 @@ services:
       web:
         condition: service_healthy
     logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
 
 volumes:
   postgres-data:

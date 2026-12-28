@@ -86,6 +86,42 @@ public sealed class CostImportServiceTests
     }
 
     [Fact]
+    public async Task ImportAsync_LoadsExistingRowsInSingleBatchByDistinctSkus()
+    {
+        var costRepository = new FakeCostHistoryRepository();
+        costRepository.Rows.Add(CostHistory.Create(
+            "SKU-1",
+            100m,
+            0m,
+            0m,
+            new DateOnly(2026, 12, 1),
+            null,
+            null,
+            Now.AddDays(-1)));
+        var importRepository = new FakeCostImportRepository();
+        var reader = new FakeFileReader(
+        [
+            Raw(2, "sku-1", "120", null, null, "2026-12-01", null),
+            Raw(3, "SKU-1", "130", null, null, "2026-12-01", null),
+            Raw(4, "sku-2", "200", null, null, "2026-12-01", null),
+            Raw(5, "SKU-3", "300", null, null, "2026-12-01", null),
+        ]);
+        var service = new CostImportService(
+            costRepository,
+            importRepository,
+            reader,
+            new FixedTimeProvider(Now));
+
+        var outcome = await service.ImportAsync("costs.csv", [1], UserId, CancellationToken.None);
+
+        Assert.Equal(CostImportStatus.Imported, outcome.Status);
+        Assert.Equal(1, costRepository.GetBySkusCalls);
+        Assert.Equal(["SKU-1", "SKU-2", "SKU-3"], costRepository.LastRequestedSkus.OrderBy(sku => sku).ToArray());
+        Assert.Equal(2, outcome.Import!.CreatedCount);
+        Assert.Equal(2, outcome.Import.UpdatedCount);
+    }
+
+    [Fact]
     public async Task ImportAsync_RejectsInvalidEmptyAndTooLargeFiles()
     {
         var costRepository = new FakeCostHistoryRepository();
@@ -191,6 +227,10 @@ public sealed class CostImportServiceTests
 
         public int SaveCalls { get; private set; }
 
+        public int GetBySkusCalls { get; private set; }
+
+        public IReadOnlyList<string> LastRequestedSkus { get; private set; } = [];
+
         public Task<CostHistory?> FindAsync(
             string sku,
             DateOnly effectiveFrom,
@@ -209,6 +249,16 @@ public sealed class CostImportServiceTests
             CancellationToken cancellationToken)
             => Task.FromResult<IReadOnlyList<CostHistory>>(
                 Rows.Where(row => row.EffectiveFrom <= onDate).ToList());
+
+        public Task<IReadOnlyList<CostHistory>> GetBySkusAsync(
+            IReadOnlyCollection<string> skus,
+            CancellationToken cancellationToken)
+        {
+            GetBySkusCalls++;
+            LastRequestedSkus = skus.ToList();
+            return Task.FromResult<IReadOnlyList<CostHistory>>(
+                Rows.Where(row => skus.Contains(row.Sku)).ToList());
+        }
 
         public void Add(CostHistory cost) => Rows.Add(cost);
 

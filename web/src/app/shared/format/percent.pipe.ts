@@ -1,11 +1,16 @@
 import { Pipe, PipeTransform } from '@angular/core';
 
+const NBSP = '\u00A0';
+const MINUS = '\u2212';
+
 export function formatPercent(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)) {
     return '—';
   }
 
-  return `${value.toFixed(2).replace('.', ',')}%`;
+  const fixed = Math.abs(value).toFixed(2);
+  const sign = value < 0 && Number(fixed) !== 0 ? MINUS : '';
+  return `${sign}${fixed.replace('.', ',')}${NBSP}%`;
 }
 
 export function formatSignedPercent(value: number | null | undefined): string {
@@ -13,13 +18,13 @@ export function formatSignedPercent(value: number | null | undefined): string {
     return '—';
   }
 
-  const fixed = value.toFixed(1);
-  if (Number(fixed) === 0) {
-    return '0,0%';
+  const rounded = Number(value.toFixed(1));
+  if (rounded === 0) {
+    return `0,0${NBSP}%`;
   }
 
-  const sign = value > 0 ? '+' : '-';
-  return `${sign}${Math.abs(Number(fixed)).toFixed(1).replace('.', ',')}%`;
+  const sign = rounded > 0 ? '+' : MINUS;
+  return `${sign}${Math.abs(rounded).toFixed(1).replace('.', ',')}${NBSP}%`;
 }
 
 @Pipe({ name: 'appPercent' })

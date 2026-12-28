@@ -28,8 +28,12 @@ public static class AiServiceCollectionExtensions
                 "Ai:Mode must be 'Mock' or 'Live'.")
             .Validate(
                 options => Uri.TryCreate(options.BaseUrl, UriKind.Absolute, out var uri)
-                    && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps),
-                "Ai:BaseUrl must be an absolute HTTP(S) URL.")
+                    && (uri.Scheme == Uri.UriSchemeHttps
+                        || (!isProduction && uri.Scheme == Uri.UriSchemeHttp)),
+                "Ai:BaseUrl must be an absolute HTTP(S) URL (https in Production).")
+            .Validate(
+                options => !isProduction || !options.IsMock,
+                "Ai:Mode=Live is required in Production.")
             .Validate(
                 options => options.TimeoutSeconds > 0,
                 "Ai:TimeoutSeconds must be positive.")

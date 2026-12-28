@@ -36,8 +36,9 @@ public static class AuthServiceCollectionExtensions
             .Validate(
                 options => string.IsNullOrWhiteSpace(options.ApiBaseUrl)
                     || Uri.TryCreate(options.ApiBaseUrl, UriKind.Absolute, out var uri)
-                        && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps),
-                "Telegram:ApiBaseUrl must be an absolute http(s) URL.")
+                        && (uri.Scheme == Uri.UriSchemeHttps
+                            || (isDevelopment && uri.Scheme == Uri.UriSchemeHttp)),
+                "Telegram:ApiBaseUrl must be an absolute http(s) URL (https in Production).")
             .ValidateOnStart();
 
         services.AddOptions<JwtOptions>()
@@ -101,6 +102,26 @@ public static class AuthServiceCollectionExtensions
                 };
                 options.Events = new JwtBearerEvents
                 {
+                    OnTokenValidated = async context =>
+                    {
+                        var subject = context.Principal?
+                            .FindFirst(JwtClaimNames.Subject)?.Value;
+                        if (!Guid.TryParse(subject, out var userId))
+                        {
+                            context.Fail("Invalid token subject.");
+                            return;
+                        }
+
+                        var repository = context.HttpContext.RequestServices
+                            .GetRequiredService<IAllowlistRepository>();
+                        var user = await repository.FindByIdAsync(
+                            userId,
+                            context.HttpContext.RequestAborted);
+                        if (user is null || !user.IsActive)
+                        {
+                            context.Fail("Allowlist user is not active.");
+                        }
+                    },
                     OnChallenge = async context =>
                     {
                         context.HandleResponse();

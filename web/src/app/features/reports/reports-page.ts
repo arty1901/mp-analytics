@@ -1,8 +1,10 @@
+import { Location } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
   computed,
+  effect,
   inject,
   signal,
 } from '@angular/core';
@@ -11,12 +13,17 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatButtonToggleModule, type MatButtonToggleChange } from '@angular/material/button-toggle';
 import { MatCardModule } from '@angular/material/card';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { ActivatedRoute, Router } from '@angular/router';
 import type {
+  AdCampaignOption,
+  AdsResponse,
   MarketplaceValue,
   ReportJobResponse,
   ReportStatus,
   ReportType,
+  StocksResponse,
 } from '../../core/api/api.models';
+import { DashboardsApi } from '../../core/api/dashboards-api.service';
 import { ReportsApi } from '../../core/api/reports-api.service';
 import { problemTitle } from '../../core/http/problem-details';
 import { TelegramService } from '../../core/telegram/telegram.service';
@@ -25,9 +32,11 @@ import { MskDatePipe, MskDateTimePipe } from '../../shared/format/msk-date.pipe'
 import {
   periodForPreset,
   periodValidationError,
+  type PeriodPreset,
   type PeriodRange,
 } from '../../shared/format/period';
 import { PeriodSelector } from '../../shared/period-selector/period-selector';
+import { uniqueOptions } from '../dashboards/dashboard-helpers';
 
 const POLL_INTERVAL_MS = 1500;
 
@@ -65,6 +74,24 @@ const TYPE_LABELS: Record<string, string> = {
   prices: 'Цены и конкуренты',
 };
 
+const REPORT_TYPE_VALUES = new Set<string>(TYPE_OPTIONS.map((option) => option.value));
+
+interface FilterOptions {
+  categories: string[];
+  skus: string[];
+  warehouses: string[];
+  campaigns: AdCampaignOption[];
+}
+
+const EMPTY_FILTER_OPTIONS: FilterOptions = {
+  categories: [],
+  skus: [],
+  warehouses: [],
+  campaigns: [],
+};
+
+type FilterKind = 'ads' | 'stocks';
+
 @Component({
   selector: 'app-reports-page',
   imports: [
@@ -83,10 +110,16 @@ const TYPE_LABELS: Record<string, string> = {
 })
 export class ReportsPage {
   private readonly api = inject(ReportsApi);
+  private readonly dashboardsApi = inject(DashboardsApi);
   private readonly telegram = inject(TelegramService);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly location = inject(Location);
   private readonly destroyRef = inject(DestroyRef);
   private pollTimer: ReturnType<typeof setTimeout> | null = null;
   private requestId = 0;
+  private optionsRequestId = 0;
+  private optionsKey: string | null = null;
   private destroyed = false;
 
   protected readonly period = signal<PeriodRange>(periodForPreset(30));
@@ -106,12 +139,72 @@ export class ReportsPage {
   protected readonly downloading = signal<string | null>(null);
   protected readonly downloadError = signal<string | null>(null);
   protected readonly manualDownload = signal<{ url: string; fileName: string } | null>(null);
+  protected readonly filterOptions = signal<FilterOptions>(EMPTY_FILTER_OPTIONS);
+  protected readonly optionsError = signal<string | null>(null);
+
+  protected readonly categoryOptions = computed(() =>
+    uniqueOptions(this.filterOptions().categories, this.category()),
+  );
+  protected readonly skuOptions = computed(() =>
+    uniqueOptions(this.filterOptions().skus, this.sku()),
+  );
+  protected readonly warehouseOptions = computed(() =>
+    uniqueOptions(this.filterOptions().warehouses, this.warehouse()),
+  );
+  protected readonly campaignOptions = computed<AdCampaignOption[]>(() => {
+    const options = [...this.filterOptions().campaigns];
+    const current = this.campaign();
+    if (current && !options.some((option) => option.campaignId === current)) {
+      options.unshift({
+        marketplace: this.marketplace() || 'wb',
+        campaignId: current,
+        campaignName: null,
+      });
+    }
+
+    return options;
+  });
+  protected readonly askCategory = computed(() => {
+    const type = this.reportType();
+    return type === 'summary' || type === 'supplies' ? null : this.category().trim() || null;
+  });
+  protected readonly askSku = computed(() => {
+    const type = this.reportType();
+    return type === 'summary' || type === 'supplies' ? null : this.sku().trim() || null;
+  });
+  protected readonly askWarehouse = computed(() => {
+    const type = this.reportType();
+    return type === 'stocks' || type === 'supplies' ? this.warehouse().trim() || null : null;
+  });
+  protected readonly askCampaign = computed(() => {
+    const type = this.reportType();
+    return type === 'ads' ? this.campaign().trim() || null : null;
+  });
 
   constructor() {
+    this.hydrateFromQuery();
     this.load();
+    if (this.reportType() !== 'summary') {
+      this.ensureFilterOptions();
+    }
+
     this.destroyRef.onDestroy(() => {
       this.destroyed = true;
       this.clearPollTimer();
+    });
+
+    let basePath = this.router.url.split('?')[0] || '/reports';
+    if (basePath === '/') {
+      basePath = '/reports';
+    }
+
+    effect(() => {
+      const query = this.buildQueryString();
+      if (!query) {
+        return;
+      }
+
+      this.location.replaceState(basePath, query);
     });
   }
 
@@ -144,29 +237,41 @@ export class ReportsPage {
       });
   }
 
+  protected onPeriodChange(period: PeriodRange): void {
+    this.period.set(period);
+    this.ensureFilterOptions();
+  }
+
   protected onMarketplaceChange(event: MatButtonToggleChange): void {
     this.marketplace.set(event.value as '' | MarketplaceValue);
+    this.ensureFilterOptions();
   }
 
   protected onTypeChange(event: Event): void {
     this.reportType.set((event.target as HTMLSelectElement).value as ReportType);
     this.formError.set(null);
+    this.ensureFilterOptions();
   }
 
-  protected onCategoryInput(event: Event): void {
-    this.category.set((event.target as HTMLInputElement).value);
+  protected onCategoryChange(event: Event): void {
+    this.category.set((event.target as HTMLSelectElement).value);
   }
 
   protected onSkuInput(event: Event): void {
     this.sku.set((event.target as HTMLInputElement).value);
   }
 
-  protected onWarehouseInput(event: Event): void {
-    this.warehouse.set((event.target as HTMLInputElement).value);
+  protected onWarehouseChange(event: Event): void {
+    this.warehouse.set((event.target as HTMLSelectElement).value);
   }
 
-  protected onCampaignInput(event: Event): void {
-    this.campaign.set((event.target as HTMLInputElement).value);
+  protected onCampaignChange(event: Event): void {
+    this.campaign.set((event.target as HTMLSelectElement).value);
+  }
+
+  protected retryFilterOptions(): void {
+    this.optionsKey = null;
+    this.ensureFilterOptions();
   }
 
   protected createReport(): void {
@@ -342,6 +447,154 @@ export class ReportsPage {
     return `${(bytes / (1024 * 1024)).toFixed(1).replace('.', ',')} МБ`;
   }
 
+  private hydrateFromQuery(): void {
+    const params = this.route.snapshot.queryParamMap;
+    const from = params.get('from')?.trim() ?? '';
+    const to = params.get('to')?.trim() ?? '';
+    if (from && to && periodValidationError({ from, to }) === null) {
+      const presetRaw = params.get('preset');
+      const preset =
+        presetRaw === '7' || presetRaw === '30' || presetRaw === '90'
+          ? (Number(presetRaw) as PeriodPreset)
+          : null;
+      this.period.set({ from, to, preset });
+    }
+
+    const marketplace = params.get('marketplace');
+    if (marketplace === 'wb' || marketplace === 'ozon') {
+      this.marketplace.set(marketplace);
+    }
+
+    const type = params.get('type');
+    if (type && REPORT_TYPE_VALUES.has(type)) {
+      this.reportType.set(type as ReportType);
+    }
+
+    this.category.set(params.get('category')?.trim() ?? '');
+    this.sku.set(params.get('sku')?.trim() ?? '');
+    this.warehouse.set(params.get('warehouse')?.trim() ?? '');
+    this.campaign.set(params.get('campaign')?.trim() ?? '');
+  }
+
+  private buildQueryString(): string {
+    const period = this.period();
+    const params = new URLSearchParams();
+    params.set('from', period.from);
+    params.set('to', period.to);
+    if (period.preset !== null) {
+      params.set('preset', String(period.preset));
+    }
+
+    params.set('type', this.reportType());
+    const marketplace = this.marketplace();
+    if (marketplace) {
+      params.set('marketplace', marketplace);
+    }
+
+    const category = this.category().trim();
+    if (category) {
+      params.set('category', category);
+    }
+
+    const sku = this.sku().trim();
+    if (sku) {
+      params.set('sku', sku);
+    }
+
+    const warehouse = this.warehouse().trim();
+    if (warehouse) {
+      params.set('warehouse', warehouse);
+    }
+
+    const campaign = this.campaign().trim();
+    if (campaign) {
+      params.set('campaign', campaign);
+    }
+
+    return params.toString();
+  }
+
+  private ensureFilterOptions(): void {
+    const kind = this.filterKindFor(this.reportType());
+    if (!kind) {
+      return;
+    }
+
+    const period = this.period();
+    if (periodValidationError(period) !== null) {
+      return;
+    }
+
+    const key = `${kind}|${period.from}|${period.to}|${this.marketplace()}`;
+    if (key === this.optionsKey) {
+      return;
+    }
+
+    this.optionsKey = key;
+    this.optionsError.set(null);
+    const requestId = ++this.optionsRequestId;
+    const query = {
+      from: period.from,
+      to: period.to,
+      marketplace: this.marketplace() || undefined,
+    };
+    const onError = () => {
+      if (requestId !== this.optionsRequestId) {
+        return;
+      }
+
+      this.optionsKey = null;
+      this.optionsError.set('Не удалось загрузить подсказки для фильтров.');
+    };
+    if (kind === 'ads') {
+      this.dashboardsApi
+        .getAds(query)
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe({
+          next: (ads: AdsResponse) => {
+            if (requestId !== this.optionsRequestId) {
+              return;
+            }
+
+            this.filterOptions.set({
+              categories: ads.categories,
+              skus: uniqueSorted(ads.bySku.map((row) => row.vendorCode)),
+              warehouses: [],
+              campaigns: ads.campaigns,
+            });
+          },
+          error: onError,
+        });
+    } else {
+      this.dashboardsApi
+        .getStocks(query)
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe({
+          next: (stocks: StocksResponse) => {
+            if (requestId !== this.optionsRequestId) {
+              return;
+            }
+
+            this.filterOptions.set({
+              categories: stocks.categories,
+              skus: uniqueSorted(stocks.bySku.map((row) => row.vendorCode)),
+              warehouses: stocks.warehouses,
+              campaigns: [],
+            });
+          },
+          error: onError,
+        });
+    }
+  }
+
+  private filterKindFor(type: ReportType): FilterKind | null {
+    if (type === 'summary') {
+      return null;
+    }
+
+    return type === 'ads' ? 'ads' : 'stocks';
+  }
+
   private schedulePollIfNeeded(): void {
     if (this.destroyed || this.pollTimer !== null) {
       return;
@@ -366,6 +619,12 @@ export class ReportsPage {
       this.pollTimer = null;
     }
   }
+}
+
+function uniqueSorted(values: (string | null)[]): string[] {
+  return Array.from(
+    new Set(values.filter((value): value is string => value !== null && value.trim() !== '')),
+  ).sort((left, right) => left.localeCompare(right, 'ru', { numeric: true, sensitivity: 'base' }));
 }
 
 function isHttpUrl(value: string): boolean {

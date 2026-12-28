@@ -8,7 +8,7 @@ import { TokenStore } from './token-store';
 const AUTH_PATH_PREFIX = '/api/v1/auth/';
 
 export const authInterceptor: HttpInterceptorFn = (request, next) => {
-  if (isAuthRequest(request.url)) {
+  if (isAuthRequest(request.url) || !isSameOriginApiRequest(request.url)) {
     return next(request);
   }
 
@@ -43,6 +43,16 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
 
 function isAuthRequest(url: string): boolean {
   return url.startsWith(AUTH_PATH_PREFIX) || url === '/api/v1/auth/telegram';
+}
+
+function isSameOriginApiRequest(url: string): boolean {
+  const base = typeof window !== 'undefined' ? window.location.origin : 'http://localhost';
+  try {
+    const parsed = new URL(url, base);
+    return parsed.origin === base && parsed.pathname.startsWith('/api/');
+  } catch {
+    return false;
+  }
 }
 
 function withToken(request: HttpRequest<unknown>, token: string): HttpRequest<unknown> {

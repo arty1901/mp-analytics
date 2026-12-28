@@ -27,9 +27,32 @@ public sealed class CostHistoryRepository(AppDbContext dbContext) : ICostHistory
         DateOnly onDate,
         CancellationToken cancellationToken)
         => await dbContext.CostHistories
+            .FromSqlInterpolated($"""
+                SELECT DISTINCT ON (sku)
+                    id, sku, cost, packaging_cost, other_costs, effective_from,
+                    note, created_by, created_at, updated_at
+                FROM cost_history
+                WHERE effective_from <= {onDate}
+                ORDER BY sku, effective_from DESC, COALESCE(updated_at, created_at) DESC
+                """)
             .AsNoTracking()
-            .Where(cost => cost.EffectiveFrom <= onDate)
             .ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<CostHistory>> GetBySkusAsync(
+        IReadOnlyCollection<string> skus,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(skus);
+        var normalized = skus.Distinct(StringComparer.Ordinal).ToArray();
+        if (normalized.Length == 0)
+        {
+            return [];
+        }
+
+        return await dbContext.CostHistories
+            .Where(cost => normalized.Contains(cost.Sku))
+            .ToListAsync(cancellationToken);
+    }
 
     public void Add(CostHistory cost) => dbContext.CostHistories.Add(cost);
 

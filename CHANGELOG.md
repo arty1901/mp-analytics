@@ -6,6 +6,14 @@
 
 ### Added
 
+- По итогам устранения Medium/Low-ревью (ADR 0015): CLI
+  `--bind-user <username> <telegram_id>` для строгой привязки Telegram ID
+  (идемпотентно, с отказом при другом ID и аудитом
+  `admin.allowlist_user.bound`); миграция `AddSyncFreshnessAndCleanupIndexes`
+  с индексами свежести по `(account_id, updated_at)` и очистки снимков по
+  `captured_at`; кэш `/health` на 5 секунд; дедупликация вебхука Telegram по
+  `update_id`; `RecordingTimeProvider` и FIFO sentinel-тесты для
+  детерминированных проверок задержек и вебхука.
 - Bootstrap монорепозитория: `.gitignore`, `.editorconfig`, `global.json`,
   локальный `dotnet-ef`, README, AGENTS.md, CHANGELOG и ADR.
 - Локальная инфраструктура: PostgreSQL 17 и S3-совместимое хранилище Silo в
@@ -403,6 +411,27 @@
 
 ### Fixed
 
+- По итогам устранения Medium/Low-ревью (ADR 0015): атомарный аудит мутаций
+  (`AuditTransactionMiddleware`) и централизованная запись `report.created`
+  в `ReportService`; сохранение события/cooldown алерта до доставки и
+  проверка явного `chatId` по allowlist; атомарные `TryStart`/`TryFail`
+  отчётов, добор недоставленных уведомлений и защита от зависания в
+  `queued`/`running`; пакетный импорт COGS одним запросом и лимиты
+  zip-записей/распакованного размера/строк/колонок; точное сравнение SKU и
+  границы дат 2000–2100; строгая production-валидация HTTPS/Mock/placeholder;
+  батчевая очистка `raw_payloads`, S3 без копии буфера и ограничение
+  auto-fit XLSX; исправления Mini App: гонки ответов costs/settings/алертов,
+  пагинация таблиц по 20 строк, ось `y1`/тема/стабильные ключи/интервалы
+  подписей графиков, доменные селекторы и URL-состояние отчётов, компактный
+  контекст ИИ с фильтрами (≤ 64 символов), доступность форм/фокуса/ошибок,
+  форматирование чисел и дат, same-origin JWT, обновление `maxDate` после
+  полуночи МСК, перенос KPI на узких экранах; `--bind-user`, отзыв JWT при
+  деактивации, отказ будущего `auth_date`, MSK-даты парсера, недоверенные
+  результаты инструментов LLM и маскирование карт/длинных чисел в отзывах;
+  разделение dev/prod Compose и защита dev-стека, ротация логов,
+  `command: ["--migrate"]`, исправления backup/restore/verify и load-check,
+  точные проверки CSP-заголовков, SHA-пиннинг Actions, NuGet cache, CodeQL
+  v4, Dependabot для Docker и immutable-кэш nginx.
 - По итогам повторного ревью v1.0 (ADR 0014): зависшие sync-раны при
   исключении раннера/воркера; МСК-даты себестоимости; фильтры `category`/`sku`
   в summary-отчётах и сводке; COGS по артикулу товара при пустом
@@ -432,6 +461,15 @@
 
 ### Security
 
+- По итогам устранения Medium/Low-ревью (ADR 0015): проверка активного
+  пользователя `allowed_users` при валидации JWT и отказ `auth_date` в
+  будущем (> 5 мин); `--bind-user` против занятия username; allowlist для
+  `chatId` алертов; дедупликация `update_id` вебхука; запрет HTTP/Mock/
+  placeholder в production-конфигурации; маркировка `"untrusted": true` для
+  результатов инструментов LLM и маскирование номеров карт/длинных чисел в
+  отзывах; TTL presigned-ссылок 1 час; `no-new-privileges` и ограниченный
+  `AllowedHosts`; checksum/свободное место/очистка осиротевших temp-БД в
+  backup/restore/verify; защита от запуска dev-стека рядом с production.
 - По итогам повторного ревью v1.0 (ADR 0014): API доверяет
   `X-Forwarded-For`/`X-Forwarded-Proto` только от одного непосредственного
   прокси (nginx формирует одиночные заголовки через `map`, API —
@@ -448,6 +486,13 @@
 
 ### Changed
 
+- `docs/PLAN.md` обновлён до версий 1.4–1.5: TTL presigned-ссылок 1 ч
+  (FR-9.2), формат отображаемых дат `дд.мм.гггг` в разделе 2 и NFR-8 (API/БД
+  остаются ISO `yyyy-MM-dd`); добавлены ADR 0015 и запись в индексе ADR,
+  актуализированы README, `deploy/runbook.md`, `docs/ai.md` и
+  `docs/acceptance.md`; dev/prod Compose разделены по именам проектов и
+  томам; nginx кэширует хешированные ассеты как `immutable`; backend-тесты —
+  570 unit + 271 integration, frontend — 228 тестов.
 - По итогам ревью (ADR 0008): `GET /api/v1/reports` больше не возвращает
   presigned-ссылки; `SyncStatusService` отдаёт лёгкий `SyncAccount` без кредов;
   `PeriodSelector` и `SummaryPage` используют строгую валидацию периода;

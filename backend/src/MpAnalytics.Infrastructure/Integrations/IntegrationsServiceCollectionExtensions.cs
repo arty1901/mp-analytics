@@ -129,8 +129,8 @@ public static class IntegrationsServiceCollectionExtensions
         services.AddScoped<IAuditLogRepository, AuditLogRepository>();
         services.AddScoped<SyncUpsertStore>();
 
-        services.AddWbIntegration(configuration);
-        services.AddOzonIntegration(configuration);
+        services.AddWbIntegration(configuration, isProduction);
+        services.AddOzonIntegration(configuration, isProduction);
 
         return services;
     }

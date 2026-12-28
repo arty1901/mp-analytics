@@ -277,6 +277,12 @@ public sealed class CostHistoryServiceTests
             => Task.FromResult<IReadOnlyList<CostHistory>>(
                 Rows.Where(row => row.EffectiveFrom <= onDate).ToList());
 
+        public Task<IReadOnlyList<CostHistory>> GetBySkusAsync(
+            IReadOnlyCollection<string> skus,
+            CancellationToken cancellationToken)
+            => Task.FromResult<IReadOnlyList<CostHistory>>(
+                Rows.Where(row => skus.Contains(row.Sku)).ToList());
+
         public void Add(CostHistory cost) => Rows.Add(cost);
 
         public Task SaveChangesAsync(CancellationToken cancellationToken)

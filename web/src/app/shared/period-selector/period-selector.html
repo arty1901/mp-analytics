@@ -20,8 +20,9 @@
       <input
         type="date"
         [value]="period().from"
-        [attr.max]="maxDate"
+        [attr.max]="maxDate()"
         [attr.aria-invalid]="!valid()"
+        (focus)="refreshMaxDate()"
         (change)="onFromChange($event)"
       />
     </label>
@@ -30,8 +31,9 @@
       <input
         type="date"
         [value]="period().to"
-        [attr.max]="maxDate"
+        [attr.max]="maxDate()"
         [attr.aria-invalid]="!valid()"
+        (focus)="refreshMaxDate()"
         (change)="onToChange($event)"
       />
     </label>

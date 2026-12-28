@@ -50,14 +50,14 @@
     <div class="kpi-grid">
       <mat-card appearance="outlined" class="kpi-card">
         <mat-card-content>
-          <span class="kpi-label">GMV заказанный</span>
+          <span class="kpi-label">GMV заказанный, ₽</span>
           <span class="kpi-value">{{ data.current.gmvOrdered | appMoney }}</span>
         </mat-card-content>
       </mat-card>
 
       <mat-card appearance="outlined" class="kpi-card">
         <mat-card-content>
-          <span class="kpi-label">GMV выкупленный</span>
+          <span class="kpi-label">GMV выкупленный, ₽</span>
           <span class="kpi-value">{{ data.current.gmvBought | appMoney }}</span>
           @if (gmvBoughtChange() !== null) {
             <span class="kpi-change"
@@ -69,12 +69,12 @@
 
       <mat-card appearance="outlined" class="kpi-card">
         <mat-card-content>
-          <span class="kpi-label">Валовая прибыль</span>
+          <span class="kpi-label">Валовая прибыль, ₽</span>
           <span class="kpi-value">{{ data.current.grossProfit | appMoney }}</span>
           <span class="kpi-change">
             маржа {{ data.current.grossMarginPercent | appPercent }}
             @if (grossProfitChange() !== null) {
-              · {{ grossProfitChange() | appSignedPercent }}
+              · {{ grossProfitChange() | appSignedPercent }} к прошлому периоду
             }
           </span>
         </mat-card-content>
@@ -82,37 +82,59 @@
 
       <mat-card appearance="outlined" class="kpi-card">
         <mat-card-content>
-          <span class="kpi-label">Заказы</span>
-          <span class="kpi-value">{{ data.current.orders }}</span>
+          <span class="kpi-label">Заказы, шт.</span>
+          <span class="kpi-value">{{ data.current.orders | appCount }}</span>
           <span class="kpi-change">
-            выкупы {{ data.current.buyouts }} · отмены {{ data.current.cancellations }} · возвраты
-            {{ data.current.returns }}
+            выкупы {{ data.current.buyouts | appCount }} · отмены
+            {{ data.current.cancellations | appCount }} · возвраты
+            {{ data.current.returns | appCount }}
           </span>
         </mat-card-content>
       </mat-card>
 
       <mat-card appearance="outlined" class="kpi-card">
         <mat-card-content>
-          <span class="kpi-label">Средний чек</span>
+          <span class="kpi-label">Средний чек, ₽</span>
           <span class="kpi-value">{{ data.current.averageCheck | appMoney }}</span>
         </mat-card-content>
       </mat-card>
 
       <mat-card appearance="outlined" class="kpi-card">
         <mat-card-content>
-          <span class="kpi-label">COGS</span>
+          <span class="kpi-label">COGS, ₽</span>
           <span class="kpi-value">{{ data.current.cogs | appMoney }}</span>
           <span class="kpi-change"
-            >единиц без себестоимости: {{ data.current.unitsWithoutCost }}</span
+            >единиц без себестоимости: {{ data.current.unitsWithoutCost | appCount }}</span
           >
         </mat-card-content>
       </mat-card>
     </div>
 
+    <p class="summary-formula">
+      Валовая прибыль = GMV выкупленный − COGS; маржа = валовая прибыль / GMV выкупленный. Изменения
+      показаны к предыдущему равному периоду.
+    </p>
+
     @if (data.current.unitsWithoutCost > 0) {
       <p class="summary-warning" role="alert">
-        COGS неполная — {{ data.current.unitsWithoutCost }} ед. без себестоимости
+        COGS неполная — {{ data.current.unitsWithoutCost | appCount }} ед. без себестоимости. Для
+        этих единиц себестоимость не указана (учтена как 0 ₽), поэтому валовая прибыль и маржа могут
+        быть завышены. Загрузите себестоимость в разделе «Себестоимость».
       </p>
+    }
+
+    @if (isEmpty()) {
+      <mat-card appearance="outlined" class="summary-section summary-empty-card">
+        <mat-card-content>
+          <p>
+            За выбранный период данных нет. Проверьте подключение маркетплейсов и запустите
+            синхронизацию в настройках.
+          </p>
+          <p>
+            <a mat-stroked-button routerLink="/settings">Перейти к синхронизации</a>
+          </p>
+        </mat-card-content>
+      </mat-card>
     }
 
     <mat-card appearance="outlined" class="summary-section">
@@ -148,12 +170,12 @@
               <thead>
                 <tr>
                   <th scope="col">Маркетплейс</th>
-                  <th scope="col">GMV заказанный</th>
-                  <th scope="col">GMV выкупленный</th>
-                  <th scope="col">Заказы</th>
-                  <th scope="col">Выкупы</th>
-                  <th scope="col">COGS</th>
-                  <th scope="col">Валовая прибыль</th>
+                  <th scope="col">GMV заказанный, ₽</th>
+                  <th scope="col">GMV выкупленный, ₽</th>
+                  <th scope="col">Заказы, шт.</th>
+                  <th scope="col">Выкупы, шт.</th>
+                  <th scope="col">COGS, ₽</th>
+                  <th scope="col">Валовая прибыль, ₽</th>
                   <th scope="col">Маржа</th>
                 </tr>
               </thead>
@@ -163,8 +185,8 @@
                     <td>{{ marketplaceLabel(row.marketplace) }}</td>
                     <td>{{ row.metrics.gmvOrdered | appMoney }}</td>
                     <td>{{ row.metrics.gmvBought | appMoney }}</td>
-                    <td>{{ row.metrics.orders }}</td>
-                    <td>{{ row.metrics.buyouts }}</td>
+                    <td>{{ row.metrics.orders | appCount }}</td>
+                    <td>{{ row.metrics.buyouts | appCount }}</td>
                     <td>{{ row.metrics.cogs | appMoney }}</td>
                     <td>{{ row.metrics.grossProfit | appMoney }}</td>
                     <td>{{ row.metrics.grossMarginPercent | appPercent }}</td>
@@ -183,11 +205,22 @@
           <mat-card-title>Топ SKU</mat-card-title>
         </mat-card-header>
         <mat-card-content>
+          <p class="summary-sort-note">
+            SKU отсортированы по GMV выкупленному (по убыванию). Показаны первые
+            {{ topSkus().length | appCount }} из {{ allSkus().length | appCount }}.
+          </p>
           <p class="table-scroll-hint">Прокрутите таблицу вбок, чтобы увидеть все колонки.</p>
           <div class="table-scroll" tabindex="0" role="region" aria-label="Таблица топ SKU">
             <table class="summary-table">
               <caption class="visually-hidden">
-                Топ SKU по GMV выкупленному, показано до 20 позиций
+                Топ SKU по GMV выкупленному, показаны первые
+                {{
+                  topSkus().length
+                }}
+                из
+                {{
+                  allSkus().length
+                }}
               </caption>
               <thead>
                 <tr>
@@ -196,9 +229,9 @@
                   <th scope="col">Название</th>
                   <th scope="col">Заказано, ед.</th>
                   <th scope="col">Выкуплено, ед.</th>
-                  <th scope="col">GMV выкупленный</th>
-                  <th scope="col">COGS</th>
-                  <th scope="col">Валовая прибыль</th>
+                  <th scope="col">GMV выкупленный, ₽</th>
+                  <th scope="col">COGS, ₽</th>
+                  <th scope="col">Валовая прибыль, ₽</th>
                   <th scope="col">Маржа</th>
                 </tr>
               </thead>
@@ -212,8 +245,8 @@
                     <td class="cell-ellipsis" [title]="row.title ?? ''">
                       {{ row.title ?? '—' }}
                     </td>
-                    <td>{{ row.metrics.unitsOrdered }}</td>
-                    <td>{{ row.metrics.unitsBought }}</td>
+                    <td>{{ row.metrics.unitsOrdered | appCount }}</td>
+                    <td>{{ row.metrics.unitsBought | appCount }}</td>
                     <td>{{ row.metrics.gmvBought | appMoney }}</td>
                     <td>{{ row.metrics.cogs | appMoney }}</td>
                     <td>{{ row.metrics.grossProfit | appMoney }}</td>
@@ -223,6 +256,12 @@
               </tbody>
             </table>
           </div>
+          <app-show-more
+            [shown]="skuPager.shown()"
+            [total]="allSkus().length"
+            [step]="skuPager.step"
+            (showMore)="skuPager.showMore()"
+          />
         </mat-card-content>
       </mat-card>
     }
@@ -242,12 +281,12 @@
               <thead>
                 <tr>
                   <th scope="col">Категория</th>
-                  <th scope="col">GMV заказанный</th>
-                  <th scope="col">GMV выкупленный</th>
-                  <th scope="col">Заказы</th>
-                  <th scope="col">Выкупы</th>
-                  <th scope="col">COGS</th>
-                  <th scope="col">Валовая прибыль</th>
+                  <th scope="col">GMV заказанный, ₽</th>
+                  <th scope="col">GMV выкупленный, ₽</th>
+                  <th scope="col">Заказы, шт.</th>
+                  <th scope="col">Выкупы, шт.</th>
+                  <th scope="col">COGS, ₽</th>
+                  <th scope="col">Валовая прибыль, ₽</th>
                   <th scope="col">Маржа</th>
                 </tr>
               </thead>
@@ -257,8 +296,8 @@
                     <td class="cell-wrap">{{ row.category }}</td>
                     <td>{{ row.metrics.gmvOrdered | appMoney }}</td>
                     <td>{{ row.metrics.gmvBought | appMoney }}</td>
-                    <td>{{ row.metrics.orders }}</td>
-                    <td>{{ row.metrics.buyouts }}</td>
+                    <td>{{ row.metrics.orders | appCount }}</td>
+                    <td>{{ row.metrics.buyouts | appCount }}</td>
                     <td>{{ row.metrics.cogs | appMoney }}</td>
                     <td>{{ row.metrics.grossProfit | appMoney }}</td>
                     <td>{{ row.metrics.grossMarginPercent | appPercent }}</td>

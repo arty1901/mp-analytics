@@ -16,7 +16,7 @@ Development-стенде с mock-данными; production-деплой и live
 ## 1. Артефакты v1.0
 
 - Backend: .NET 10, 6 проектов, EF-миграция `AddAuditLog`, CLI `--migrate` /
-  `--allow-user`, аудит `audit_log` + `GET /api/v1/audit`, correlation id и
+  `--allow-user` / `--bind-user`, аудит `audit_log` + `GET /api/v1/audit`, correlation id и
   JSON request-логи, API security headers, production-валидация секретов,
   отключение `/openapi/` и `/api/v1/auth/dev` в Production.
 - Frontend: Angular 22 production-сборка без inline-скриптов (`inlineCritical:
@@ -40,7 +40,7 @@ Development-стенде с mock-данными; production-деплой и live
 
 | ID | Требование | Реализация v1.0 | Статус / примечание |
 |---|---|---|---|
-| FR-1.1–1.6 | Allowlist, привязка Telegram ID, `initData`, JWT, чат, dev-auth | `AllowedUser`, `AllowlistService`, `TelegramInitDataValidator`, JWT 1 ч, dev-auth только Development | Выполнено; управление allowlist в v1 — CLI `--allow-user` |
+| FR-1.1–1.6 | Allowlist, привязка Telegram ID, `initData`, JWT, чат, dev-auth | `AllowedUser`, `AllowlistService`, `TelegramInitDataValidator`, JWT 1 ч, dev-auth только Development | Выполнено; управление allowlist в v1 — CLI `--allow-user` / `--bind-user` |
 | FR-1.7 | Журнал входов и действий (аудит) | `audit_log` (миграция `AddAuditLog`), входы/настройки/COGS/алерты/отчёты/каталог, `GET /api/v1/audit` | Выполнено в Sprint 8; без UI и retention |
 | FR-2.1–2.3 | Wildberries: токен, синхронизация, rate limit/retry/идемпотентность | шифрованный токен AES-256-GCM, live + mock, `sync_runs`, raw TTL 90 дней | Выполнено; live проверен WireMock, не реальным ключом |
 | FR-3.1–3.3 | Ozon: креды, синхронизация, feature flags Premium | AES-256-GCM, live + mock, опциональный Performance-ключ, пропуск недоступных источников | Выполнено; live не проверялся реальными ключами |
@@ -67,11 +67,11 @@ Development-стенде с mock-данными; production-деплой и live
 | NFR-5 | TLS, шифрование токенов, секреты вне git, allowlist, JWT, replay, rate limit, аудит | Caddy TLS/HSTS, AES-256-GCM, production-валидация секретов, `audit_log`, rate limiting | Выполнено; TLS — конфигурация, ручной prod-деплой |
 | NFR-6 | Идемпотентная синхронизация; ежедневный бэкап 14 дней; проверенное восстановление | `backup-db.sh` (14 дней, SHA-256), `verify-backup.sh`, `restore-db.sh`, CI и восстановление на стеке | Выполнено |
 | NFR-7 | Структурированные логи, correlation id, health-checks, `sync_runs`, алерты | JSON console + scopes, `X-Correlation-Id`, request-лог, `/health`, `sync_runs`, алерты | Выполнено; dev-канал алертов не выделен |
-| NFR-8 | RU, МСК, RUB, `гггг.мм.дд` | `MoscowTime`, UI-форматирование, тесты метрик | Выполнено |
+| NFR-8 | RU, МСК, RUB, `дд.мм.гггг` | `MoscowTime`, UI/XLSX-форматирование, тесты метрик | Выполнено (ADR 0015) |
 | NFR-9 | Второй кабинет/МП через `account_id` | схема и репозитории с `AccountId` | Выполнено (задел) |
 | NFR-10 | Контроль стоимости LLM, lifecycle S3 | лимит/кэш/таймаут ИИ, `report-cleanup`, lifecycle `reports/` | Выполнено; lifecycle в prod настраивает оператор |
 | NFR-11 | Telegram-клиенты; CSP с Telegram-скриптом и iframe | CSP/`Permissions-Policy`, `script-src 'self' https://telegram.org`, `frame-ancestors` Telegram | CSP выполнена; реальный Telegram не проверялся |
-| NFR-12 | Документация, миграции, скрипты деплоя, CI | README, ADR 0001–0013, `deploy/`, `scripts/`, CI + CodeQL | Выполнено |
+| NFR-12 | Документация, миграции, скрипты деплоя, CI | README, ADR 0001–0015, `deploy/`, `scripts/`, CI + CodeQL | Выполнено |
 
 ## 4. Результаты проверок
 
@@ -90,7 +90,8 @@ Development-стенде с mock-данными; production-деплой и live
   pending-изменений нет).
 - Новые тесты Sprint 8: `AuditLogTests`, `RequestContextTests`,
   `AuditLogEntryTests`, `StartupCommandParserTests`,
-  `StartupCommandIntegrationTests` (миграция пустой БД и `--allow-user`),
+  `StartupCommandIntegrationTests` (миграция пустой БД,
+  `--allow-user` / `--bind-user`),
   `ProductionSecretValidationTests` (Telegram/JWT/encryption/S3/AI),
   `ProductionAuthTests.OpenApi_IsNotMappedInProduction`.
 
@@ -235,7 +236,8 @@ mock WB/Ozon/AI, данные `seed-demo.sh` (24 SKU, 30 дней), API
 2. **Реальный Telegram-бот**: заполнить токен/секрет вебхука, выполнить
    `setWebhook`/`setChatMenuButton`, проверить `/start`, `/summary`, `/report`,
    `/ask`, `/alerts`, `/sync`, `/settings`, `/costs` на реальном клиенте;
-   добавить первого пользователя через `--allow-user`.
+   добавить первого пользователя через `--bind-user` (предпочтительно) или
+   `--allow-user`.
 3. **Внешний S3**: создать бакет и ограниченный ключ, настроить публичный
    endpoint и lifecycle `reports/` (30 дней), проверить presigned-скачивание
    XLSX из Telegram и браузера.
@@ -271,6 +273,15 @@ mock WB/Ozon/AI, данные `seed-demo.sh` (24 SKU, 30 дней), API
   «Финансы». Загрузка файлов в Telegram-бот не поддерживается.
 - HTTP/OData-интеграция 1С и UI управления расписаниями/лимитами ИИ/шаблонами
   сообщений остаются после v1.0.
+- Первичная привязка allowlist по username (`--allow-user`) остаётся для
+  совместимости; перед выдачей доступа рекомендуется заранее привязать
+  Telegram ID через `--bind-user` (ADR 0015).
+- В Live-режиме ИИ очищенные фрагменты отзывов уходят внешнему провайдеру;
+  остаточный риск свободного текста и необходимость DPA фиксируются ADR 0015
+  и `docs/ai.md` (при отказе от DPA — `Ai:Enabled=false`).
+- CSP и security headers проверяются скриптом `check-security-headers.sh` в
+  security/Compose CI и перед production-деплоем, а не unit-тестами фронтенда
+  (ADR 0015).
 
 ## 7. Чек-лист ручной приёмки и передачи
 

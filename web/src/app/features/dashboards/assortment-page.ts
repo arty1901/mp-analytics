@@ -40,6 +40,7 @@ import {
   type SortValue,
   type TableSortState,
 } from '../../shared/format/table-sort';
+import { createTablePager, ShowMore } from '../../shared/show-more/show-more';
 import { marketplaceLabel, reportMarketplace, shortDate, uniqueOptions } from './dashboard-helpers';
 
 type FilterChipKey = 'marketplace' | 'category' | 'sku';
@@ -78,6 +79,7 @@ interface FilterChip {
     MoneyPipe,
     PercentPipe,
     PeriodSelector,
+    ShowMore,
   ],
   templateUrl: './assortment-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -124,6 +126,8 @@ export class AssortmentPage {
       this.sortAccessors[key](row),
     ),
   );
+  protected readonly bySkuPager = createTablePager();
+  protected readonly visibleBySku = computed(() => this.bySkuPager.slice(this.sortedBySku()));
   protected readonly ariaSort = (key: AssortmentSortKey) => ariaSortFor(this.sort(), key);
   protected readonly sortIndicator = (key: AssortmentSortKey) => sortIndicatorFor(this.sort(), key);
   private readonly requestState = computed(() => ({
@@ -186,6 +190,7 @@ export class AssortmentPage {
           this.data.set(null);
           this.error.set(null);
           this.exportError.set(null);
+          this.bySkuPager.reset();
           if (!isPeriodRangeValid(period)) {
             this.loading.set(false);
             return EMPTY;

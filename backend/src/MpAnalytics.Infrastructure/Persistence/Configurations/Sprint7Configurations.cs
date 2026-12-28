@@ -39,6 +39,8 @@ public sealed class FunnelDailyConfiguration : IEntityTypeConfiguration<FunnelDa
             .HasDatabaseName("ix_funnel_daily_account_date");
         builder.HasIndex(entity => new { entity.StatDate, entity.Marketplace })
             .HasDatabaseName("ix_funnel_daily_date_marketplace");
+        builder.HasIndex(entity => new { entity.AccountId, entity.UpdatedAt })
+            .HasDatabaseName("ix_funnel_daily_account_updated_at");
     }
 
     internal static void ConfigureMarketplace(PropertyBuilder<Marketplace> property)
@@ -83,6 +85,8 @@ public sealed class CustomerReviewConfiguration : IEntityTypeConfiguration<Custo
             .HasDatabaseName("ix_reviews_marketplace_created");
         builder.HasIndex(entity => new { entity.AccountId, entity.ProductId })
             .HasDatabaseName("ix_reviews_account_product");
+        builder.HasIndex(entity => new { entity.AccountId, entity.UpdatedAt })
+            .HasDatabaseName("ix_reviews_account_updated_at");
     }
 
     private static void ConfigureMarketplace(
@@ -127,6 +131,8 @@ public sealed class CustomerQuestionConfiguration : IEntityTypeConfiguration<Cus
             .HasDatabaseName("ix_questions_account_created");
         builder.HasIndex(entity => new { entity.Marketplace, entity.CreatedAt })
             .HasDatabaseName("ix_questions_marketplace_created");
+        builder.HasIndex(entity => new { entity.AccountId, entity.UpdatedAt })
+            .HasDatabaseName("ix_questions_account_updated_at");
     }
 
     private static void ConfigureMarketplace(
@@ -186,6 +192,8 @@ public sealed class SearchQueryDailyConfiguration : IEntityTypeConfiguration<Sea
             .HasDatabaseName("ix_search_query_daily_date_marketplace");
         builder.HasIndex(entity => new { entity.AccountId, entity.ProductId })
             .HasDatabaseName("ix_search_query_daily_account_product");
+        builder.HasIndex(entity => new { entity.AccountId, entity.UpdatedAt })
+            .HasDatabaseName("ix_search_query_daily_account_updated_at");
     }
 }
 
@@ -232,6 +240,8 @@ public sealed class FinanceOperationConfiguration : IEntityTypeConfiguration<Fin
             .HasDatabaseName("ix_finance_operations_account_type");
         builder.HasIndex(entity => new { entity.AccountId, entity.ProductId })
             .HasDatabaseName("ix_finance_operations_account_product");
+        builder.HasIndex(entity => new { entity.AccountId, entity.UpdatedAt })
+            .HasDatabaseName("ix_finance_operations_account_updated_at");
     }
 }
 
@@ -270,6 +280,8 @@ public sealed class SupplyConfiguration : IEntityTypeConfiguration<Supply>
             .HasDatabaseName("ix_supplies_planned_marketplace");
         builder.HasIndex(entity => new { entity.AccountId, entity.Status })
             .HasDatabaseName("ix_supplies_account_status");
+        builder.HasIndex(entity => new { entity.AccountId, entity.UpdatedAt })
+            .HasDatabaseName("ix_supplies_account_updated_at");
     }
 }
 
@@ -318,6 +330,8 @@ public sealed class CompetitorPriceConfiguration : IEntityTypeConfiguration<Comp
             .HasDatabaseName("ix_competitor_prices_date_marketplace");
         builder.HasIndex(entity => new { entity.AccountId, entity.ProductId })
             .HasDatabaseName("ix_competitor_prices_account_product");
+        builder.HasIndex(entity => new { entity.AccountId, entity.UpdatedAt })
+            .HasDatabaseName("ix_competitor_prices_account_updated_at");
     }
 }
 

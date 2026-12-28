@@ -20,6 +20,7 @@ import type {
 } from '../../core/api/api.models';
 import { AiApi } from '../../core/api/ai-api.service';
 import { problemTitle } from '../../core/http/problem-details';
+import { splitAiContext } from '../../shared/ask-ai-button/ai-context';
 import { MskDatePipe } from '../../shared/format/msk-date.pipe';
 
 interface ChatMessage {
@@ -30,12 +31,12 @@ interface ChatMessage {
 }
 
 export function aiContextLabel(context: string | null): string | null {
-  const normalized = context?.trim();
-  if (!normalized) {
+  const { base } = splitAiContext(context);
+  if (!base) {
     return null;
   }
 
-  switch (normalized.toLowerCase()) {
+  switch (base.toLowerCase()) {
     case 'summary':
       return 'Сводка';
     case 'dashboards':
@@ -72,7 +73,7 @@ export function aiContextLabel(context: string | null): string | null {
     case 'telegram':
       return 'Telegram';
     default:
-      return normalized;
+      return base;
   }
 }
 
@@ -107,9 +108,20 @@ export class AiChatPage {
   protected readonly to = signal<string | null>(null);
   protected readonly marketplace = signal<MarketplaceValue | null>(null);
   protected readonly contextLabel = computed(() => aiContextLabel(this.context()));
+  protected readonly contextFilters = computed(() => splitAiContext(this.context()).filters);
   protected readonly contextBadge = computed(() => {
     const label = this.contextLabel();
-    return label ? `Контекст: ${label}` : null;
+    if (!label) {
+      return null;
+    }
+
+    const filters = this.contextFilters();
+    if (filters.length === 0) {
+      return `Контекст: ${label}`;
+    }
+
+    const filterText = filters.map((filter) => `${filter.label}: ${filter.value}`).join(' · ');
+    return `Контекст: ${label} · ${filterText}`;
   });
 
   constructor() {

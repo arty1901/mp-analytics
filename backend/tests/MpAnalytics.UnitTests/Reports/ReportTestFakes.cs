@@ -1,5 +1,6 @@
 using MpAnalytics.Core.Accounts;
 using MpAnalytics.Core.Analytics;
+using MpAnalytics.Core.Audit;
 using MpAnalytics.Core.Metrics;
 using MpAnalytics.Core.Reports;
 using MpAnalytics.Core.Storage;
@@ -10,13 +11,22 @@ internal sealed class FakeReportJobRepository : IReportJobRepository
 {
     public List<ReportJob> Jobs { get; } = [];
 
+    public List<AuditLogEntry> Audits { get; } = [];
+
     public int SaveChangesCalls { get; private set; }
 
     public int? LastListLimit { get; private set; }
 
+    public int TryFailCalls { get; private set; }
+
+    public Exception? SaveException { get; set; }
+
     public Func<ReportJob, Exception?>? AddFailure { get; set; }
 
-    public Task AddAsync(ReportJob job, CancellationToken cancellationToken)
+    public Task AddAsync(
+        ReportJob job,
+        CancellationToken cancellationToken,
+        AuditLogEntry? auditEntry = null)
     {
         if (AddFailure?.Invoke(job) is { } exception)
         {
@@ -24,8 +34,55 @@ internal sealed class FakeReportJobRepository : IReportJobRepository
         }
 
         Jobs.Add(job);
+        if (auditEntry is not null)
+        {
+            Audits.Add(auditEntry);
+        }
+
         SaveChangesCalls++;
         return Task.CompletedTask;
+    }
+
+    public Task<bool> TryStartAsync(
+        Guid id,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        var job = Jobs.FirstOrDefault(candidate => candidate.Id == id);
+        if (job is null || job.Status != ReportStatus.Queued)
+        {
+            return Task.FromResult(false);
+        }
+
+        job.Start(now);
+        SaveChangesCalls++;
+        return Task.FromResult(true);
+    }
+
+    public Task<bool> TryFailAsync(
+        Guid id,
+        string errorMessage,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        TryFailCalls++;
+        var job = Jobs.FirstOrDefault(candidate => candidate.Id == id);
+        if (job is null || job.Status is not (ReportStatus.Queued or ReportStatus.Running))
+        {
+            return Task.FromResult(false);
+        }
+
+        if (job.Status == ReportStatus.Queued)
+        {
+            job.FailAbandoned(errorMessage, now);
+        }
+        else
+        {
+            job.Fail(errorMessage, now);
+        }
+
+        SaveChangesCalls++;
+        return Task.FromResult(true);
     }
 
     public Task<ReportJob?> FindByIdAsync(Guid id, CancellationToken cancellationToken)
@@ -37,6 +94,22 @@ internal sealed class FakeReportJobRepository : IReportJobRepository
         IReadOnlyList<ReportJob> result = Jobs
             .OrderByDescending(job => job.CreatedAt)
             .ThenByDescending(job => job.Id)
+            .Take(limit)
+            .ToList();
+        return Task.FromResult(result);
+    }
+
+    public Task<IReadOnlyList<ReportJob>> ListPendingDeliveriesAsync(
+        int limit,
+        CancellationToken cancellationToken)
+    {
+        IReadOnlyList<ReportJob> result = Jobs
+            .Where(job => job.Status == ReportStatus.Succeeded
+                && job.NotifyChatId is not null
+                && job.DeliveredAt is null
+                && job.ObjectKey is not null)
+            .OrderBy(job => job.CompletedAt)
+            .ThenBy(job => job.Id)
             .Take(limit)
             .ToList();
         return Task.FromResult(result);
@@ -74,7 +147,9 @@ internal sealed class FakeReportJobRepository : IReportJobRepository
     public Task SaveChangesAsync(CancellationToken cancellationToken)
     {
         SaveChangesCalls++;
-        return Task.CompletedTask;
+        return SaveException is null
+            ? Task.CompletedTask
+            : Task.FromException(SaveException);
     }
 }
 

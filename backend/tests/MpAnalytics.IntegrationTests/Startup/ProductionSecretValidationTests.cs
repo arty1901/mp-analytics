@@ -6,7 +6,9 @@ using MpAnalytics.Api.Auth;
 using MpAnalytics.Core.Accounts;
 using MpAnalytics.Core.Ai;
 using MpAnalytics.Core.Auth;
+using MpAnalytics.Core.Ozon;
 using MpAnalytics.Core.Storage;
+using MpAnalytics.Core.Wb;
 using MpAnalytics.Infrastructure.Integrations;
 using MpAnalytics.Infrastructure.Storage;
 
@@ -142,6 +144,172 @@ public sealed class ProductionSecretValidationTests
             StringComparison.OrdinalIgnoreCase);
     }
 
+    [Fact]
+    public void AddAppAuth_ProductionWithHttpTelegramApiBaseUrl_Rejects()
+    {
+        var configuration = BuildAuthConfiguration(new Dictionary<string, string?>
+        {
+            ["Telegram:BotToken"] = "123456789:production-like-token-0123456789",
+            ["Telegram:WebhookSecret"] = "production-webhook-secret-0123456789",
+            ["Telegram:ApiBaseUrl"] = "http://telegram.example.test",
+            ["Jwt:SigningKey"] = TestConfiguration.SigningKey,
+        });
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddAppAuth(configuration, isDevelopment: false);
+        using var provider = services.BuildServiceProvider();
+
+        var exception = Assert.Throws<OptionsValidationException>(() =>
+            provider.GetRequiredService<IOptions<TelegramOptions>>().Value);
+
+        Assert.Contains("Telegram:ApiBaseUrl", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AddIntegrations_ProductionWithMockWb_Rejects()
+    {
+        var configuration = BuildIntegrationsConfiguration(
+            TestConfiguration.TokenEncryptionKey,
+            new Dictionary<string, string?> { ["Integrations:Wb:Mode"] = "Mock" });
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddIntegrations(configuration, isProduction: true);
+        using var provider = services.BuildServiceProvider();
+
+        var exception = Assert.Throws<OptionsValidationException>(() =>
+            provider.GetRequiredService<IOptions<WbOptions>>().Value);
+
+        Assert.Contains("Integrations:Wb:Mode", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AddIntegrations_ProductionWithMockOzon_Rejects()
+    {
+        var configuration = BuildIntegrationsConfiguration(
+            TestConfiguration.TokenEncryptionKey,
+            new Dictionary<string, string?> { ["Integrations:Ozon:Mode"] = "Mock" });
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddIntegrations(configuration, isProduction: true);
+        using var provider = services.BuildServiceProvider();
+
+        var exception = Assert.Throws<OptionsValidationException>(() =>
+            provider.GetRequiredService<IOptions<OzonOptions>>().Value);
+
+        Assert.Contains("Integrations:Ozon:Mode", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AddIntegrations_ProductionWithHttpWbBaseUrl_Rejects()
+    {
+        var configuration = BuildIntegrationsConfiguration(
+            TestConfiguration.TokenEncryptionKey,
+            new Dictionary<string, string?>
+            {
+                ["Integrations:Wb:ContentBaseUrl"] = "http://content-api.wildberries.ru",
+            });
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddIntegrations(configuration, isProduction: true);
+        using var provider = services.BuildServiceProvider();
+
+        var exception = Assert.Throws<OptionsValidationException>(() =>
+            provider.GetRequiredService<IOptions<WbOptions>>().Value);
+
+        Assert.Contains("Integrations:Wb base URLs", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AddStorage_ProductionWithHttpEndpoint_Rejects()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Storage:Endpoint"] = "http://storage.example.test",
+                ["Storage:Bucket"] = "mp-analytics",
+                ["Storage:AccessKey"] = "production-access-key",
+                ["Storage:SecretKey"] = "production-secret-key",
+                ["Storage:Region"] = "ru-central1",
+            })
+            .Build();
+        var services = new ServiceCollection();
+        services.AddStorage(configuration, isProduction: true);
+        using var provider = services.BuildServiceProvider();
+
+        var exception = Assert.Throws<OptionsValidationException>(() =>
+            provider.GetRequiredService<IOptions<StorageOptions>>().Value);
+
+        Assert.Contains("Storage:Endpoint", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AddStorage_ProductionWithPlaceholderBucket_Rejects()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Storage:Endpoint"] = "https://storage.example.test",
+                ["Storage:Bucket"] = "CHANGE_ME_BUCKET",
+                ["Storage:AccessKey"] = "production-access-key",
+                ["Storage:SecretKey"] = "production-secret-key",
+                ["Storage:Region"] = "ru-central1",
+            })
+            .Build();
+        var services = new ServiceCollection();
+        services.AddStorage(configuration, isProduction: true);
+        using var provider = services.BuildServiceProvider();
+
+        var exception = Assert.Throws<OptionsValidationException>(() =>
+            provider.GetRequiredService<IOptions<StorageOptions>>().Value);
+
+        Assert.Contains("Storage:Bucket", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AddAi_ProductionWithMockMode_Rejects()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Ai:Enabled"] = "true",
+                ["Ai:Mode"] = "Mock",
+                ["Ai:BaseUrl"] = "https://api.deepseek.com/v1",
+            })
+            .Build();
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddAi(configuration, isProduction: true);
+        using var provider = services.BuildServiceProvider();
+
+        var exception = Assert.Throws<OptionsValidationException>(() =>
+            provider.GetRequiredService<IOptions<AiOptions>>().Value);
+
+        Assert.Contains("Ai:Mode", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AddAi_ProductionWithHttpBaseUrl_Rejects()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Ai:Enabled"] = "true",
+                ["Ai:Mode"] = "Live",
+                ["Ai:BaseUrl"] = "http://api.deepseek.com/v1",
+                ["Ai:ApiKey"] = "sk-production-key",
+            })
+            .Build();
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddAi(configuration, isProduction: true);
+        using var provider = services.BuildServiceProvider();
+
+        var exception = Assert.Throws<OptionsValidationException>(() =>
+            provider.GetRequiredService<IOptions<AiOptions>>().Value);
+
+        Assert.Contains("Ai:BaseUrl", exception.Message, StringComparison.Ordinal);
+    }
+
     private static IConfiguration BuildAuthConfiguration(Dictionary<string, string?> values)
     {
         values.TryAdd("Jwt:Issuer", "mp-analytics");
@@ -151,23 +319,31 @@ public sealed class ProductionSecretValidationTests
         return new ConfigurationBuilder().AddInMemoryCollection(values).Build();
     }
 
-    private static IConfiguration BuildIntegrationsConfiguration(string encryptionKey)
-        => new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["Security:TokenEncryptionKey"] = encryptionKey,
-                ["Sync:InitialBackfillDays"] = "30",
-                ["Sync:OverlapMinutes"] = "10",
-                ["Sync:RawRetentionDays"] = "90",
-                ["Sync:SnapshotRetentionDays"] = "90",
-                ["Sync:Scheduling:TimeZone"] = "Europe/Moscow",
-                ["Sync:Scheduling:FullSyncCron"] = "0 0 3 * * ?",
-                ["Sync:Scheduling:OrdersStocksCron"] = "0 0/30 9-21 * * ?",
-                ["Sync:Scheduling:RawCleanupCron"] = "0 30 3 * * ?",
-                ["Metrics:Assortment:AbcThresholdA"] = "80",
-                ["Metrics:Assortment:AbcThresholdB"] = "95",
-                ["Metrics:Assortment:XyzThresholdX"] = "10",
-                ["Metrics:Assortment:XyzThresholdY"] = "25",
-            })
-            .Build();
+    private static IConfiguration BuildIntegrationsConfiguration(
+        string encryptionKey,
+        Dictionary<string, string?>? extra = null)
+    {
+        var values = new Dictionary<string, string?>
+        {
+            ["Security:TokenEncryptionKey"] = encryptionKey,
+            ["Sync:InitialBackfillDays"] = "30",
+            ["Sync:OverlapMinutes"] = "10",
+            ["Sync:RawRetentionDays"] = "90",
+            ["Sync:SnapshotRetentionDays"] = "90",
+            ["Sync:Scheduling:TimeZone"] = "Europe/Moscow",
+            ["Sync:Scheduling:FullSyncCron"] = "0 0 3 * * ?",
+            ["Sync:Scheduling:OrdersStocksCron"] = "0 0/30 9-21 * * ?",
+            ["Sync:Scheduling:RawCleanupCron"] = "0 30 3 * * ?",
+            ["Metrics:Assortment:AbcThresholdA"] = "80",
+            ["Metrics:Assortment:AbcThresholdB"] = "95",
+            ["Metrics:Assortment:XyzThresholdX"] = "10",
+            ["Metrics:Assortment:XyzThresholdY"] = "25",
+        };
+        foreach (var pair in extra ?? [])
+        {
+            values[pair.Key] = pair.Value;
+        }
+
+        return new ConfigurationBuilder().AddInMemoryCollection(values).Build();
+    }
 }

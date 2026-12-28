@@ -8,7 +8,7 @@ import {
   type LineChartConfig,
   type LineChartDatasetInput,
 } from './chart-factory';
-import { LineChart } from './line-chart';
+import { LineChart, resolveSeriesColor } from './line-chart';
 
 @Component({
   imports: [LineChart],
@@ -182,7 +182,44 @@ describe('LineChart', () => {
       (fixture.nativeElement as HTMLElement).querySelector('table.chart-data-table')?.textContent ??
       '';
     expect(tableText).toContain('4,50');
-    expect(tableText).toContain('12,50%');
+    expect(tableText).toContain('12,50\u00A0%');
+  });
+
+  it('renders all 366 rows when chart labels repeat', async () => {
+    const chart: ChartLike = { destroy: vi.fn(), update: vi.fn(), setData: vi.fn() };
+    const create = vi.fn((canvas: HTMLCanvasElement, config: LineChartConfig) => {
+      void canvas;
+      void config;
+      return chart;
+    });
+    await TestBed.configureTestingModule({
+      imports: [Host],
+      providers: [{ provide: ChartFactory, useValue: { create } }],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(Host);
+    const labels = Array.from({ length: 366 }, () => '01.01');
+    const data = Array.from({ length: 366 }, (_, index) => index);
+    fixture.componentInstance.labels.set(labels);
+    fixture.componentInstance.datasets.set([
+      { label: 'GMV', data, color: '#123456', format: 'money' },
+    ]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const rows = (fixture.nativeElement as HTMLElement).querySelectorAll(
+      'table.chart-data-table tbody tr',
+    );
+    expect(rows).toHaveLength(366);
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(create.mock.calls[0]?.[1].labels).toHaveLength(366);
+  });
+
+  it('maps default series colors through theme CSS variables when available', () => {
+    expect(
+      resolveSeriesColor('#2563eb', (name) => (name === '--app-chart-blue' ? '#60a5fa' : null)),
+    ).toBe('#60a5fa');
+    expect(resolveSeriesColor('#2563eb', () => null)).toBe('#2563eb');
+    expect(resolveSeriesColor('#123456', () => '#ffffff')).toBe('#123456');
   });
 
   it('shows an empty state and destroys the chart when data disappears', async () => {

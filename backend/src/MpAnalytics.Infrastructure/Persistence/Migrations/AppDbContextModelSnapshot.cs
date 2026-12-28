@@ -141,6 +141,9 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
                     b.HasIndex("AccountId", "StatDate")
                         .HasDatabaseName("ix_ad_stats_daily_account_date");
 
+                    b.HasIndex("AccountId", "UpdatedAt")
+                        .HasDatabaseName("ix_ad_stats_daily_account_updated_at");
+
                     b.HasIndex("StatDate", "Marketplace")
                         .HasDatabaseName("ix_ad_stats_daily_date_marketplace");
 
@@ -501,6 +504,9 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
                     b.HasIndex("AccountId", "ProductId")
                         .HasDatabaseName("ix_competitor_prices_account_product");
 
+                    b.HasIndex("AccountId", "UpdatedAt")
+                        .HasDatabaseName("ix_competitor_prices_account_updated_at");
+
                     b.HasIndex("ObservedDate", "Marketplace")
                         .HasDatabaseName("ix_competitor_prices_date_marketplace");
 
@@ -580,6 +586,9 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("AccountId", "CreatedAt")
                         .HasDatabaseName("ix_questions_account_created");
+
+                    b.HasIndex("AccountId", "UpdatedAt")
+                        .HasDatabaseName("ix_questions_account_updated_at");
 
                     b.HasIndex("Marketplace", "CreatedAt")
                         .HasDatabaseName("ix_questions_marketplace_created");
@@ -667,6 +676,9 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("AccountId", "ProductId")
                         .HasDatabaseName("ix_reviews_account_product");
+
+                    b.HasIndex("AccountId", "UpdatedAt")
+                        .HasDatabaseName("ix_reviews_account_updated_at");
 
                     b.HasIndex("Marketplace", "CreatedAt")
                         .HasDatabaseName("ix_reviews_marketplace_created");
@@ -769,6 +781,9 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
                     b.HasIndex("AccountId", "ProductId")
                         .HasDatabaseName("ix_finance_operations_account_product");
 
+                    b.HasIndex("AccountId", "UpdatedAt")
+                        .HasDatabaseName("ix_finance_operations_account_updated_at");
+
                     b.HasIndex("OperationDate", "Marketplace")
                         .HasDatabaseName("ix_finance_operations_date_marketplace");
 
@@ -846,6 +861,9 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("AccountId", "StatDate")
                         .HasDatabaseName("ix_funnel_daily_account_date");
+
+                    b.HasIndex("AccountId", "UpdatedAt")
+                        .HasDatabaseName("ix_funnel_daily_account_updated_at");
 
                     b.HasIndex("StatDate", "Marketplace")
                         .HasDatabaseName("ix_funnel_daily_date_marketplace");
@@ -942,6 +960,9 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
                     b.HasIndex("AccountId", "StatDate")
                         .HasDatabaseName("ix_search_query_daily_account_date");
 
+                    b.HasIndex("AccountId", "UpdatedAt")
+                        .HasDatabaseName("ix_search_query_daily_account_updated_at");
+
                     b.HasIndex("StatDate", "Marketplace")
                         .HasDatabaseName("ix_search_query_daily_date_marketplace");
 
@@ -1030,6 +1051,9 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("AccountId", "Status")
                         .HasDatabaseName("ix_supplies_account_status");
+
+                    b.HasIndex("AccountId", "UpdatedAt")
+                        .HasDatabaseName("ix_supplies_account_updated_at");
 
                     b.HasIndex("PlannedAt", "Marketplace")
                         .HasDatabaseName("ix_supplies_planned_marketplace");
@@ -1167,6 +1191,9 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
                         .HasColumnName("product_id");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CapturedAt")
+                        .HasDatabaseName("ix_prices_snapshot_captured_at");
 
                     b.HasIndex("AccountId", "CapturedAt")
                         .HasDatabaseName("ix_prices_snapshot_account_captured");
@@ -1371,6 +1398,9 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
                         .HasColumnName("warehouse_name");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CapturedAt")
+                        .HasDatabaseName("ix_stocks_snapshot_captured_at");
 
                     b.HasIndex("AccountId", "CapturedAt")
                         .HasDatabaseName("ix_stocks_snapshot_account_captured");
@@ -1694,13 +1724,12 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("AccountId");
+
                     b.HasIndex("ExpiresAt")
                         .HasDatabaseName("ix_raw_payloads_expires_at");
 
                     b.HasIndex("SyncRunId");
-
-                    b.HasIndex("AccountId", "Endpoint", "FetchedAt")
-                        .HasDatabaseName("ix_raw_payloads_account_endpoint_fetched");
 
                     b.ToTable("raw_payloads", (string)null);
                 });

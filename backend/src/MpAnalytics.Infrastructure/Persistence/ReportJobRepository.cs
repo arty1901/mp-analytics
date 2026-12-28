@@ -1,14 +1,59 @@
 using Microsoft.EntityFrameworkCore;
+using MpAnalytics.Core.Audit;
 using MpAnalytics.Core.Reports;
 
 namespace MpAnalytics.Infrastructure.Persistence;
 
 public sealed class ReportJobRepository(AppDbContext dbContext) : IReportJobRepository
 {
-    public async Task AddAsync(ReportJob job, CancellationToken cancellationToken)
+    public async Task AddAsync(
+        ReportJob job,
+        CancellationToken cancellationToken,
+        AuditLogEntry? auditEntry = null)
     {
         dbContext.ReportJobs.Add(job);
+        if (auditEntry is not null)
+        {
+            dbContext.AuditLogEntries.Add(auditEntry);
+        }
+
         await dbContext.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<bool> TryStartAsync(
+        Guid id,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        var updated = await dbContext.ReportJobs
+            .Where(job => job.Id == id && job.Status == ReportStatus.Queued)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(job => job.Status, ReportStatus.Running)
+                    .SetProperty(job => job.StartedAt, now),
+                cancellationToken);
+        return updated == 1;
+    }
+
+    public async Task<bool> TryFailAsync(
+        Guid id,
+        string errorMessage,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        var normalizedError = string.IsNullOrWhiteSpace(errorMessage)
+            ? ReportJob.DefaultFailureMessage
+            : errorMessage.Trim();
+        var updated = await dbContext.ReportJobs
+            .Where(job => job.Id == id
+                && (job.Status == ReportStatus.Queued || job.Status == ReportStatus.Running))
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(job => job.Status, ReportStatus.Failed)
+                    .SetProperty(job => job.Error, normalizedError)
+                    .SetProperty(job => job.CompletedAt, now),
+                cancellationToken);
+        return updated == 1;
     }
 
     public Task<ReportJob?> FindByIdAsync(Guid id, CancellationToken cancellationToken)
@@ -21,6 +66,20 @@ public sealed class ReportJobRepository(AppDbContext dbContext) : IReportJobRepo
             .AsNoTracking()
             .OrderByDescending(job => job.CreatedAt)
             .ThenByDescending(job => job.Id)
+            .Take(limit)
+            .ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<ReportJob>> ListPendingDeliveriesAsync(
+        int limit,
+        CancellationToken cancellationToken)
+        => await dbContext.ReportJobs
+            .AsNoTracking()
+            .Where(job => job.Status == ReportStatus.Succeeded
+                && job.NotifyChatId != null
+                && job.DeliveredAt == null
+                && job.ObjectKey != null)
+            .OrderBy(job => job.CompletedAt)
+            .ThenBy(job => job.Id)
             .Take(limit)
             .ToListAsync(cancellationToken);
 

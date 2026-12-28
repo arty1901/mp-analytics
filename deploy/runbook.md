@@ -10,9 +10,20 @@ ADR 0013. Production-стек: PostgreSQL 17 (внутренняя сеть), on
 
 - VM: 4 vCPU / 8 ГБ RAM / 40+ ГБ SSD, Ubuntu 24.04 LTS (или аналог),
   Docker Engine 27+ с плагином `docker compose`, `git`, `curl`, `openssl`,
-  `cron`.
+  `python3` (для `scripts/load-check.py`), `cron`.
+- Пользователь деплоя (например, `deploy`) добавлен в группу `docker`:
+  `sudo usermod -aG docker "$USER"` и повторный вход в сессию; проверка —
+  `docker compose version`. Без группы `docker` скрипты придётся запускать
+  через `sudo`, но тогда переменные окружения передавайте явно (см. раздел
+  5): `sudo -E` может не сохранить `COMPOSE_FILE`/`BACKUP_DIR`.
 - DNS: A-запись домена (например, `analytics.example.ru`) на IP сервера;
   открыты входящие 80/tcp и 443/tcp+udp. SSH ограничить по ключам/адресам.
+- Имена Compose-проектов разделены: production — `mp-analytics-prod`
+  (`deploy/compose.prod.yaml`), dev — `mp-analytics-dev` (`compose.yaml`).
+  Тома получают префикс проекта (`mp-analytics-prod_*` и
+  `mp-analytics-dev_*`), поэтому dev-стек не перезаписывает production;
+  `scripts/dev-up.sh` дополнительно отказывается стартовать на хосте с
+  `deploy/env/production.env` или запущенным `mp-analytics-prod`.
 - Telegram-бот `@vladawbbot` (или ваш): токен от `@BotFather`, отдельный
   секрет вебхука (`TELEGRAM_WEBHOOK_SECRET`, генерируется случайно).
 - Внешнее S3-совместимое хранилище (например, Yandex Object Storage):
@@ -28,12 +39,19 @@ ADR 0013. Production-стек: PostgreSQL 17 (внутренняя сеть), on
 ## 2. Установка и первичная настройка
 
 ```bash
-sudo apt-get update && sudo apt-get install -y git curl openssl cron
+sudo apt-get update && sudo apt-get install -y git curl openssl cron python3
 # Docker Engine и плагин compose — по официальной инструкции Docker для Ubuntu.
-sudo git clone <repo-url> /opt/mp-analytics
+sudo usermod -aG docker "$USER"
+# Перезайдите по SSH (или выполните newgrp docker), чтобы применилась группа.
+sudo install -d -m 755 -o "$USER" -g "$(id -gn)" /opt/mp-analytics
+git clone <repo-url> /opt/mp-analytics
 cd /opt/mp-analytics
 # Для воспроизводимого деплоя переключитесь на тег/коммит версии 1.0.
 ```
+
+Каталог `/opt/mp-analytics` должен принадлежать пользователю деплоя, а не
+root — не используйте `sudo git clone`. Если каталог ранее создан через
+`sudo`, верните владение: `sudo chown -R "$USER:$(id -gn)" /opt/mp-analytics`.
 
 Создайте env-файл и заполните все `CHANGE_ME*`:
 
@@ -63,19 +81,42 @@ docker compose -f deploy/compose.prod.yaml \
   --env-file deploy/env/production.env up -d --build --wait
 ```
 
-Порядок: `postgres` healthy → one-shot `migrate` (`--migrate`) завершается
-с кодом 0 → `api` healthy → `web` healthy → `caddy` получает TLS-сертификат
+Порядок: `postgres` healthy → one-shot `migrate` (`command: ["--migrate"]`,
+`ENTRYPOINT` образа `dotnet MpAnalytics.Api.dll`) завершается с кодом 0 →
+`api` healthy → `web` healthy → `caddy` получает TLS-сертификат
 (Let's Encrypt; нужны DNS и порты 80/443) и начинает проксировать HTTPS.
 Caddy хранит сертификаты в volume `caddy-data`; продление автоматическое.
+`up -d --wait` дожидается healthy-сервисов и успешного завершения one-shot
+`migrate`; дополнительно убедитесь, что `migrate` имеет статус `Exited (0)`:
+
+```bash
+docker compose -f deploy/compose.prod.yaml \
+  --env-file deploy/env/production.env ps -a
+docker compose -f deploy/compose.prod.yaml \
+  --env-file deploy/env/production.env logs migrate
+```
+
+> Если на хосте уже запускался стек старой версии с именем проекта
+> `mp-analytics`, его тома назывались `mp-analytics_postgres-data` и т. д.
+> Текущий production-проект — `mp-analytics-prod` (тома
+> `mp-analytics-prod_*`): перенесите данные до первого запуска, иначе будет
+> создана пустая БД (например, `pg_dump` старого стека и
+> `scripts/restore-db.sh` после старта нового postgres).
 
 Первый пользователь allowlist добавляется CLI-режимом (публичного API/UI
-управления allowlist в v1 нет; команда идемпотентна и пишет аудит):
+управления allowlist в v1 нет; команда идемпотентна и пишет аудит).
+Для защиты от занятия username чужим Telegram-аккаунтом до первого входа
+рекомендуется заранее привязать Telegram user ID (`--bind-user`): оператор
+узнаёт ID у пользователя и выполняет привязку до выдачи ссылки на Mini App.
+Аргументы после имени сервиса заменяют CMD сервиса, а `ENTRYPOINT` остаётся,
+поэтому фактически выполняется `dotnet MpAnalytics.Api.dll --bind-user ...`:
 
 ```bash
 docker compose -f deploy/compose.prod.yaml \
   --env-file deploy/env/production.env \
-  run --rm --no-deps migrate \
-  dotnet MpAnalytics.Api.dll --allow-user <telegram_username>
+  run --rm --no-deps migrate --bind-user <telegram_username> <telegram_user_id>
+# Если ID пока неизвестен и допустима первичная привязка при входе:
+#   run --rm --no-deps migrate --allow-user <telegram_username>
 ```
 
 Проверка после старта:
@@ -117,16 +158,21 @@ Webhook идёт по цепочке Caddy → web/nginx (`/telegram/webhook`) �
 
 Скрипты работают через Docker Compose и умеют dev-, и prod-стек:
 
-- `scripts/backup-db.sh` — `pg_dump --format=custom --no-owner
-  --no-privileges`, проверка `pg_restore --list`, атомарная запись, права
-  600, SHA-256, retention `RETENTION_DAYS=14` дней;
+- `scripts/backup-db.sh` — проверка свободного места в `BACKUP_DIR`,
+  `pg_dump --format=custom --no-owner --no-privileges`, проверка
+  `pg_restore --list`, SHA-256 считается по временному файлу до
+  переименования (дамп не появляется без `.sha256`), права 600, retention
+  `RETENTION_DAYS=14` дней;
 - `scripts/restore-db.sh <dump> --yes [--force]` — проверка checksum,
-  safety-дамп текущей БД в `BACKUP_DIR`, отказ при запущенных `api`/`web`
-  (кроме явного `--force`) и атомарное восстановление в целевую БД
+  проверка свободного места под safety-дамп, safety-дамп текущей БД в
+  `BACKUP_DIR` с checksum, отказ при запущенных `api`/`web` (кроме явного
+  `--force`) и атомарное восстановление в целевую БД
   (`--clean --if-exists --single-transaction --exit-on-error`);
-- `scripts/verify-backup.sh [dump]` — восстановление последнего (или
-  указанного) дампа во временную БД, проверка истории EF-миграций и
-  ключевых таблиц, удаление временной БД.
+- `scripts/verify-backup.sh [dump]` — автоматическая очистка осиротевших
+  временных БД проверки старше 6 часов, проверка свободного места в томе
+  PostgreSQL, восстановление последнего штатного (или указанного) дампа во
+  временную БД, проверка истории EF-миграций и ключевых таблиц, удаление
+  временной БД.
 
 Переменные для prod-стека:
 
@@ -137,26 +183,76 @@ export BACKUP_DIR=/var/backups/mp-analytics
 export RETENTION_DAYS=14
 ```
 
-Первый ручной прогон (после деплоя):
+Первый ручной прогон (после деплоя; каталоги принадлежат пользователю
+деплоя, скрипты запускаются без `sudo`):
 
 ```bash
 cd /opt/mp-analytics
-sudo -E install -d -m 700 /var/backups/mp-analytics
-sudo -E ./scripts/backup-db.sh
-sudo -E ./scripts/verify-backup.sh
+sudo install -d -m 700 -o "$USER" -g "$(id -gn)" /var/backups/mp-analytics
+./scripts/backup-db.sh
+./scripts/verify-backup.sh
 ```
 
-Cron (`sudo crontab -e`), время — локальное время сервера; выберите окно
-после ночной синхронизации и до рабочего дня:
+Если пользователь не в группе `docker` и вы запускаете вызовы через `sudo`,
+не полагайтесь на `sudo -E` (env_reset может удалить `COMPOSE_FILE` и
+`BACKUP_DIR`) — передавайте переменные явно аргументами `sudo`:
+
+```bash
+sudo COMPOSE_FILE=deploy/compose.prod.yaml \
+  COMPOSE_ENV_FILE=deploy/env/production.env \
+  BACKUP_DIR=/var/backups/mp-analytics \
+  RETENTION_DAYS=14 ./scripts/backup-db.sh
+```
+
+Cron пользователя деплоя (`crontab -e`, без `sudo`), время — локальное время
+сервера; выберите окно после ночной синхронизации и до рабочего дня:
+
+```bash
+sudo install -d -m 750 -o "$USER" -g "$(id -gn)" /var/log/mp-analytics
+```
 
 ```cron
-15 4 * * * cd /opt/mp-analytics && COMPOSE_FILE=deploy/compose.prod.yaml COMPOSE_ENV_FILE=deploy/env/production.env BACKUP_DIR=/var/backups/mp-analytics RETENTION_DAYS=14 ./scripts/backup-db.sh >> /var/log/mp-analytics-backup.log 2>&1
-30 4 * * 0 cd /opt/mp-analytics && COMPOSE_FILE=deploy/compose.prod.yaml COMPOSE_ENV_FILE=deploy/env/production.env BACKUP_DIR=/var/backups/mp-analytics ./scripts/verify-backup.sh >> /var/log/mp-analytics-verify.log 2>&1
+MAILTO=ops@example.ru
+15 4 * * * cd /opt/mp-analytics && COMPOSE_FILE=deploy/compose.prod.yaml COMPOSE_ENV_FILE=deploy/env/production.env BACKUP_DIR=/var/backups/mp-analytics RETENTION_DAYS=14 ./scripts/backup-db.sh >> /var/log/mp-analytics/backup.log 2>&1
+30 4 * * 0 cd /opt/mp-analytics && COMPOSE_FILE=deploy/compose.prod.yaml COMPOSE_ENV_FILE=deploy/env/production.env BACKUP_DIR=/var/backups/mp-analytics ./scripts/verify-backup.sh >> /var/log/mp-analytics/verify.log 2>&1
 ```
 
-Дополнительно настройте offsite-копирование дампов и `.sha256` (rclone,
-scp или объектное хранилище с отдельными правами) — без этого потеря VM
-теряет и бэкапы. Проверяйте offsite-копию раз в месяц и ротацию логов.
+Скрипты возвращают ненулевой код при любой ошибке, поэтому cron отправит
+письмо на `MAILTO`; настройте доставку почты или внешний dead-man's-switch
+(healthchecks.io, systemd timer с `OnFailure=`, webhook мониторинга) — иначе
+провал ночного бэкапа останется только в логе. Ротация логов cron:
+
+```bash
+sudo tee /etc/logrotate.d/mp-analytics >/dev/null <<EOF
+/var/log/mp-analytics/*.log {
+    weekly
+    rotate 12
+    compress
+    delaycompress
+    missingok
+    notifempty
+    create 0640 $USER $(id -gn)
+}
+EOF
+sudo logrotate -d /etc/logrotate.d/mp-analytics  # проверка конфигурации
+```
+
+### Offsite-копия
+
+Без offsite-копии потеря VM теряет и бэкапы. Копируйте дампы и `.sha256` в
+отдельное хранилище (rclone/объектное хранилище, другой аккаунт, отдельные
+ключи; желательно версионирование или immutable retention). Пример cron
+пользователя деплоя:
+
+```cron
+45 4 * * * rclone copy /var/backups/mp-analytics remote:mp-analytics-backups --include 'mp_analytics_*.dump*' --immutable >> /var/log/mp-analytics/offsite.log 2>&1
+```
+
+Раз в месяц проверяйте восстановление именно из offsite-копии: скачайте дамп
+и `.sha256` во временный каталог и запустите
+`./scripts/verify-backup.sh /path/to/mp_analytics_<UTC>.dump`. Offsite-копия не
+должна находиться на том же диске/хосте, а ключи копирования не должны
+позволять удалить историю.
 
 Восстановление на основном стеке (плановое учение или инцидент):
 
@@ -171,9 +267,13 @@ docker compose -f "$COMPOSE_FILE" --env-file "$COMPOSE_ENV_FILE" stop api web ca
 # 2. Восстановить выбранный дамп (проверяет SHA-256, снимает safety-дамп
 #    в BACKUP_DIR и выполняет pg_restore одной транзакцией).
 ./scripts/restore-db.sh /var/backups/mp-analytics/mp_analytics_<UTC>.dump --yes
-# 3. Поднять стек; migrate повторно применит миграции (идемпотентно).
+# 3. Явно применить миграции текущей версии к восстановленной БД
+#    (one-shot migrate идемпотентен) и поднять стек.
+docker compose -f "$COMPOSE_FILE" --env-file "$COMPOSE_ENV_FILE" run --rm --no-deps migrate
 docker compose -f "$COMPOSE_FILE" --env-file "$COMPOSE_ENV_FILE" up -d --wait
-# 4. Проверить health, вход в Mini App и последние записи /api/v1/audit.
+# 4. Убедиться, что migrate завершился 0, а api/web healthy; проверить health,
+#    вход в Mini App и последние записи /api/v1/audit.
+docker compose -f "$COMPOSE_FILE" --env-file "$COMPOSE_ENV_FILE" ps -a
 curl -fsS "https://<DOMAIN>/health"
 ```
 
@@ -194,14 +294,16 @@ docker compose -f deploy/compose.prod.yaml \
   --env-file deploy/env/production.env up -d --build --wait
 ```
 
-`migrate` выполнится до старта нового API. Для трассировки обновляйте
-`APP_VERSION` в env.
+`migrate` выполнится до старта нового API; после `up -d --wait` проверьте
+`docker compose ... ps -a` (`migrate` — `Exited (0)`). Для трассировки
+обновляйте `APP_VERSION` в env.
 
 Откат:
 
 1. Верните предыдущий тег/коммит в git.
 2. Если схема БД изменилась несовместимо — восстановите дамп, снятый перед
-   обновлением (`restore-db.sh`), затем поднимите предыдущую версию.
+   обновлением (`restore-db.sh`), затем выполните
+   `run --rm --no-deps migrate` и поднимите предыдущую версию.
 3. Если миграция совместима — достаточно `up -d --build --wait` на
    предыдущем теге; `migrate` увидит применённые миграции и завершится 0.
 
@@ -236,22 +338,40 @@ $COMPOSE logs --since=1h web caddy migrate
 Локально/на стенде после `./scripts/seed-demo.sh`:
 
 ```bash
-./scripts/load-check.py --api-url http://localhost:5080
+./scripts/load-check.py --api-url http://localhost:5080 --iterations 20
 ./scripts/check-security-headers.sh http://localhost:4200
 ```
 
 `load-check.py` проверяет p95 `/dashboard/summary` ≤ 5 с, остальных
-дашбордов ≤ 3 с при concurrency 3, а также e2e XLSX-отчёт и AI-ответ
-≤ 30 с. На production-стенде скрипт требует Development/dev-auth; для
-Production используйте синтетический smoke через валидный Telegram JWT или
-результаты staging-прогона (см. `docs/acceptance.md`).
+дашбордов ≤ 3 с при concurrency 3 (квантиль — линейная интерполяция; при
+`--iterations < 20` скрипт предупреждает, что оценка p95 приблизительная),
+а также e2e XLSX-отчёт и AI-ответ ≤ 30 с. В CI используется
+`--iterations 20`.
+
+На Production-стенде используйте JWT Telegram вместо dev-auth:
+
+```bash
+cd /opt/mp-analytics
+read -rsp 'JWT Telegram: ' TOKEN; echo
+./scripts/load-check.py --api-url "https://<DOMAIN>" --token "$TOKEN" --iterations 20
+unset TOKEN
+```
+
+JWT получается входом через Mini App (`POST /api/v1/auth/telegram` с
+валидным `initData`, поле `accessToken`); не сохраняйте его в историю
+shell/логи. С `--token` скрипт работает в Live-режиме и считает
+`fallback=true` в AI-ответе ошибкой (проверьте `AI_MODE`/`AI_API_KEY`); если
+ИИ намеренно отключён (`AI_ENABLED=false`), добавьте `--skip-ai` (или
+`--allow-ai-fallback`). Для Production также допустим staging-прогон с
+реальными данными (см. `docs/acceptance.md`).
 
 Security-чек-лист перед публичным запуском:
 
 - [ ] `deploy/env/production.env` имеет права 600, не в git; все
       `CHANGE_ME*` заменены; ключи сгенерированы `openssl`.
 - [ ] Наружу опубликованы только 80/443 Caddy; PostgreSQL/API/web недоступны
-      с хоста (нет `ports`); SSH ограничен.
+      с хоста (нет `ports`); SSH ограничен; в production compose у сервисов
+      включён `no-new-privileges`, а `AllowedHosts` API ограничен доменом.
 - [ ] TLS-сертификат выпущен, HTTP редиректит на HTTPS, HSTS присутствует.
 - [ ] `curl -fsSI https://<DOMAIN>/` содержит CSP с `script-src 'self'
       https://telegram.org` и `frame-ancestors` для `web.telegram.org` /
@@ -259,8 +379,8 @@ Security-чек-лист перед публичным запуском:
       `Permissions-Policy`.
 - [ ] Webhook зарегистрирован с `secret_token`, `getWebhookInfo` показывает
       HTTPS URL; бот отвечает только пользователям allowlist.
-- [ ] `--allow-user` добавлен только нужный Telegram username; проверьте
-      `allowed_users`.
+- [ ] `--bind-user` (предпочтительно) или `--allow-user` добавлен только
+      нужный Telegram username; проверьте `allowed_users` и Telegram ID.
 - [ ] `/openapi/` и `/api/v1/auth/dev` недоступны в Production (404).
 - [ ] Бэкап выполнен, `verify-backup.sh` прошёл, cron и offsite-копирование
       настроены; проведено пробное восстановление.

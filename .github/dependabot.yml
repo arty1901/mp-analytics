@@ -25,6 +25,20 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
 
+  # Compose-образы dev-стека (postgres, pgsty/silo) в compose.yaml.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+
+  # Compose-образы production-стека (postgres, caddy) в deploy/compose.prod.yaml.
+  - package-ecosystem: docker
+    directory: /deploy
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+
   - package-ecosystem: github-actions
     directory: /
     schedule:

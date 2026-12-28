@@ -5,6 +5,10 @@ public interface IAllowlistRepository
     Task<IReadOnlyList<AllowedUser>> ListActiveWithTelegramUserIdAsync(
         CancellationToken cancellationToken);
 
+    Task<AllowedUser?> FindByIdAsync(
+        Guid id,
+        CancellationToken cancellationToken);
+
     Task<AllowedUser?> FindByTelegramUserIdAsync(
         long telegramUserId,
         CancellationToken cancellationToken);

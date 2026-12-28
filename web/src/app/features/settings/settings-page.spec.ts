@@ -5,7 +5,7 @@ import { provideRouter } from '@angular/router';
 import { vi } from 'vitest';
 import type { SyncStatusResponse } from '../../core/api/api.models';
 import { TokenStore } from '../../core/auth/token-store';
-import { SettingsPage } from './settings-page';
+import { formatSyncDuration, SettingsPage } from './settings-page';
 
 function syncStatus(overrides: Partial<SyncStatusResponse> = {}): SyncStatusResponse {
   return {
@@ -150,10 +150,16 @@ describe('SettingsPage', () => {
     expect(text).toContain('Performance-ключ добавлен');
     expect(text).toContain('Пустое поле Performance API-Key удалит');
     expect(text).toContain('Последний запуск: полная · успешно');
+    expect(text).toContain('запуск по расписанию');
+    expect(text).toContain('длительность 1 мин');
+    expect(text).toContain('Свежесть продаж:');
+    expect(formatSyncDuration(1500)).toBe('1,5 с');
+    expect(formatSyncDuration(60_000)).toBe('1 мин');
+    expect(formatSyncDuration(125_000)).toBe('2 мин 5 с');
+    expect(formatSyncDuration(null)).toBe('—');
     expect(text).toContain(
       'Товары 12 · цены 12 · остатки 36 · заказы 5 · продажи 4 · реклама 270 · воронка 30 · отзывы 5 · вопросы 3 · поиск 20 · финансы 40 · поставки 2 · конкуренты 10',
     );
-    expect(text).toContain('Свежесть продаж:');
     expect(text).toContain('Свежесть аналитики: воронка 27.12.2026 13:00');
     expect(text).toContain('Правил пока нет');
     expect(text).toContain('Срабатываний ещё не было');
@@ -162,7 +168,7 @@ describe('SettingsPage', () => {
     expect(costLink?.getAttribute('href')).toBe('/costs');
   });
 
-  it('validates and saves the WB token, then deletes it with confirmation', () => {
+  it('validates and saves the WB token, then deletes it with confirmation', async () => {
     const fixture = TestBed.createComponent(SettingsPage);
     fixture.detectChanges();
     flushInitial();
@@ -176,6 +182,8 @@ describe('SettingsPage', () => {
     saveButton.click();
     fixture.detectChanges();
     expect(element.textContent).toContain('Введите токен Wildberries');
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(input.getAttribute('aria-describedby')).toBe('wb-token-error');
     http.expectNone('/api/v1/settings/wb/token');
 
     input.value = 'wb-secret-token';
@@ -199,15 +207,24 @@ describe('SettingsPage', () => {
     ).find((button) => button.textContent?.includes('Удалить токен'))!;
     deleteButton.click();
     fixture.detectChanges();
+    await fixture.whenStable();
     expect(element.textContent).toContain('Подтвердить удаление');
     http.expectNone('/api/v1/settings/wb/token');
-
     const confirmButton = Array.from(
       element.querySelectorAll<HTMLButtonElement>('.wb-card button'),
     ).find((button) => button.textContent?.includes('Подтвердить удаление'))!;
+    expect(document.activeElement).toBe(confirmButton);
+    expect(deleteButton.classList.contains('destructive-button')).toBe(true);
+
     confirmButton.click();
+    fixture.detectChanges();
     const deleteRequest = http.expectOne('/api/v1/settings/wb/token');
     expect(deleteRequest.request.method).toBe('DELETE');
+    const cancelWhileDeleting = Array.from(
+      element.querySelectorAll<HTMLButtonElement>('.wb-card button'),
+    ).find((button) => button.textContent?.trim() === 'Отмена')!;
+    expect(cancelWhileDeleting.disabled).toBe(true);
+    expect(confirmButton.disabled).toBe(true);
     deleteRequest.flush(null);
     expectSyncStatus('wb').flush(
       syncStatus({
@@ -215,6 +232,8 @@ describe('SettingsPage', () => {
       }),
     );
     fixture.detectChanges();
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(input);
     expect(element.textContent).toContain('Токен удалён');
     expect(element.textContent).toContain('Не настроен');
     const wbSyncCard = element.querySelector<HTMLElement>('.sync-card[data-marketplace="wb"]')!;
@@ -256,6 +275,8 @@ describe('SettingsPage', () => {
     saveButton.click();
     fixture.detectChanges();
     expect(element.textContent).toContain('Укажите Client-Id и Api-Key');
+    expect(clientId.getAttribute('aria-invalid')).toBe('true');
+    expect(clientId.getAttribute('aria-describedby')).toBe('ozon-credentials-error');
     http.expectNone('/api/v1/settings/ozon/credentials');
 
     clientId.value = 'client-1';
@@ -516,6 +537,49 @@ describe('SettingsPage', () => {
 
     expect(wbCard.textContent).toContain('Подключён');
     expect(wbCard.textContent).not.toContain('Сервис недоступен');
+  });
+
+  it('ignores a stale WB status response that arrives after saving a token', () => {
+    const fixture = TestBed.createComponent(SettingsPage);
+    fixture.detectChanges();
+    const staleWbStatus = http.expectOne('/api/v1/settings/wb/token');
+    http
+      .expectOne('/api/v1/settings/ozon/credentials')
+      .flush({ configured: false, isActive: false, hasPerformanceKey: false, updatedAt: null });
+    http
+      .expectOne(
+        (request) =>
+          request.url === '/api/v1/sync/status' && request.params.get('marketplace') === 'wb',
+      )
+      .flush(syncStatus());
+    http
+      .expectOne(
+        (request) =>
+          request.url === '/api/v1/sync/status' && request.params.get('marketplace') === 'ozon',
+      )
+      .flush(syncStatus({ account: { ...syncStatus().account!, marketplace: 'ozon' } }));
+    http.expectOne('/api/v1/alerts/rules').flush([]);
+    http
+      .expectOne(
+        (request) =>
+          request.url === '/api/v1/alerts/events' && request.params.get('limit') === '20',
+      )
+      .flush([]);
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    const input = element.querySelector<HTMLInputElement>('input[name="wbToken"]')!;
+    input.value = 'fresh-token';
+    element.querySelector<HTMLButtonElement>('.wb-card mat-card-actions button')!.click();
+
+    const saveRequest = http.expectOne('/api/v1/settings/wb/token');
+    saveRequest.flush({ configured: true, isActive: true, updatedAt: '2026-12-27T10:00:00Z' });
+    expectSyncStatus('wb').flush(syncStatus());
+    fixture.detectChanges();
+    expect(element.textContent).toContain('Подключён');
+
+    staleWbStatus.flush({ configured: false, isActive: false, updatedAt: null });
+    fixture.detectChanges();
+    expect(element.textContent).toContain('Подключён');
   });
 
   it('does not apply an in-flight sync status or schedule polling after destroy', async () => {

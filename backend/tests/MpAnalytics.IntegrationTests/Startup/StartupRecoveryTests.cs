@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using MpAnalytics.Core.Accounts;
@@ -40,7 +41,8 @@ public sealed class StartupRecoveryTests(ApiFactory factory)
         }
 
         using var productionFactory = factory.WithWebHostBuilder(builder =>
-            builder.UseEnvironment(Environments.Production));
+            builder.UseEnvironment(Environments.Production).ConfigureAppConfiguration((_, configuration) =>
+                configuration.AddInMemoryCollection(ProductionTestConfiguration.Overrides)));
         using var client = productionFactory.CreateClient();
         Assert.Equal(
             Environments.Production,

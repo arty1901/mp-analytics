@@ -24,6 +24,27 @@ import {
   type LineChartDatasetInput,
 } from './chart-factory';
 
+const SERIES_COLOR_TOKENS: Record<string, string> = {
+  '#2563eb': '--app-chart-blue',
+  '#047857': '--app-chart-green',
+  '#b45309': '--app-chart-amber',
+  '#7c3aed': '--app-chart-purple',
+  '#d97706': '--app-chart-orange',
+  '#dc2626': '--app-chart-red',
+};
+
+export function resolveSeriesColor(
+  color: string,
+  readVariable: (name: string) => string | null = readCssVariable,
+): string {
+  const variable = SERIES_COLOR_TOKENS[color.trim().toLowerCase()];
+  if (!variable) {
+    return color;
+  }
+
+  return readVariable(variable) ?? color;
+}
+
 @Component({
   selector: 'app-line-chart',
   imports: [CountPipe, DecimalPipe, MoneyPipe, PercentPipe],
@@ -47,6 +68,7 @@ export class LineChart {
   );
   protected readonly alternativeRows = computed(() =>
     this.labels().map((label, index) => ({
+      key: `${index}:${label}`,
       label,
       values: this.datasets().map((dataset) => ({
         label: dataset.label,
@@ -63,6 +85,7 @@ export class LineChart {
       const datasets = this.datasets().map((dataset) => ({
         ...dataset,
         data: [...dataset.data],
+        color: resolveSeriesColor(dataset.color),
       }));
       const theme = resolveChartTheme(this.telegram.colorScheme(), this.telegram.themeParams());
       if (!canvas || labels.length === 0 || datasets.length === 0) {

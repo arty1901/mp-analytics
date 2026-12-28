@@ -37,6 +37,7 @@ public sealed class AlertEndpointsTests(ApiFactory factory)
     [Fact]
     public async Task AlertRules_Crud_ValidatesAndPersistsRules()
     {
+        await Bot.BotTestApi.AddAllowedUserAsync(factory, 123456789L);
         using var client = await OzonTestApi.CreateAuthorizedClientAsync(factory);
         var devUserId = await GetDevUserIdAsync(client);
 
@@ -80,6 +81,23 @@ public sealed class AlertEndpointsTests(ApiFactory factory)
             });
         Assert.Equal(HttpStatusCode.BadRequest, invalidWindow.StatusCode);
         Assert.Equal("application/problem+json", invalidWindow.Content.Headers.ContentType?.MediaType);
+
+        using var unknownRecipient = await client.PostAsJsonAsync(
+            "/api/v1/alerts/rules",
+            new
+            {
+                type = "oos",
+                name = "Unknown recipient",
+                isEnabled = true,
+                threshold = 2m,
+                windowDays = 7,
+                cooldownMinutes = 60,
+                chatId = 987654321L,
+            });
+        await AssertProblemAsync(
+            unknownRecipient,
+            HttpStatusCode.BadRequest,
+            "Получатель не найден среди активных пользователей allowlist");
 
         using var createResponse = await client.PostAsJsonAsync(
             "/api/v1/alerts/rules",

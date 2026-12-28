@@ -56,6 +56,9 @@ public sealed class CostImport
     public const int MaxRows = 5000;
     public const int MaxStoredErrors = 200;
     public const int MaxFileBytes = 2 * 1024 * 1024;
+    public const int MaxUncompressedBytes = 20 * 1024 * 1024;
+    public const int MaxZipEntries = 1000;
+    public const int MaxColumns = 64;
     public const int MaxNoteLength = 500;
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);

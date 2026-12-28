@@ -88,6 +88,31 @@ public sealed class TelegramInitDataValidatorTests
     }
 
     [Fact]
+    public void Validate_AuthDateInFutureWithinSkew_IsValid()
+    {
+        var result = TelegramInitDataValidator.Validate(
+            InitDataFixtures.ValidWithoutSignature,
+            InitDataFixtures.BotToken,
+            MaxAge,
+            InitDataFixtures.AuthDate.Subtract(TelegramInitDataValidator.MaxFutureSkew));
+
+        Assert.True(result.IsValid);
+    }
+
+    [Fact]
+    public void Validate_AuthDateInFutureBeyondSkew_ReturnsAuthDateInFuture()
+    {
+        var result = TelegramInitDataValidator.Validate(
+            InitDataFixtures.ValidWithoutSignature,
+            InitDataFixtures.BotToken,
+            MaxAge,
+            InitDataFixtures.AuthDate.Subtract(TelegramInitDataValidator.MaxFutureSkew).AddSeconds(-1));
+
+        Assert.False(result.IsValid);
+        Assert.Equal(InitDataValidationError.AuthDateInFuture, result.Error);
+    }
+
+    [Fact]
     public void Validate_MissingHash_ReturnsMissingHash()
     {
         var result = Validate(InitDataFixtures.WithoutHash);

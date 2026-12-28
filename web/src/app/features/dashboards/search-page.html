@@ -6,6 +6,8 @@
       [from]="period().from"
       [to]="period().to"
       [marketplace]="marketplace() || null"
+      [category]="category()"
+      [sku]="sku()"
     />
   </div>
 
@@ -165,7 +167,7 @@
                   </tr>
                 </thead>
                 <tbody>
-                  @for (row of current.topQueries; track row.queryText) {
+                  @for (row of visibleQueries(); track row.queryText) {
                     <tr>
                       <td class="cell-wrap">{{ row.queryText }}</td>
                       <td>{{ row.impressions | appCount }}</td>
@@ -180,6 +182,12 @@
                 </tbody>
               </table>
             </div>
+            <app-show-more
+              [shown]="queryPager.shown()"
+              [total]="current.topQueries.length"
+              [step]="queryPager.step"
+              (showMore)="queryPager.showMore()"
+            />
           </mat-card-content>
         </mat-card>
       }
@@ -217,7 +225,7 @@
                 </thead>
                 <tbody>
                   @for (
-                    row of current.bySku;
+                    row of visibleBySku();
                     track row.marketplace +
                       ':' +
                       (row.productId ?? '') +
@@ -255,6 +263,12 @@
                 </tbody>
               </table>
             </div>
+            <app-show-more
+              [shown]="skuPager.shown()"
+              [total]="current.bySku.length"
+              [step]="skuPager.step"
+              (showMore)="skuPager.showMore()"
+            />
           </mat-card-content>
         </mat-card>
       }

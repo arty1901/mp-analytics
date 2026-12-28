@@ -8,6 +8,7 @@ namespace MpAnalytics.Core.Auth;
 public static class TelegramInitDataValidator
 {
     public const int MaxInitDataLength = 16_384;
+    public static readonly TimeSpan MaxFutureSkew = TimeSpan.FromMinutes(5);
 
     private const int HashLengthInHex = 64;
 
@@ -60,6 +61,11 @@ public static class TelegramInitDataValidator
         if (now - authDate > maxAge)
         {
             return Invalid(InitDataValidationError.AuthDateExpired);
+        }
+
+        if (authDate - now > MaxFutureSkew)
+        {
+            return Invalid(InitDataValidationError.AuthDateInFuture);
         }
 
         if (!fields.TryGetValue("user", out var userJson))

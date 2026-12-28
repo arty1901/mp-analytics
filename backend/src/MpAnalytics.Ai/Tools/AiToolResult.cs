@@ -18,6 +18,7 @@ internal sealed record AiToolResult(
     {
         var payload = new ToolPayload(
             Available,
+            Untrusted: true,
             Summary,
             Data,
             Table is null
@@ -48,6 +49,7 @@ internal sealed record AiToolResult(
 
     private sealed record ToolPayload(
         bool Available,
+        bool Untrusted,
         string Summary,
         object? Data,
         ToolTablePayload? Table);

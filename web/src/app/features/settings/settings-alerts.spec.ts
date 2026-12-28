@@ -153,8 +153,8 @@ describe('SettingsPage alerts', () => {
     expect(text).toContain('Контроль OOS');
     expect(text).toContain('OOS (нет в наличии)');
     expect(text).toContain('OOS-дней ≥ 1 дн.');
-    expect(text).toContain('окно 7 дн.');
-    expect(text).toContain('кулдаун 60 мин.');
+    expect(text).toContain('период наблюдения 7 дн.');
+    expect(text).toContain('интервал между повторами 60 мин.');
     expect(ruleSwitch.getAttribute('role')).toBe('switch');
     expect(ruleSwitch.getAttribute('aria-checked')).toBe('true');
     expect(ruleSwitch.getAttribute('aria-label')).toContain('Выключить правило');
@@ -197,6 +197,8 @@ describe('SettingsPage alerts', () => {
     createButton.click();
     fixture.detectChanges();
     expect(element.textContent).toContain('Укажите корректный порог');
+    expect(thresholdInput.getAttribute('aria-invalid')).toBe('true');
+    expect(thresholdInput.getAttribute('aria-describedby')).toBe('alert-threshold-error');
     http.expectNone('/api/v1/alerts/rules');
 
     thresholdInput.value = '28';
@@ -205,7 +207,8 @@ describe('SettingsPage alerts', () => {
     windowInput.dispatchEvent(new Event('input'));
     createButton.click();
     fixture.detectChanges();
-    expect(element.textContent).toContain('Окно должно быть от 1 до 90 дней');
+    expect(element.textContent).toContain('Период наблюдения должен быть от 1 до 90 дней');
+    expect(windowInput.getAttribute('aria-describedby')).toBe('alert-window-days-error');
 
     windowInput.value = '14';
     windowInput.dispatchEvent(new Event('input'));
@@ -215,7 +218,8 @@ describe('SettingsPage alerts', () => {
     chatInput.dispatchEvent(new Event('input'));
     createButton.click();
     fixture.detectChanges();
-    expect(element.textContent).toContain('Некорректный chat_id получателя');
+    expect(element.textContent).toContain('Некорректный ID чата получателя');
+    expect(chatInput.getAttribute('aria-describedby')).toBe('alert-chat-id-error');
 
     nameInput.value = 'ДРР контроль';
     nameInput.dispatchEvent(new Event('input'));
@@ -287,7 +291,10 @@ describe('SettingsPage alerts', () => {
     ).find((button) => button.textContent?.trim() === 'Изменить')!;
     editButton.click();
     fixture.detectChanges();
+    await fixture.whenStable();
     expect(element.textContent).toContain('Редактирование правила');
+    const typeSelect = element.querySelector<HTMLSelectElement>('select[name="alertType"]')!;
+    expect(document.activeElement).toBe(typeSelect);
     const thresholdInput = element.querySelector<HTMLInputElement>('input[name="alertThreshold"]')!;
     expect(thresholdInput.value).toBe('1');
     thresholdInput.value = '2.5';
@@ -329,6 +336,60 @@ describe('SettingsPage alerts', () => {
     await fixture.whenStable();
     expect(element.textContent).toContain('Правило удалено');
     expect(element.querySelector('.alert-rule')).toBeNull();
+  });
+
+  it('ignores stale alert rules and events responses', async () => {
+    const fixture = TestBed.createComponent(SettingsPage);
+    fixture.detectChanges();
+    http
+      .expectOne('/api/v1/settings/wb/token')
+      .flush({ configured: false, isActive: false, updatedAt: null });
+    http.expectOne('/api/v1/settings/ozon/credentials').flush({
+      configured: false,
+      isActive: false,
+      hasPerformanceKey: false,
+      updatedAt: null,
+    });
+    http
+      .expectOne(
+        (request) =>
+          request.url === '/api/v1/sync/status' && request.params.get('marketplace') === 'wb',
+      )
+      .flush(syncStatus());
+    http
+      .expectOne(
+        (request) =>
+          request.url === '/api/v1/sync/status' && request.params.get('marketplace') === 'ozon',
+      )
+      .flush(syncStatus({ account: { ...syncStatus().account!, marketplace: 'ozon' } }));
+    const staleRules = http.expectOne('/api/v1/alerts/rules');
+    const staleEvents = expectEvents();
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+
+    (element.querySelector('.alerts-card mat-card-actions button') as HTMLButtonElement).click();
+    http.expectOne('/api/v1/alerts/check').flush({
+      rulesChecked: 1,
+      triggered: 0,
+      delivered: 0,
+      skipped: 0,
+      errors: 0,
+      checkedAt: '2026-12-27T10:00:00Z',
+      events: [],
+    });
+    const freshRules = http.expectOne('/api/v1/alerts/rules');
+    const freshEvents = expectEvents();
+    freshRules.flush([alertRule({ name: 'Свежее правило' })]);
+    freshEvents.flush([alertEvent({ title: 'Свежее событие' })]);
+    staleRules.flush([alertRule({ id: 'old', name: 'Устаревшее правило' })]);
+    staleEvents.flush([alertEvent({ id: 'old', title: 'Устаревшее событие' })]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(element.textContent).toContain('Свежее правило');
+    expect(element.textContent).not.toContain('Устаревшее правило');
+    expect(element.textContent).toContain('Свежее событие');
+    expect(element.textContent).not.toContain('Устаревшее событие');
   });
 
   it('runs a check, reloads rules and events and shows conflict errors', async () => {

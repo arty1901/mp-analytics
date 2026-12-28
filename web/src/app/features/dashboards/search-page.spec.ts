@@ -39,7 +39,7 @@ describe('SearchPage', () => {
     const askUrl = readAskAiUrl(element, 'dashboards/search');
 
     expect(askUrl.searchParams.get('marketplace')).toBeNull();
-    expect(text).toContain('12,50%');
+    expect(text).toContain('12,50\u00A0%');
     expect(text).toContain('125\u00A0000,00\u00A0₽');
     expect(text).toContain('12,50');
     expect(text).toContain('футболка базовая');

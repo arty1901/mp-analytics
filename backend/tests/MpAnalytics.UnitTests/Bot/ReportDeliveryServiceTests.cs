@@ -52,13 +52,29 @@ public sealed class ReportDeliveryServiceTests
         var message = Assert.Single(context.Messenger.Messages);
         Assert.Equal(ChatId, message.ChatId);
         Assert.Contains("Отчёт за 01.12.2026 – 07.12.2026: ", message.Text);
-        Assert.Contains($"https://storage.test/{ObjectKey}?ttl=86400", message.Text);
+        Assert.Contains($"https://storage.test/{ObjectKey}?ttl=3600", message.Text);
         var presigned = Assert.Single(context.Storage.PresignedRequests);
         Assert.Equal(ObjectKey, presigned.Key);
-        Assert.Equal(TimeSpan.FromHours(24), presigned.Ttl);
+        Assert.Equal(TimeSpan.FromHours(1), presigned.Ttl);
         Assert.Equal(Now, job.DeliveredAt);
         Assert.Null(job.DeliveryError);
         Assert.Equal(1, context.Repository.SaveChangesCalls);
+    }
+
+    [Fact]
+    public async Task DeliverAsync_AlreadyDelivered_ReturnsSkippedWithoutSendingAgain()
+    {
+        var context = new DeliveryContext();
+        var job = CreateSucceededJob();
+        job.RecordDelivery(Now);
+        context.Repository.Jobs.Add(job);
+
+        var outcome = await context.Service.DeliverAsync(job, new byte[] { 1 }, CancellationToken.None);
+
+        Assert.Equal(ReportDeliveryOutcome.Skipped, outcome);
+        Assert.Empty(context.Messenger.Documents);
+        Assert.Empty(context.Messenger.Messages);
+        Assert.Equal(0, context.Repository.SaveChangesCalls);
     }
 
     [Fact]
@@ -73,7 +89,7 @@ public sealed class ReportDeliveryServiceTests
         Assert.Equal(ReportDeliveryOutcome.DeliveredLink, outcome);
         Assert.Empty(context.Messenger.Documents);
         var message = Assert.Single(context.Messenger.Messages);
-        Assert.Contains($"https://storage.test/{ObjectKey}?ttl=86400", message.Text);
+        Assert.Contains($"https://storage.test/{ObjectKey}?ttl=3600", message.Text);
         Assert.Equal(Now, job.DeliveredAt);
         Assert.Null(job.DeliveryError);
     }

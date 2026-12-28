@@ -4,6 +4,8 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using MpAnalytics.Api.Auth;
 using MpAnalytics.Core.Auth;
 using MpAnalytics.Infrastructure.Persistence;
 
@@ -240,6 +242,129 @@ public sealed class TelegramAuthTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Me_AfterAllowlistDeactivation_WithFreshToken_ReturnsUnauthorized()
+    {
+        var allowed = await AddAllowedUserAsync("deactivated_user");
+        var initData = TelegramInitData.Create(
+            7107,
+            "deactivated_user",
+            DateTimeOffset.UtcNow.AddMinutes(-1));
+        using var client = factory.CreateClient();
+        var accessToken = await AuthenticateAsync(client, initData);
+        using (var scope = factory.Services.CreateScope())
+        {
+            var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await dbContext.AllowedUsers
+                .Where(user => user.Id == allowed.Id)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(user => user.IsActive, false));
+        }
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/me");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+    }
+
+    [Fact]
+    public async Task Me_WithExpiredToken_ReturnsUnauthorized()
+    {
+        var allowed = await AddAllowedUserAsync("expired_token_user");
+        var tokenService = new JwtTokenService(
+            Options.Create(new JwtOptions
+            {
+                Issuer = "mp-analytics",
+                Audience = "mp-analytics-api",
+                SigningKey = TestConfiguration.SigningKey,
+                Lifetime = TimeSpan.FromMinutes(-5),
+            }),
+            TimeProvider.System);
+        var token = tokenService.CreateToken(allowed).AccessToken;
+
+        using var response = await GetMeWithTokenAsync(token);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+    }
+
+    [Fact]
+    public async Task Me_WithTokenSignedByDifferentKey_ReturnsUnauthorized()
+    {
+        var allowed = await AddAllowedUserAsync("wrong_key_token_user");
+        var tokenService = new JwtTokenService(
+            Options.Create(new JwtOptions
+            {
+                Issuer = "mp-analytics",
+                Audience = "mp-analytics-api",
+                SigningKey = "wrong-signing-key-for-integration-tests-0123456789",
+                Lifetime = TimeSpan.FromHours(1),
+            }),
+            TimeProvider.System);
+        var token = tokenService.CreateToken(allowed).AccessToken;
+
+        using var response = await GetMeWithTokenAsync(token);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Me_WithWrongIssuerToken_ReturnsUnauthorized()
+    {
+        var allowed = await AddAllowedUserAsync("wrong_issuer_token_user");
+        var tokenService = new JwtTokenService(
+            Options.Create(new JwtOptions
+            {
+                Issuer = "other-issuer",
+                Audience = "mp-analytics-api",
+                SigningKey = TestConfiguration.SigningKey,
+                Lifetime = TimeSpan.FromHours(1),
+            }),
+            TimeProvider.System);
+        var token = tokenService.CreateToken(allowed).AccessToken;
+
+        using var response = await GetMeWithTokenAsync(token);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Me_WithValidSignatureButUnknownUser_ReturnsUnauthorized()
+    {
+        var user = AllowedUser.Create("unknown_user_token", 9901, DateTimeOffset.UtcNow);
+        var tokenService = new JwtTokenService(
+            Options.Create(new JwtOptions
+            {
+                Issuer = "mp-analytics",
+                Audience = "mp-analytics-api",
+                SigningKey = TestConfiguration.SigningKey,
+                Lifetime = TimeSpan.FromHours(1),
+            }),
+            TimeProvider.System);
+        var token = tokenService.CreateToken(user).AccessToken;
+
+        using var response = await GetMeWithTokenAsync(token);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Me_WithTamperedSignature_ReturnsUnauthorized()
+    {
+        using var client = factory.CreateClient();
+        using var devResponse = await client.PostAsync("/api/v1/auth/dev", content: null);
+        devResponse.EnsureSuccessStatusCode();
+        using var body = JsonDocument.Parse(await devResponse.Content.ReadAsStringAsync());
+        var token = body.RootElement.GetProperty("accessToken").GetString()!;
+        var replacement = token[^1] == 'A' ? 'B' : 'A';
+        var tampered = token[..^1] + replacement;
+
+        using var response = await GetMeWithTokenAsync(tampered);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
     public async Task TelegramAuth_ConcurrentFirstBinding_OnlyOneTelegramIdWins()
     {
         await AddAllowedUserAsync("race_user");
@@ -271,6 +396,14 @@ public sealed class TelegramAuthTests(ApiFactory factory)
                 response.Dispose();
             }
         }
+    }
+
+    private async Task<HttpResponseMessage> GetMeWithTokenAsync(string token)
+    {
+        using var client = factory.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/me");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return await client.SendAsync(request);
     }
 
     private async Task<AllowedUser> AddAllowedUserAsync(

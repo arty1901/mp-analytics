@@ -11,9 +11,11 @@
     </div>
   </header>
 
+  <h2>Подключения</h2>
+
   <mat-card appearance="outlined" class="settings-card wb-card">
     <mat-card-header>
-      <mat-card-title>Wildberries</mat-card-title>
+      <h3 mat-card-title>Wildberries</h3>
     </mat-card-header>
     <mat-card-content>
       <p class="settings-status">
@@ -34,12 +36,18 @@
         <span>Токен Wildberries</span>
         <input
           #wbTokenInput
+          id="wb-token-input"
           name="wbToken"
           type="password"
           autocomplete="off"
           placeholder="Вставьте токен"
+          [attr.aria-invalid]="wbInputError() ? 'true' : null"
+          [attr.aria-describedby]="wbInputError() ? 'wb-token-error' : null"
         />
       </label>
+      @if (wbInputError(); as message) {
+        <p id="wb-token-error" class="field-error" role="alert">{{ message }}</p>
+      }
       @if (wbNotice()) {
         <p class="settings-notice" role="status">{{ wbNotice() }}</p>
       }
@@ -61,14 +69,27 @@
       </button>
       @if (wbStatus()?.configured) {
         @if (wbConfirmDelete()) {
-          <button mat-flat-button type="button" [disabled]="wbBusy()" (click)="deleteWbToken()">
+          <button
+            id="wb-confirm-delete"
+            mat-flat-button
+            type="button"
+            class="destructive-button"
+            [disabled]="wbBusy()"
+            (click)="deleteWbToken()"
+          >
             Подтвердить удаление
           </button>
           <button mat-stroked-button type="button" [disabled]="wbBusy()" (click)="cancelWbDelete()">
             Отмена
           </button>
         } @else {
-          <button mat-stroked-button type="button" (click)="confirmWbDelete()">
+          <button
+            id="wb-delete-token"
+            mat-stroked-button
+            type="button"
+            class="destructive-button"
+            (click)="confirmWbDelete()"
+          >
             Удалить токен
           </button>
         }
@@ -78,7 +99,7 @@
 
   <mat-card appearance="outlined" class="settings-card ozon-card">
     <mat-card-header>
-      <mat-card-title>Ozon</mat-card-title>
+      <h3 mat-card-title>Ozon</h3>
     </mat-card-header>
     <mat-card-content>
       <p class="settings-status">
@@ -102,10 +123,13 @@
         <span>Client-Id</span>
         <input
           #ozonClientId
+          id="ozon-client-id"
           name="ozonClientId"
           type="text"
           autocomplete="off"
           placeholder="Client-Id"
+          [attr.aria-invalid]="ozonInputError() ? 'true' : null"
+          [attr.aria-describedby]="ozonInputError() ? 'ozon-credentials-error' : null"
         />
       </label>
       <label class="field">
@@ -116,6 +140,8 @@
           type="password"
           autocomplete="off"
           placeholder="Api-Key"
+          [attr.aria-invalid]="ozonInputError() ? 'true' : null"
+          [attr.aria-describedby]="ozonInputError() ? 'ozon-credentials-error' : null"
         />
       </label>
       <label class="field">
@@ -128,6 +154,9 @@
           placeholder="Ключ Performance"
         />
       </label>
+      @if (ozonInputError(); as message) {
+        <p id="ozon-credentials-error" class="field-error" role="alert">{{ message }}</p>
+      }
       <p class="settings-hint">Пустое поле Performance API-Key удалит ранее сохранённый ключ.</p>
       @if (ozonNotice()) {
         <p class="settings-notice" role="status">{{ ozonNotice() }}</p>
@@ -151,8 +180,10 @@
       @if (ozonStatus()?.configured) {
         @if (ozonConfirmDelete()) {
           <button
+            id="ozon-confirm-delete"
             mat-flat-button
             type="button"
+            class="destructive-button"
             [disabled]="ozonBusy()"
             (click)="deleteOzonCredentials()"
           >
@@ -167,7 +198,13 @@
             Отмена
           </button>
         } @else {
-          <button mat-stroked-button type="button" (click)="confirmOzonDelete()">
+          <button
+            id="ozon-delete-keys"
+            mat-stroked-button
+            type="button"
+            class="destructive-button"
+            (click)="confirmOzonDelete()"
+          >
             Удалить ключи
           </button>
         }
@@ -184,7 +221,7 @@
       [attr.data-marketplace]="card.marketplace"
     >
       <mat-card-header>
-        <mat-card-title>{{ card.label }}</mat-card-title>
+        <h3 mat-card-title>{{ card.label }}</h3>
       </mat-card-header>
       <mat-card-content>
         @if (card.state.status; as status) {
@@ -203,8 +240,8 @@
           </p>
           @if (status.activeRun; as run) {
             <p class="sync-run">
-              Выполняется: {{ runTypeLabel(run.type) }} · начат
-              {{ run.startedAt | appMskDateTime }}
+              Выполняется: {{ runTypeLabel(run.type) }} · запуск {{ triggerLabel(run.trigger) }} ·
+              начат {{ run.startedAt | appMskDateTime }}
             </p>
           } @else if (status.latestRun; as run) {
             <p class="sync-run">
@@ -213,15 +250,20 @@
               @if (run.finishedAt) {
                 · завершён {{ run.finishedAt | appMskDateTime }}
               }
+              · запуск {{ triggerLabel(run.trigger) }} · длительность
+              {{ durationLabel(run.durationMs) }}
             </p>
             <p class="sync-counts">
-              Товары {{ run.counts.products }} · цены {{ run.counts.prices }} · остатки
-              {{ run.counts.stocks }} · заказы {{ run.counts.orders }} · продажи
-              {{ run.counts.sales }} · реклама {{ run.counts.ads }} · воронка
-              {{ run.counts.funnel }} · отзывы {{ run.counts.reviews }} · вопросы
-              {{ run.counts.questions }} · поиск {{ run.counts.searchQueries }} · финансы
-              {{ run.counts.financeOperations }} · поставки {{ run.counts.supplies }} · конкуренты
-              {{ run.counts.competitorPrices }}
+              Товары {{ run.counts.products | appCount }} · цены
+              {{ run.counts.prices | appCount }} · остатки {{ run.counts.stocks | appCount }} ·
+              заказы {{ run.counts.orders | appCount }} · продажи
+              {{ run.counts.sales | appCount }} · реклама {{ run.counts.ads | appCount }} · воронка
+              {{ run.counts.funnel | appCount }} · отзывы {{ run.counts.reviews | appCount }} ·
+              вопросы {{ run.counts.questions | appCount }} · поиск
+              {{ run.counts.searchQueries | appCount }} · финансы
+              {{ run.counts.financeOperations | appCount }} · поставки
+              {{ run.counts.supplies | appCount }} · конкуренты
+              {{ run.counts.competitorPrices | appCount }}
             </p>
             @if (run.error) {
               <p class="settings-error" role="alert">{{ run.error }}</p>
@@ -281,9 +323,9 @@
 
   <h2>Алерты</h2>
 
-  <mat-card appearance="outlined" class="settings-card alerts-card">
+  <mat-card id="alerts-card" appearance="outlined" class="settings-card alerts-card" tabindex="-1">
     <mat-card-header>
-      <mat-card-title>Правила алертов</mat-card-title>
+      <h3 mat-card-title>Правила алертов</h3>
     </mat-card-header>
     <mat-card-content>
       <p class="settings-hint">
@@ -310,8 +352,8 @@
                   <span class="flag-badge">{{ alertMarketplaceLabel(rule.marketplace) }}</span>
                 </div>
                 <p class="alert-rule-meta">
-                  {{ alertThresholdText(rule) }} · окно {{ rule.windowDays }} дн. · кулдаун
-                  {{ rule.cooldownMinutes }} мин.
+                  {{ alertThresholdText(rule) }} · период наблюдения {{ rule.windowDays }} дн. ·
+                  интервал между повторами {{ rule.cooldownMinutes }} мин.
                   @if (rule.chatId) {
                     · чат {{ rule.chatId }}
                   }
@@ -346,6 +388,7 @@
                   <button
                     mat-flat-button
                     type="button"
+                    class="destructive-button"
                     [disabled]="alertsBusy() !== null"
                     (click)="deleteAlertRule(rule)"
                   >
@@ -363,6 +406,7 @@
                   <button
                     mat-stroked-button
                     type="button"
+                    class="destructive-button"
                     [disabled]="alertsBusy() !== null"
                     (click)="requestDeleteAlertRule(rule.id)"
                   >
@@ -406,34 +450,44 @@
 
   <mat-card appearance="outlined" class="settings-card alerts-form-card">
     <mat-card-header>
-      <mat-card-title>{{
-        alertEditingId() ? 'Редактирование правила' : 'Новое правило'
-      }}</mat-card-title>
+      <h3 mat-card-title>{{ alertEditingId() ? 'Редактирование правила' : 'Новое правило' }}</h3>
     </mat-card-header>
     <mat-card-content>
       <div class="alert-form-grid">
-        <label class="field">
-          <span>Тип алерта</span>
-          <select name="alertType" [value]="alertFormType()" (change)="onAlertTypeChange($event)">
+        <div class="field">
+          <label for="alert-type">Тип алерта</label>
+          <select
+            id="alert-type"
+            name="alertType"
+            [value]="alertFormType()"
+            (change)="onAlertTypeChange($event)"
+          >
             @for (option of alertTypeOptions; track option.value) {
               <option [value]="option.value">{{ option.label }}</option>
             }
           </select>
-        </label>
-        <label class="field">
-          <span>Название</span>
+        </div>
+        <div class="field">
+          <label for="alert-name">Название</label>
           <input
+            id="alert-name"
             name="alertName"
             type="text"
             autocomplete="off"
             placeholder="Необязательно"
             [value]="alertFormName()"
+            [attr.aria-invalid]="alertFieldErrors().name ? 'true' : null"
+            [attr.aria-describedby]="alertFieldErrors().name ? 'alert-name-error' : null"
             (input)="onAlertNameInput($event)"
           />
-        </label>
-        <label class="field">
-          <span>Маркетплейс</span>
+          @if (alertFieldErrors().name; as error) {
+            <p id="alert-name-error" class="field-error" role="alert">{{ error }}</p>
+          }
+        </div>
+        <div class="field">
+          <label for="alert-marketplace">Маркетплейс</label>
           <select
+            id="alert-marketplace"
             name="alertMarketplace"
             [value]="alertFormMarketplace()"
             (change)="onAlertMarketplaceChange($event)"
@@ -442,21 +496,30 @@
             <option value="wb">WB</option>
             <option value="ozon">Ozon</option>
           </select>
-        </label>
-        <label class="field">
-          <span>{{ alertTypeMeta().thresholdLabel }}, {{ alertTypeMeta().unit }}</span>
+        </div>
+        <div class="field">
+          <label for="alert-threshold"
+            >{{ alertTypeMeta().thresholdLabel }}, {{ alertTypeMeta().unit }}</label
+          >
           <input
+            id="alert-threshold"
             name="alertThreshold"
             type="number"
             step="0.01"
             inputmode="decimal"
             [value]="alertFormThreshold()"
+            [attr.aria-invalid]="alertFieldErrors().threshold ? 'true' : null"
+            [attr.aria-describedby]="alertFieldErrors().threshold ? 'alert-threshold-error' : null"
             (input)="onAlertThresholdInput($event)"
           />
-        </label>
-        <label class="field">
-          <span>Окно, дней (1–90)</span>
+          @if (alertFieldErrors().threshold; as error) {
+            <p id="alert-threshold-error" class="field-error" role="alert">{{ error }}</p>
+          }
+        </div>
+        <div class="field">
+          <label for="alert-window-days">Период наблюдения, дней (1–90)</label>
           <input
+            id="alert-window-days"
             name="alertWindowDays"
             type="number"
             min="1"
@@ -464,12 +527,20 @@
             step="1"
             inputmode="numeric"
             [value]="alertFormWindowDays()"
+            [attr.aria-invalid]="alertFieldErrors().windowDays ? 'true' : null"
+            [attr.aria-describedby]="
+              alertFieldErrors().windowDays ? 'alert-window-days-error' : null
+            "
             (input)="onAlertWindowInput($event)"
           />
-        </label>
-        <label class="field">
-          <span>Кулдаун, минут (0–43200)</span>
+          @if (alertFieldErrors().windowDays; as error) {
+            <p id="alert-window-days-error" class="field-error" role="alert">{{ error }}</p>
+          }
+        </div>
+        <div class="field">
+          <label for="alert-cooldown-minutes">Интервал между повторами, минут (0–43200)</label>
           <input
+            id="alert-cooldown-minutes"
             name="alertCooldownMinutes"
             type="number"
             min="0"
@@ -477,24 +548,37 @@
             step="1"
             inputmode="numeric"
             [value]="alertFormCooldownMinutes()"
+            [attr.aria-invalid]="alertFieldErrors().cooldownMinutes ? 'true' : null"
+            [attr.aria-describedby]="
+              alertFieldErrors().cooldownMinutes ? 'alert-cooldown-minutes-error' : null
+            "
             (input)="onAlertCooldownInput($event)"
           />
-        </label>
-        <label class="field">
-          <span>Chat ID (необязательно)</span>
+          @if (alertFieldErrors().cooldownMinutes; as error) {
+            <p id="alert-cooldown-minutes-error" class="field-error" role="alert">{{ error }}</p>
+          }
+        </div>
+        <div class="field">
+          <label for="alert-chat-id">ID чата Telegram (необязательно)</label>
           <input
+            id="alert-chat-id"
             name="alertChatId"
             type="text"
             inputmode="numeric"
             autocomplete="off"
             placeholder="Например, 123456789"
             [value]="alertFormChatId()"
+            [attr.aria-invalid]="alertFieldErrors().chatId ? 'true' : null"
+            [attr.aria-describedby]="alertFieldErrors().chatId ? 'alert-chat-id-error' : null"
             (input)="onAlertChatIdInput($event)"
           />
-        </label>
+          @if (alertFieldErrors().chatId; as error) {
+            <p id="alert-chat-id-error" class="field-error" role="alert">{{ error }}</p>
+          }
+        </div>
       </div>
       <p class="settings-hint">
-        {{ alertTypeMeta().hint }}. Если Chat ID не указан, алерты получат активные пользователи
+        {{ alertTypeMeta().hint }}. Если ID чата не указан, алерты получат активные пользователи
         allowlist с Telegram ID.
       </p>
       @if (alertFormError()) {
@@ -506,6 +590,7 @@
     </mat-card-content>
     <mat-card-actions>
       <button
+        id="alert-submit-button"
         mat-flat-button
         type="button"
         [disabled]="alertsBusy() !== null"
@@ -528,7 +613,7 @@
 
   <mat-card appearance="outlined" class="settings-card alerts-events-card">
     <mat-card-header>
-      <mat-card-title>Журнал алертов</mat-card-title>
+      <h3 mat-card-title>Журнал алертов</h3>
     </mat-card-header>
     <mat-card-content>
       @if (eventsError()) {

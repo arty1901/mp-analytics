@@ -6,6 +6,8 @@
       [from]="period().from"
       [to]="period().to"
       [marketplace]="marketplace() || null"
+      [category]="category()"
+      [sku]="sku()"
     />
   </div>
 
@@ -166,7 +168,7 @@
                 </thead>
                 <tbody>
                   @for (
-                    row of current.products;
+                    row of visibleProducts();
                     track row.marketplace +
                       ':' +
                       (row.productId ?? '') +
@@ -216,6 +218,12 @@
                 </tbody>
               </table>
             </div>
+            <app-show-more
+              [shown]="productPager.shown()"
+              [total]="current.products.length"
+              [step]="productPager.step"
+              (showMore)="productPager.showMore()"
+            />
           </mat-card-content>
         </mat-card>
       }

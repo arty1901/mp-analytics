@@ -1,5 +1,6 @@
 using System.Net;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.Configuration;
 
 namespace MpAnalytics.IntegrationTests;
 
@@ -10,7 +11,8 @@ public sealed class ProductionAuthTests(ApiFactory factory)
     public async Task DevAuth_IsNotMappedInProduction()
     {
         using var productionFactory = factory.WithWebHostBuilder(builder =>
-            builder.UseEnvironment("Production"));
+            builder.UseEnvironment("Production").ConfigureAppConfiguration((_, configuration) =>
+                configuration.AddInMemoryCollection(ProductionTestConfiguration.Overrides)));
         using var client = productionFactory.CreateClient();
         using var response = await client.PostAsync("/api/v1/auth/dev", content: null);
 
@@ -21,7 +23,8 @@ public sealed class ProductionAuthTests(ApiFactory factory)
     public async Task OpenApi_IsNotMappedInProduction()
     {
         using var productionFactory = factory.WithWebHostBuilder(builder =>
-            builder.UseEnvironment("Production"));
+            builder.UseEnvironment("Production").ConfigureAppConfiguration((_, configuration) =>
+                configuration.AddInMemoryCollection(ProductionTestConfiguration.Overrides)));
         using var client = productionFactory.CreateClient();
         using var response = await client.GetAsync("/openapi/v1.json");
 

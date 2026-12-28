@@ -16,3 +16,17 @@ internal static class TestConfiguration
 
     internal const string WebhookSecret = "integration-test-webhook-secret";
 }
+
+internal static class ProductionTestConfiguration
+{
+    internal static readonly Dictionary<string, string?> Overrides = new()
+    {
+        ["Telegram:ApiBaseUrl"] = string.Empty,
+        ["Storage:Endpoint"] = "https://storage.example.test",
+        ["Storage:PublicEndpoint"] = "https://storage.example.test",
+        ["Ai:Mode"] = "Live",
+        ["Ai:ApiKey"] = "sk-integration-test-key",
+        ["Integrations:Wb:Mode"] = "Live",
+        ["Integrations:Ozon:Mode"] = "Live",
+    };
+}

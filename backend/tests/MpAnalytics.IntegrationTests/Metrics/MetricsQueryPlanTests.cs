@@ -16,7 +16,17 @@ public sealed class MetricsQueryPlanTests(ApiFactory factory)
     [InlineData("ix_ad_stats_daily_account_date")]
     [InlineData("ix_ad_stats_daily_date_marketplace")]
     [InlineData("ix_stocks_snapshot_account_captured")]
+    [InlineData("ix_stocks_snapshot_captured_at")]
     [InlineData("ux_stocks_snapshot_product_warehouse_captured")]
+    [InlineData("ix_prices_snapshot_captured_at")]
+    [InlineData("ix_ad_stats_daily_account_updated_at")]
+    [InlineData("ix_funnel_daily_account_updated_at")]
+    [InlineData("ix_reviews_account_updated_at")]
+    [InlineData("ix_questions_account_updated_at")]
+    [InlineData("ix_search_query_daily_account_updated_at")]
+    [InlineData("ix_finance_operations_account_updated_at")]
+    [InlineData("ix_supplies_account_updated_at")]
+    [InlineData("ix_competitor_prices_account_updated_at")]
     public async Task RequiredIndexesExist(string indexName)
     {
         await using var connection = new NpgsqlConnection(factory.ConnectionString);
@@ -64,16 +74,27 @@ public sealed class MetricsQueryPlanTests(ApiFactory factory)
     [Fact]
     public async Task SyncFreshnessQueriesUseAccountUpdatedAtIndexes()
     {
-        var productPlan = await ExplainAsync(
-            "SELECT max(updated_at) FROM products WHERE account_id = '00000000-0000-0000-0000-000000000001'");
-        var orderPlan = await ExplainAsync(
-            "SELECT max(updated_at) FROM orders WHERE account_id = '00000000-0000-0000-0000-000000000001'");
-        var salePlan = await ExplainAsync(
-            "SELECT max(updated_at) FROM sales WHERE account_id = '00000000-0000-0000-0000-000000000001'");
+        var freshnessIndexes = new Dictionary<string, string>
+        {
+            ["ix_products_account_updated_at"] = "products",
+            ["ix_orders_account_updated_at"] = "orders",
+            ["ix_sales_account_updated_at"] = "sales",
+            ["ix_ad_stats_daily_account_updated_at"] = "ad_stats_daily",
+            ["ix_funnel_daily_account_updated_at"] = "funnel_daily",
+            ["ix_reviews_account_updated_at"] = "reviews",
+            ["ix_questions_account_updated_at"] = "questions",
+            ["ix_search_query_daily_account_updated_at"] = "search_query_daily",
+            ["ix_finance_operations_account_updated_at"] = "finance_operations",
+            ["ix_supplies_account_updated_at"] = "supplies",
+            ["ix_competitor_prices_account_updated_at"] = "competitor_prices",
+        };
 
-        Assert.Contains("ix_products_account_updated_at", productPlan, StringComparison.Ordinal);
-        Assert.Contains("ix_orders_account_updated_at", orderPlan, StringComparison.Ordinal);
-        Assert.Contains("ix_sales_account_updated_at", salePlan, StringComparison.Ordinal);
+        foreach (var (indexName, table) in freshnessIndexes)
+        {
+            var plan = await ExplainFreshnessAsync(table);
+
+            Assert.Contains(indexName, plan, StringComparison.Ordinal);
+        }
     }
 
     [Fact]
@@ -107,11 +128,18 @@ public sealed class MetricsQueryPlanTests(ApiFactory factory)
             $"Expected ad_stats_daily index usage, got plan: {adsPlan}");
         Assert.True(
             stockPlan.Contains("ix_stocks_snapshot_account_captured", StringComparison.Ordinal)
+            || stockPlan.Contains("ix_stocks_snapshot_captured_at", StringComparison.Ordinal)
             || stockPlan.Contains("ux_stocks_snapshot_product_warehouse_captured", StringComparison.Ordinal),
             $"Expected stocks_snapshot index usage, got plan: {stockPlan}");
     }
 
-    private async Task<string> ExplainAsync(string query)
+    private Task<string> ExplainFreshnessAsync(string table)
+        => ExplainAsync(
+            $"SELECT updated_at FROM {table} WHERE account_id = '00000000-0000-0000-0000-000000000001' "
+            + "ORDER BY updated_at DESC LIMIT 1",
+            enableSort: false);
+
+    private async Task<string> ExplainAsync(string query, bool enableSort = true)
     {
         await using var connection = new NpgsqlConnection(factory.ConnectionString);
         await connection.OpenAsync();
@@ -119,6 +147,13 @@ public sealed class MetricsQueryPlanTests(ApiFactory factory)
         await using (var settings = connection.CreateCommand())
         {
             settings.CommandText = "SET enable_seqscan = off";
+            await settings.ExecuteNonQueryAsync();
+        }
+
+        if (!enableSort)
+        {
+            await using var settings = connection.CreateCommand();
+            settings.CommandText = "SET enable_sort = off";
             await settings.ExecuteNonQueryAsync();
         }
 

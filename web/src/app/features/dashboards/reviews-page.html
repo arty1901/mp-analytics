@@ -6,6 +6,8 @@
       [from]="period().from"
       [to]="period().to"
       [marketplace]="marketplace() || null"
+      [category]="category()"
+      [sku]="sku()"
     />
   </div>
 
@@ -212,7 +214,7 @@
                   </tr>
                 </thead>
                 <tbody>
-                  @for (theme of current.themes; track theme.theme) {
+                  @for (theme of visibleThemes(); track theme.theme) {
                     <tr>
                       <td>{{ theme.label }}</td>
                       <td>
@@ -225,6 +227,12 @@
                 </tbody>
               </table>
             </div>
+            <app-show-more
+              [shown]="themePager.shown()"
+              [total]="current.themes.length"
+              [step]="themePager.step"
+              (showMore)="themePager.showMore()"
+            />
           </mat-card-content>
         </mat-card>
       }
@@ -259,7 +267,7 @@
                 </thead>
                 <tbody>
                   @for (
-                    sample of current.recentSamples;
+                    sample of visibleSamples();
                     track sample.createdAt + ':' + (sample.vendorCode ?? '')
                   ) {
                     <tr>
@@ -279,6 +287,12 @@
                 </tbody>
               </table>
             </div>
+            <app-show-more
+              [shown]="samplePager.shown()"
+              [total]="current.recentSamples.length"
+              [step]="samplePager.step"
+              (showMore)="samplePager.showMore()"
+            />
           </mat-card-content>
         </mat-card>
       }
@@ -317,7 +331,7 @@
                 </thead>
                 <tbody>
                   @for (
-                    row of current.bySku;
+                    row of visibleBySku();
                     track row.marketplace +
                       ':' +
                       (row.productId ?? '') +
@@ -358,6 +372,12 @@
                 </tbody>
               </table>
             </div>
+            <app-show-more
+              [shown]="skuPager.shown()"
+              [total]="current.bySku.length"
+              [step]="skuPager.step"
+              (showMore)="skuPager.showMore()"
+            />
           </mat-card-content>
         </mat-card>
       }

@@ -18,6 +18,13 @@ internal sealed class FakeAllowlistRepository : IAllowlistRepository
 
     public long? LastTelegramUserId { get; private set; }
 
+    public Task<AllowedUser?> FindByIdAsync(
+        Guid id,
+        CancellationToken cancellationToken)
+        => Task.FromResult(
+            (User is { } user && user.Id == id ? user : null)
+            ?? ActiveRecipients.FirstOrDefault(candidate => candidate.Id == id));
+
     public Task<AllowedUser?> FindByTelegramUserIdAsync(
         long telegramUserId,
         CancellationToken cancellationToken)
@@ -30,7 +37,9 @@ internal sealed class FakeAllowlistRepository : IAllowlistRepository
         CancellationToken cancellationToken)
     {
         ListCalls++;
-        IReadOnlyList<AllowedUser> recipients = ActiveRecipients;
+        IReadOnlyList<AllowedUser> recipients = ActiveRecipients
+            .Where(user => user.IsActive)
+            .ToList();
         return Task.FromResult(recipients);
     }
 
@@ -79,9 +88,14 @@ internal sealed class FakeAlertRepository : IAlertRepository
         return Task.FromResult(events);
     }
 
+    public Exception? SaveException { get; set; }
+
     public void AddEvent(AlertEvent alertEvent) => Events.Add(alertEvent);
 
-    public Task SaveChangesAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    public Task SaveChangesAsync(CancellationToken cancellationToken)
+        => SaveException is null
+            ? Task.CompletedTask
+            : Task.FromException(SaveException);
 }
 
 internal sealed class FakeSyncStatusService : ISyncStatusService
@@ -128,6 +142,12 @@ internal sealed class FakeCostHistoryRepository : ICostHistoryRepository
         CancellationToken cancellationToken)
         => Task.FromResult<IReadOnlyList<CostHistory>>(
             Costs.Where(cost => cost.EffectiveFrom <= onDate).ToList());
+
+    public Task<IReadOnlyList<CostHistory>> GetBySkusAsync(
+        IReadOnlyCollection<string> skus,
+        CancellationToken cancellationToken)
+        => Task.FromResult<IReadOnlyList<CostHistory>>(
+            Costs.Where(cost => skus.Contains(cost.Sku)).ToList());
 
     public void Add(CostHistory cost) => Costs.Add(cost);
 

@@ -264,6 +264,26 @@ describe('AiChatPage', () => {
     expect(request.cancelled).toBe(true);
   });
 
+  it('sends filter-enriched context and shows filters in the context badge', async () => {
+    const context = 'dashboards/finance; кат=Футболки; SKU=TSH-BASIC-01; скл=Коледино';
+    const { harness, element } = await openPage(`/ai?context=${encodeURIComponent(context)}`);
+
+    expect(element.querySelector('.ai-context-badge')?.textContent).toContain(
+      'Контекст: Финансы · категория: Футболки · SKU: TSH-BASIC-01 · склад: Коледино',
+    );
+
+    typeQuestion(harness, element, 'Почему упала прибыль?');
+    submitForm(harness, element);
+
+    const request = http.expectOne('/api/v1/ai/ask');
+    expect(request.request.body).toEqual({
+      question: 'Почему упала прибыль?',
+      context,
+    });
+    request.flush(createAnswer());
+    harness.detectChanges();
+  });
+
   it('maps screen contexts to readable labels', () => {
     expect(aiContextLabel('summary')).toBe('Сводка');
     expect(aiContextLabel('dashboards/assortment')).toBe('Ассортимент');
@@ -275,6 +295,7 @@ describe('AiChatPage', () => {
     expect(aiContextLabel('dashboards/finance')).toBe('Финансы');
     expect(aiContextLabel('dashboards/supplies')).toBe('Поставки');
     expect(aiContextLabel('dashboards/prices')).toBe('Цены и конкуренты');
+    expect(aiContextLabel('dashboards/finance; категория: Футболки')).toBe('Финансы');
     expect(aiContextLabel('reports')).toBe('Отчёты');
     expect(aiContextLabel('custom')).toBe('custom');
     expect(aiContextLabel('  ')).toBeNull();

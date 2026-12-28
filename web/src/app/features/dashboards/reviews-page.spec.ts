@@ -40,9 +40,9 @@ describe('ReviewsPage', () => {
 
     expect(askUrl.searchParams.get('from')).toBe('2026-11-29');
     expect(text).toContain('4,25');
-    expect(text).toContain('75,00%');
+    expect(text).toContain('75,00\u00A0%');
     expect(text).toContain('6,50 ч');
-    expect(text).toContain('80,00%');
+    expect(text).toContain('80,00\u00A0%');
     expect(text).toContain('Доставка');
     expect(text).toContain('Негативная');
     expect(text).toContain('TSH-BASIC-01');

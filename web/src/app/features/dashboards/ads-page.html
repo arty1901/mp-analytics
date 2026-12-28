@@ -6,6 +6,9 @@
       [from]="period().from"
       [to]="period().to"
       [marketplace]="marketplace() || null"
+      [category]="category()"
+      [sku]="sku()"
+      [campaign]="campaign()"
     />
   </div>
 
@@ -230,7 +233,7 @@
                   </tr>
                 </thead>
                 <tbody>
-                  @for (row of current.byCampaign; track row.marketplace + ':' + row.campaignId) {
+                  @for (row of visibleCampaigns(); track row.marketplace + ':' + row.campaignId) {
                     <tr>
                       <td>{{ marketplaceLabel(row.marketplace) }}</td>
                       <td class="cell-ellipsis">
@@ -261,6 +264,12 @@
                 </tbody>
               </table>
             </div>
+            <app-show-more
+              [shown]="campaignPager.shown()"
+              [total]="current.byCampaign.length"
+              [step]="campaignPager.step"
+              (showMore)="campaignPager.showMore()"
+            />
           </mat-card-content>
         </mat-card>
       }
@@ -299,7 +308,7 @@
                   </tr>
                 </thead>
                 <tbody>
-                  @for (row of current.bySku; track row.productId) {
+                  @for (row of visibleSkus(); track row.productId) {
                     <tr>
                       <td>{{ marketplaceLabel(row.marketplace) }}</td>
                       <td class="cell-ellipsis" [title]="row.vendorCode ?? ''">
@@ -333,6 +342,12 @@
                 </tbody>
               </table>
             </div>
+            <app-show-more
+              [shown]="skuPager.shown()"
+              [total]="current.bySku.length"
+              [step]="skuPager.step"
+              (showMore)="skuPager.showMore()"
+            />
           </mat-card-content>
         </mat-card>
       }

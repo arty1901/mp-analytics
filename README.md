@@ -125,8 +125,9 @@ contribution margin, поставки и приёмка, цены и конку�
 (`X-Correlation-Id` во входящих/исходящих запросах, scope в JSON-логах и одна
 структурированная запись на запрос), API security headers; production-артефакты
 в `deploy/` (`compose.prod.yaml` с one-shot `migrate`, Caddy TLS/HSTS,
-`env/production.env.example`, `runbook.md`), CLI-режимы API `--migrate` и
-`--allow-user <username>`, запрет dev-заглушек секретов и отключение OpenAPI в
+`env/production.env.example`, `runbook.md`), CLI-режимы API `--migrate`,
+`--allow-user <username>` и `--bind-user <username> <telegram_id>` (строгая
+предварительная привязка Telegram ID), запрет dev-заглушек секретов и отключение OpenAPI в
 Production; CSP и `Permissions-Policy` в nginx, отключённый `inlineCritical`
 (production `index.html` без inline-скриптов), прокси `/telegram/webhook`;
 скрипты бэкапа/восстановления/проверки (`backup-db.sh`, `restore-db.sh`,
@@ -233,8 +234,8 @@ Production-конфигурация лежит в `deploy/`: `compose.prod.yaml`
 one-shot `migrate`, API и web без публикации портов, Caddy 80/443, внешний
 S3), `Caddyfile` (автоматический TLS и HSTS), `env/production.env.example`
 (только заглушки `CHANGE_ME*`) и пошаговый [deploy/runbook.md](deploy/runbook.md)
-(подготовка VM/DNS/S3, Telegram webhook/menu button, `--allow-user`,
-обновление/откат, cron бэкапов и восстановление). Проверка конфигурации без
+(подготовка VM/DNS/S3, Telegram webhook/menu button, `--bind-user`/
+`--allow-user`, обновление/откат, cron бэкапов и восстановление). Проверка конфигурации без
 секретов:
 
 ```bash
@@ -344,7 +345,7 @@ Development) — WB- и Ozon-аккаунты с mock-кредами, если �
   "category": "...", "sku": "...", "warehouse": "...", "campaign": "..." }`,
   обязателен только `type`, фильтры применяются к дашбордным типам, ответ 202
   + `Location`), `GET /` (последние 50, `downloadUrl = null`), `GET /{id}`
-  (статус, `fileName`, `sizeBytes`, `downloadUrl` — presigned на 24 часа только
+  (статус, `fileName`, `sizeBytes`, `downloadUrl` — presigned по умолчанию на 1 час только
   для `succeeded` и неистёкших, `deliveredAt`, `error`);
 - `POST http://localhost:5080/telegram/webhook` — вебхук Telegram Bot API без
   JWT; заголовок `X-Telegram-Bot-Api-Secret-Token` должен совпадать с
@@ -550,7 +551,7 @@ Backend читает стандартные .NET-конфиги; секреты 
 | `Storage:Endpoint`, `Storage:PublicEndpoint`, `Storage:Bucket`, `Storage:AccessKey`, `Storage:SecretKey`, `Storage:Region` | S3-совместимое хранилище отчётов (локально Silo `http://localhost:9000`, бакет `mp-analytics`). `PublicEndpoint` — необязательный внешний адрес для presigned-ссылок, если API ходит в S3 по внутреннему имени контейнера (`http://s3:9000`); пусто — используется `Endpoint`. В Compose задано `S3_PUBLIC_ENDPOINT=http://localhost:9000`. В Production ключи доступа обязательны и задаются через окружение; в Development подставлены dev-значения. |
 | `Reports:RetentionDays` | Срок хранения отчётов и lifecycle-правила `reports/` (по умолчанию 30 дней). |
 | `Reports:MaxPeriodDays` | Максимальная длина периода отчёта и сводки (1..366, по умолчанию 366). |
-| `Reports:DownloadUrlTtlHours` | TTL presigned-ссылки на скачивание отчёта (по умолчанию 24 часа). |
+| `Reports:DownloadUrlTtlHours` | TTL presigned-ссылки на скачивание отчёта в часах (по умолчанию 1 час; ссылка передаётся в JSON и Telegram, поэтому TTL сокращён с 24 часов). |
 | `Reports:BotMaxFileBytes` | Максимальный размер XLSX для отправки файлом в чат; больше — ссылкой (по умолчанию 20 МиБ). |
 | `Reports:Scheduling:*` | Cron'ы Quartz-задач отчётов: `DailyDigestCron` (`0 0 9 * * ?` — дайджест ежедневно 09:00), `WeeklyReportCron` (`0 0 9 ? * 2` — недельный отчёт по понедельникам 09:00), `ReportCleanupCron` (`0 45 3 * * ?` — очистка истёкших отчётов 03:45). Часовой пояс — `Sync:Scheduling:TimeZone`. |
 | `Dev:SeedMockCosts` | В Development засевать mock-версии `cost_history` для 14 SKU (в Development — `true`). |
@@ -594,7 +595,9 @@ Backend читает стандартные .NET-конфиги; секреты 
 Миграции в Production применяются one-shot сервисом `migrate` из
 `deploy/compose.prod.yaml` (CLI API `dotnet MpAnalytics.Api.dll --migrate`);
 в Development — автоматически при старте. Первый пользователь allowlist в
-Production создаётся командой `--allow-user <username>` (см. runbook).
+Production создаётся командой `--allow-user <username>`; для строгой привязки
+без риска занятия username чужим аккаунтом используйте
+`--bind-user <username> <telegram_id>` (см. runbook).
 
 ```bash
 dotnet ef migrations add <Name> \
@@ -691,8 +694,8 @@ docker compose build
 и чек-лист ручной передачи — в [docs/acceptance.md](docs/acceptance.md).
 
 - Аудит действий (`audit_log`, `GET /api/v1/audit`) пишется в ту же БД и не
-  имеет UI/retention; allowlist в v1 управляется CLI-командой `--allow-user`
-  (UI/API управления allowlist нет). Отдельного канала алертов разработчику
+  имеет UI/retention; allowlist в v1 управляется CLI-командами `--allow-user`
+  и `--bind-user` (UI/API управления allowlist нет). Отдельного канала алертов разработчику
   нет: сбои синхронизации покрываются правилом `sync_failure` с доставкой в
   Telegram/журналом, плюс warning/error-логи и health-check.
 - Production-артефакты (`deploy/compose.prod.yaml`, `Caddyfile`, runbook)
@@ -772,7 +775,7 @@ docker compose build
   (WB/Ozon/оба) и фильтры дашбордов; фоновая очередь отчётов, Quartz job
   store и канал обновлений бота — in-memory, рассчитаны на один инстанс API;
   «зависшие» после рестарта отчёты помечаются `failed` без автоперезапуска.
-  Presigned-ссылки живут 24 часа, retention — 30 дней.
+  Presigned-ссылки по умолчанию живут 1 час (`Reports:DownloadUrlTtlHours`), retention — 30 дней; при необходимости TTL можно увеличить конфигурацией.
 - Live-контракты рекламы WB Adv (`promotion/count`, `fullstats`), Ozon
   Performance (`client/campaign`, `client/statistics`) и новых источников
   зафиксированы WireMock-тестами и не проверялись с реальными токенами; без
@@ -780,6 +783,11 @@ docker compose build
   live-режиме накапливается синхронизациями и ограничена retention снимков
   (90 дней), поэтому OOS/оборачиваемость считаются только по наблюдаемым
   дням.
+- JWT проверяется на активность записи `allowed_users` при каждом запросе
+  (`OnTokenValidated`), поэтому деактивация пользователя отзывает доступ сразу,
+  не дожидаясь истечения часа. Первичную привязку по username можно исключить,
+  заранее указав Telegram ID командой `--bind-user`; вебхук Telegram
+  дедуплицирует `update_id` в пределах 10 минут.
 - Бот доступен только пользователям `allowed_users` с активной записью и
   привязанным `telegram_user_id`; команды — `/start`, `/help`,
   `/summary [дней]`, `/report [дней]` (1..90 дней, по умолчанию 7/30),

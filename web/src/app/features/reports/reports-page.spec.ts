@@ -1,7 +1,9 @@
+import { Location } from '@angular/common';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
 import { vi } from 'vitest';
 import type { ReportJobResponse } from '../../core/api/api.models';
 import '../../core/telegram/telegram-web-app';
@@ -41,7 +43,11 @@ describe('ReportsPage', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
       imports: [ReportsPage],
-      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([{ path: 'reports', component: ReportsPage }]),
+      ],
     });
     http = TestBed.inject(HttpTestingController);
   });
@@ -91,7 +97,11 @@ describe('ReportsPage', () => {
     expect(text).toContain('report-summary-2026-12-01_2026-12-07.xlsx');
     expect(text).toContain('2,0 КБ');
     expect(text).toContain('Доставлен в чат');
-    expect(text).toContain('Не удалось сформировать отчёт.');
+    expect(text).toContain('Ошибка формирования: Не удалось сформировать отчёт.');
+    expect(text).toContain('В чат Telegram отчёты,');
+    expect(text).toContain('Ссылка на файл действует до 26.01.2027');
+    expect(element.querySelector('.report-list')?.getAttribute('aria-live')).toBe('polite');
+
     const downloadButtons = Array.from(
       element.querySelectorAll<HTMLButtonElement>('.report-card button'),
     ).filter((button) => button.textContent?.includes('Скачать'));
@@ -216,7 +226,7 @@ describe('ReportsPage', () => {
     expect(element.textContent).toContain('В очереди');
   });
 
-  it('creates a dashboard report with filters and shows type and filters in history', () => {
+  it('creates a dashboard report with domain selectors and shows type and filters in history', () => {
     const fixture = TestBed.createComponent(ReportsPage);
     fixture.detectChanges();
     const element = fixture.nativeElement as HTMLElement;
@@ -228,16 +238,42 @@ describe('ReportsPage', () => {
     typeSelect.value = 'ads';
     typeSelect.dispatchEvent(new Event('change'));
     fixture.detectChanges();
-
-    const inputs = element.querySelectorAll<HTMLInputElement>('.filter-field input');
-    expect(inputs).toHaveLength(3);
-    inputs[0]!.value = 'Футболки';
-    inputs[0]!.dispatchEvent(new Event('input'));
-    inputs[1]!.value = 'TSH-BASIC-01';
-    inputs[1]!.dispatchEvent(new Event('input'));
-    inputs[2]!.value = '701001';
-    inputs[2]!.dispatchEvent(new Event('input'));
+    const optionsRequest = http.expectOne((request) => request.url === '/api/v1/dashboard/ads');
+    expect(optionsRequest.request.params.get('from')).toBe(expectedPeriod.from);
+    expect(optionsRequest.request.params.get('to')).toBe(expectedPeriod.to);
+    optionsRequest.flush({
+      categories: ['Футболки', 'Худи'],
+      campaigns: [{ marketplace: 'wb', campaignId: '701001', campaignName: 'Поиск' }],
+      bySku: [{ vendorCode: 'TSH-BASIC-01' }],
+    });
     fixture.detectChanges();
+
+    const selects = element.querySelectorAll<HTMLSelectElement>('.dashboard-filter-grid select');
+    expect(selects).toHaveLength(2);
+    expect(Array.from(selects[0]!.options).map((option) => option.value)).toEqual([
+      '',
+      'Футболки',
+      'Худи',
+    ]);
+    selects[0]!.value = 'Футболки';
+    selects[0]!.dispatchEvent(new Event('change'));
+    const skuInput = element.querySelector<HTMLInputElement>('.dashboard-filter-grid input')!;
+    expect(skuInput.getAttribute('list')).toBe('report-sku-options');
+    expect(element.querySelector('#report-sku-options option')?.getAttribute('value')).toBe(
+      'TSH-BASIC-01',
+    );
+    skuInput.value = 'TSH-BASIC-01';
+    skuInput.dispatchEvent(new Event('input'));
+    selects[1]!.value = '701001';
+    selects[1]!.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+
+    const askUrl = new URL(
+      element.querySelector<HTMLAnchorElement>('app-ask-ai-button a.ask-ai-button')?.href ?? '',
+    );
+    expect(askUrl.searchParams.get('context')).toBe(
+      'reports; кат=Футболки; SKU=TSH-BASIC-01; камп=701001',
+    );
 
     (element.querySelector('.report-form mat-card-actions button') as HTMLButtonElement).click();
     const createRequest = http.expectOne('/api/v1/reports');
@@ -293,10 +329,25 @@ describe('ReportsPage', () => {
     typeSelect.value = 'supplies';
     typeSelect.dispatchEvent(new Event('change'));
     fixture.detectChanges();
-    const inputs = element.querySelectorAll<HTMLInputElement>('.filter-field input');
-    expect(inputs).toHaveLength(1);
-    inputs[0]!.value = 'Коледино';
-    inputs[0]!.dispatchEvent(new Event('input'));
+    http
+      .expectOne((request) => request.url === '/api/v1/dashboard/stocks')
+      .flush({
+        categories: [],
+        warehouses: ['Коледино', 'Хоругвино'],
+        bySku: [],
+      });
+    fixture.detectChanges();
+    expect(element.querySelectorAll<HTMLInputElement>('.dashboard-filter-grid input')).toHaveLength(
+      0,
+    );
+    const warehouseSelect = element.querySelector<HTMLSelectElement>('.report-warehouse-select')!;
+    expect(Array.from(warehouseSelect.options).map((option) => option.value)).toEqual([
+      '',
+      'Коледино',
+      'Хоругвино',
+    ]);
+    warehouseSelect.value = 'Коледино';
+    warehouseSelect.dispatchEvent(new Event('change'));
     fixture.detectChanges();
 
     (element.querySelector('.report-form mat-card-actions button') as HTMLButtonElement).click();
@@ -329,6 +380,89 @@ describe('ReportsPage', () => {
     fixture.detectChanges();
     expect(element.textContent).toContain('Поставки');
     expect(element.textContent).toContain('Склад: Коледино');
+  });
+
+  it('restores filters and period from deep-link query params and persists changes to the URL', async () => {
+    const period = periodForPreset(7);
+    const harness = await RouterTestingHarness.create(
+      `/reports?from=${period.from}&to=${period.to}&type=ads&marketplace=wb&category=${encodeURIComponent('Футболки')}&sku=TSH-BASIC-01&campaign=701001`,
+    );
+    const element = harness.routeNativeElement!;
+    expectList().flush([]);
+    const optionsRequest = http.expectOne((request) => request.url === '/api/v1/dashboard/ads');
+    expect(optionsRequest.request.params.get('from')).toBe(period.from);
+    expect(optionsRequest.request.params.get('marketplace')).toBe('wb');
+    optionsRequest.flush({
+      categories: ['Футболки', 'Худи'],
+      campaigns: [{ marketplace: 'wb', campaignId: '701001', campaignName: 'Поиск' }],
+      bySku: [{ vendorCode: 'TSH-BASIC-01' }],
+    });
+    harness.detectChanges();
+
+    expect(element.querySelector<HTMLSelectElement>('.report-type-select')?.value).toBe('ads');
+    expect(element.querySelector<HTMLSelectElement>('.report-category-select')?.value).toBe(
+      'Футболки',
+    );
+    expect(element.querySelector<HTMLSelectElement>('.report-campaign-select')?.value).toBe(
+      '701001',
+    );
+    expect(element.querySelector<HTMLInputElement>('.dashboard-filter-grid input')?.value).toBe(
+      'TSH-BASIC-01',
+    );
+    const toggles = element.querySelectorAll<HTMLButtonElement>('.marketplace-filter button');
+    expect(toggles[1]?.getAttribute('aria-checked')).toBe('true');
+
+    const categorySelect = element.querySelector<HTMLSelectElement>('.report-category-select')!;
+    categorySelect.value = 'Худи';
+    categorySelect.dispatchEvent(new Event('change'));
+    harness.detectChanges();
+
+    const searchParams = new URLSearchParams(TestBed.inject(Location).path().split('?')[1] ?? '');
+    expect(searchParams.get('from')).toBe(period.from);
+    expect(searchParams.get('to')).toBe(period.to);
+    expect(searchParams.get('type')).toBe('ads');
+    expect(searchParams.get('marketplace')).toBe('wb');
+    expect(searchParams.get('category')).toBe('Худи');
+    expect(searchParams.get('sku')).toBe('TSH-BASIC-01');
+    expect(searchParams.get('campaign')).toBe('701001');
+
+    (element.querySelector('.report-form mat-card-actions button') as HTMLButtonElement).click();
+    const createRequest = http.expectOne('/api/v1/reports');
+    expect(createRequest.request.body).toEqual({
+      type: 'ads',
+      marketplace: 'wb',
+      dateFrom: period.from,
+      dateTo: period.to,
+      category: 'Худи',
+      sku: 'TSH-BASIC-01',
+      campaign: '701001',
+    });
+    createRequest.flush(report({ status: 'queued', downloadUrl: null, fileName: null }));
+    expectList().flush([]);
+    harness.fixture.destroy();
+  });
+
+  it('ignores a second create click while the request is in flight', () => {
+    const fixture = TestBed.createComponent(ReportsPage);
+    fixture.detectChanges();
+    expectList().flush([]);
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    const createButton = element.querySelector<HTMLButtonElement>(
+      '.report-form mat-card-actions button',
+    )!;
+
+    createButton.click();
+    fixture.detectChanges();
+    expect(createButton.disabled).toBe(true);
+    const requests = http.match('/api/v1/reports');
+    expect(requests).toHaveLength(1);
+    createButton.click();
+    fixture.detectChanges();
+    http.expectNone('/api/v1/reports');
+
+    requests[0]!.flush(report({ status: 'queued', downloadUrl: null, fileName: null }));
+    expectList().flush([]);
   });
 
   it('blocks creation for an invalid period and shows create errors', () => {

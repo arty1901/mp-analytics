@@ -219,11 +219,15 @@ describe('SummaryPage', () => {
     expect(text).toContain('29.11.2026 – 28.12.2026');
     expect(text).toContain('1\u00A0234\u00A0567,50\u00A0₽');
     expect(text).toContain('1\u00A0000\u00A0000,00\u00A0₽');
-    expect(text).toContain('+25,0% к прошлому периоду');
-    expect(text).toContain('маржа 60,00%');
+    expect(text).toContain('+25,0\u00A0% к прошлому периоду');
+    expect(text).toContain('+20,0\u00A0% к прошлому периоду');
+    expect(text).toContain('маржа 60,00\u00A0%');
     expect(text).toContain('выкупы 8 · отмены 1 · возвраты 1');
     expect(text).toContain('125\u00A0000,00\u00A0₽');
+    expect(text).toContain('Валовая прибыль = GMV выкупленный − COGS');
     expect(text).toContain('COGS неполная — 2 ед. без себестоимости');
+    expect(text).toContain('себестоимость не указана (учтена как 0 ₽)');
+    expect(text).toContain('SKU отсортированы по GMV выкупленному');
     expect(text).toContain('TSH-BASIC-01');
     expect(text).toContain('Футболка');
     expect(text).toContain('Одежда');
@@ -367,10 +371,47 @@ describe('SummaryPage', () => {
     fixture.detectChanges();
     await fixture.whenStable();
 
-    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    const element = fixture.nativeElement as HTMLElement;
+    const text = element.textContent ?? '';
     expect(text).toContain('0,00\u00A0₽');
     expect(text).toContain('Нет данных за период');
     expect(text).not.toContain('COGS неполная');
+    expect(element.querySelector('.summary-empty-card a')?.getAttribute('href')).toBe('/settings');
+  });
+
+  it('paginates the top SKU table with an accessible show-more control', async () => {
+    const fixture = await createPage();
+    const base = createSummary().bySku[0]!;
+    const bySku = Array.from({ length: 45 }, (_, index) => ({
+      ...base,
+      productId: `p-${index}`,
+      vendorCode: `SKU-${index}`,
+    }));
+    expectSummaryRequest().flush(createSummary({ bySku }));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const element = fixture.nativeElement as HTMLElement;
+    const rows = () =>
+      element.querySelectorAll('.summary-table')[1]?.querySelectorAll('tbody tr').length ?? 0;
+
+    expect(element.querySelector('.summary-sort-note')?.textContent).toContain(
+      'Показаны первые 20 из 45',
+    );
+    const status = element.querySelector('.show-more [role="status"]');
+    expect(status?.textContent).toContain('Показано 20 из 45');
+    const showMore = element.querySelector<HTMLButtonElement>('.show-more button')!;
+    showMore.click();
+    fixture.detectChanges();
+    expect(element.querySelector('.show-more [role="status"]')?.textContent).toContain(
+      'Показано 40 из 45',
+    );
+    expect(rows()).toBe(40);
+    element.querySelector<HTMLButtonElement>('.show-more button')!.click();
+    fixture.detectChanges();
+    expect(element.querySelector('.show-more button')).toBeNull();
+    expect(element.querySelector('.show-more [role="status"]')?.textContent).toContain(
+      'Показано 45 из 45',
+    );
   });
 
   it('clears stale summary and cancels an in-flight request for invalid filters', async () => {
@@ -397,7 +438,7 @@ describe('SummaryPage', () => {
 
     expect(wbRequest.cancelled).toBe(true);
     http.expectNone((request) => request.url === '/api/v1/dashboard/summary');
-    expect(element.textContent).toContain('Укажите корректные даты периода');
+    expect(element.textContent).toContain('Укажите даты начала и окончания периода');
     expect(element.querySelector('.summary-actions')).toBeNull();
   });
 

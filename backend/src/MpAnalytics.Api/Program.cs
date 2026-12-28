@@ -1,6 +1,5 @@
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 using MpAnalytics.Ai;
 using MpAnalytics.Api.Ai;
@@ -17,7 +16,16 @@ using MpAnalytics.Api.Reports;
 using MpAnalytics.Api.Startup;
 using MpAnalytics.Api.Sync;
 using MpAnalytics.Api.Wb;
+using MpAnalytics.Core.Accounts;
+using MpAnalytics.Core.Ai;
+using MpAnalytics.Core.Alerts;
+using MpAnalytics.Core.Auth;
+using MpAnalytics.Core.Metrics;
+using MpAnalytics.Core.Ozon;
 using MpAnalytics.Core.Reports;
+using MpAnalytics.Core.Storage;
+using MpAnalytics.Core.Sync;
+using MpAnalytics.Core.Wb;
 using MpAnalytics.Infrastructure.Integrations;
 using MpAnalytics.Infrastructure.Persistence;
 using MpAnalytics.Infrastructure.Reports;
@@ -26,6 +34,8 @@ using MpAnalytics.Infrastructure.Telegram;
 using MpAnalytics.Jobs.Sync;
 
 var builder = WebApplication.CreateBuilder(args);
+var isDevelopment = builder.Environment.IsDevelopment();
+var isProduction = !isDevelopment;
 
 builder.Logging.ClearProviders();
 builder.Logging.AddJsonConsole(options => options.IncludeScopes = true);
@@ -38,6 +48,7 @@ builder.WebHost.ConfigureKestrel(options =>
         configuredBodyLimit?.MaxRequestBodyBytes ?? new RateLimitingOptions().MaxRequestBodyBytes);
 
 builder.Services.AddOpenApi();
+builder.Services.AddProblemDetails();
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
     options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
@@ -46,12 +57,13 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
     options.KnownProxies.Clear();
 });
 builder.Services.AddApiRateLimiting();
-builder.Services.AddAppAuth(builder.Configuration, builder.Environment.IsDevelopment());
+builder.Services.AddAppAuth(builder.Configuration, isDevelopment);
 builder.Services.AddScoped<AuditLogger>();
-builder.Services.AddIntegrations(builder.Configuration, builder.Environment.IsProduction());
-builder.Services.AddStorage(builder.Configuration, builder.Environment.IsProduction());
+builder.Services.AddSingleton<HealthCheckCache>();
+builder.Services.AddIntegrations(builder.Configuration, isProduction);
+builder.Services.AddStorage(builder.Configuration, isProduction);
 builder.Services.AddReporting(builder.Configuration);
-builder.Services.AddAi(builder.Configuration, builder.Environment.IsProduction());
+builder.Services.AddAi(builder.Configuration, isProduction);
 builder.Services.AddTelegramBot();
 builder.Services.AddSingleton<SyncRunDispatcher>();
 builder.Services.AddHostedService<SyncBackgroundWorker>();
@@ -61,6 +73,7 @@ builder.Services.AddSingleton<IReportJobEnqueuer>(sp => sp.GetRequiredService<Re
 builder.Services.AddHostedService<ReportBackgroundWorker>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<ReportJobDispatcher>());
 builder.Services.AddSingleton<TelegramUpdateDispatcher>();
+builder.Services.AddSingleton<TelegramUpdateDeduplicator>();
 builder.Services.AddHostedService<TelegramUpdateWorker>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<TelegramUpdateDispatcher>());
 builder.Services.AddSyncJobs(builder.Configuration);
@@ -85,7 +98,9 @@ if (StartupCommand.TryParse(args, out var startupCommand))
     return;
 }
 
-if (app.Environment.IsDevelopment())
+ValidateConfiguration(app.Services);
+
+if (isDevelopment)
 {
     await app.InitializeDevelopmentDataAsync();
 }
@@ -95,13 +110,20 @@ await app.RecoverAbandonedWorkAsync();
 var rateLimitingOptions = app.Services.GetRequiredService<IOptions<RateLimitingOptions>>().Value;
 rateLimitingOptions.Validate();
 app.UseForwardedHeaders();
+app.UseExceptionHandler();
+if (isProduction)
+{
+    app.UseHsts();
+}
+
 app.UseMiddleware<RequestContextMiddleware>();
 app.UseApiRequestSizeLimit(rateLimitingOptions);
 app.UseAuthentication();
 app.UseRateLimiter();
 app.UseAuthorization();
+app.UseMiddleware<AuditTransactionMiddleware>();
 
-if (!app.Environment.IsProduction())
+if (isDevelopment)
 {
     app.MapOpenApi();
 }
@@ -111,7 +133,7 @@ app.MapGet("/health", GetHealthAsync)
     .WithTags("System");
 
 var api = app.MapGroup("/api/v1");
-api.MapAuthEndpoints(app.Environment.IsDevelopment());
+api.MapAuthEndpoints(isDevelopment);
 api.MapAuditEndpoints();
 api.MapMeEndpoints();
 api.MapWbSettingsEndpoints();
@@ -129,24 +151,41 @@ app.MapTelegramWebhook();
 app.Run();
 
 static async Task<IResult> GetHealthAsync(
-    HealthCheckService healthCheckService,
+    HealthCheckCache healthCheckCache,
     CancellationToken cancellationToken)
 {
-    var report = await healthCheckService.CheckHealthAsync(cancellationToken);
+    var snapshot = await healthCheckCache.GetAsync(cancellationToken);
 
     var payload = new
     {
-        status = report.Status.ToString(),
-        checks = report.Entries.Select(entry => new
+        status = snapshot.Status.ToString(),
+        checks = snapshot.Checks.Select(check => new
         {
-            name = entry.Key,
-            status = entry.Value.Status.ToString(),
+            name = check.Name,
+            status = check.Status.ToString(),
         }),
     };
 
-    return report.Status == HealthStatus.Healthy
+    return snapshot.Status == Microsoft.Extensions.Diagnostics.HealthChecks.HealthStatus.Healthy
         ? Results.Json(payload)
         : Results.Json(payload, statusCode: StatusCodes.Status503ServiceUnavailable);
+}
+
+static void ValidateConfiguration(IServiceProvider services)
+{
+    _ = services.GetRequiredService<IOptions<TelegramOptions>>().Value;
+    _ = services.GetRequiredService<IOptions<JwtOptions>>().Value;
+    _ = services.GetRequiredService<IOptions<DevOptions>>().Value;
+    _ = services.GetRequiredService<IOptions<SecurityOptions>>().Value;
+    _ = services.GetRequiredService<IOptions<SyncOptions>>().Value;
+    _ = services.GetRequiredService<IOptions<AlertsOptions>>().Value;
+    _ = services.GetRequiredService<IOptions<AssortmentOptions>>().Value;
+    _ = services.GetRequiredService<IOptions<WbOptions>>().Value;
+    _ = services.GetRequiredService<IOptions<OzonOptions>>().Value;
+    _ = services.GetRequiredService<IOptions<StorageOptions>>().Value;
+    _ = services.GetRequiredService<IOptions<AiOptions>>().Value;
+    _ = services.GetRequiredService<IOptions<ReportOptions>>().Value;
+    _ = services.GetRequiredService<IOptions<RateLimitingOptions>>().Value;
 }
 
 public partial class Program;

@@ -166,7 +166,8 @@ public sealed class TelegramBotService(
                 from,
                 to,
                 user.Id,
-                NotifyChatId: update.ChatId),
+                NotifyChatId: update.ChatId,
+                AuditSource: "telegram_bot"),
             cancellationToken);
         if (result.Status == ReportCreateStatus.QueueUnavailable)
         {

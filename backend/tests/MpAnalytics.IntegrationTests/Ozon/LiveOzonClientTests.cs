@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
@@ -651,15 +650,15 @@ public sealed class LiveOzonClientTests
             {
                 Content = new StringContent("""{"cursor":"","items":[]}"""),
             });
-        var client = CreateClient(handler, options => options.MaxRetries = 1);
-        var stopwatch = Stopwatch.StartNew();
+        var timeProvider = new RecordingTimeProvider(
+            new DateTimeOffset(2026, 12, 28, 0, 0, 0, TimeSpan.Zero));
+        var client = CreateClient(handler, options => options.MaxRetries = 1, timeProvider);
 
         var page = await client.GetStocksAsync(Credentials, cursor: null, limit: 100, CancellationToken.None);
 
-        stopwatch.Stop();
         Assert.Empty(page.Items);
         Assert.Equal(2, handler.RequestCount);
-        Assert.True(stopwatch.Elapsed >= TimeSpan.FromMilliseconds(800), $"Elapsed: {stopwatch.Elapsed}");
+        Assert.Equal([TimeSpan.FromSeconds(1)], timeProvider.Delays);
         Assert.All(handler.ClientIdHeaders, header => Assert.Equal(ClientId, header));
         Assert.All(handler.ApiKeyHeaders, header => Assert.Equal(ApiKey, header));
     }
@@ -843,7 +842,8 @@ public sealed class LiveOzonClientTests
 
     private static LiveOzonClient CreateClient(
         HttpMessageHandler handler,
-        Action<OzonOptions>? configure = null)
+        Action<OzonOptions>? configure = null,
+        TimeProvider? timeProvider = null)
     {
         var options = CreateOptions("http://localhost", configure);
         var httpClient = new HttpClient(handler) { Timeout = options.RequestTimeout };
@@ -851,7 +851,7 @@ public sealed class LiveOzonClientTests
             httpClient,
             new RecordingRateLimiter(),
             Options.Create(options),
-            TimeProvider.System,
+            timeProvider ?? TimeProvider.System,
             NullLogger<LiveOzonClient>.Instance);
     }
 

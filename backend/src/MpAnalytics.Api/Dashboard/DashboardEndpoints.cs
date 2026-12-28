@@ -404,6 +404,12 @@ public static partial class DashboardEndpoints
             return CommonFilters.Failed(BadRequest("Некорректная дата"));
         }
 
+        if (toDate < MetricsValidation.MinSupportedDate
+            || toDate > MetricsValidation.MaxSupportedDate)
+        {
+            return CommonFilters.Failed(BadRequest("Некорректный период"));
+        }
+
         DateOnly fromDate;
         if (string.IsNullOrWhiteSpace(from))
         {

@@ -62,6 +62,33 @@ h2 {
   font: var(--mat-sys-body-medium);
 }
 
+.reports-lead {
+  margin: 0;
+  color: var(--app-hint);
+  font: var(--mat-sys-body-small);
+}
+
+.report-expires {
+  margin: 6px 0 0;
+  color: var(--app-hint);
+  font: var(--mat-sys-body-small);
+}
+
+.report-delivery-error {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb, #e58e26 16%, transparent);
+  color: var(--app-text);
+  font: var(--mat-sys-body-small);
+}
+
+.report-options-error {
+  margin: 0;
+  color: var(--app-hint);
+  font: var(--mat-sys-body-small);
+}
+
 .report-list {
   display: flex;
   flex-direction: column;

@@ -132,7 +132,7 @@ describe('AssortmentPage', () => {
     expect(text).toContain('29.11.2026 – 28.12.2026');
     expect(text).toContain('12\u00A0345,50\u00A0₽');
     expect(text).toContain('8\u00A0345,50\u00A0₽');
-    expect(text).toContain('маржа 67,60%');
+    expect(text).toContain('маржа 67,60\u00A0%');
     expect(text).toContain('A 1 · B 0 · C 0');
     expect(text).toContain('X 0 · Y 1 · Z 0');
     expect(text).toContain('COGS неполная — 2 ед. без себестоимости');
@@ -274,7 +274,7 @@ describe('AssortmentPage', () => {
 
     expect(pending.cancelled).toBe(true);
     http.expectNone((request) => request.url === '/api/v1/dashboard/assortment');
-    expect(element.textContent).toContain('Укажите корректные даты периода');
+    expect(element.textContent).toContain('Укажите даты начала и окончания периода');
     expect(element.querySelector('.dashboard-actions')).toBeNull();
   });
 

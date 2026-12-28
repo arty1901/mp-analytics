@@ -80,7 +80,8 @@ public sealed class TelegramDigestService(
                         from,
                         to,
                         user.Id,
-                        NotifyChatId: chatId),
+                        NotifyChatId: chatId,
+                        AuditSource: "digest"),
                     cancellationToken);
                 if (result.Status == ReportCreateStatus.Created)
                 {

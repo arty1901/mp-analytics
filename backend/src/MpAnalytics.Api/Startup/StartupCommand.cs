@@ -10,22 +10,30 @@ public enum StartupCommandKind
 {
     Migrate,
     EnsureAllowlistUser,
+    BindAllowlistUser,
 }
 
 public sealed class StartupCommand
 {
-    public StartupCommand(StartupCommandKind kind, string? allowlistUsername = null)
+    public StartupCommand(
+        StartupCommandKind kind,
+        string? allowlistUsername = null,
+        long? telegramUserId = null)
     {
         Kind = kind;
         AllowlistUsername = allowlistUsername;
+        TelegramUserId = telegramUserId;
     }
 
     public StartupCommandKind Kind { get; }
 
     public string? AllowlistUsername { get; }
 
+    public long? TelegramUserId { get; }
+
     public const string MigrateArgument = "--migrate";
     public const string AllowUserArgument = "--allow-user";
+    public const string BindUserArgument = "--bind-user";
 
     public static bool TryParse(
         string[] args,
@@ -39,11 +47,50 @@ public sealed class StartupCommand
         var allowUserIndex = Array.FindIndex(
             args,
             argument => string.Equals(argument, AllowUserArgument, StringComparison.OrdinalIgnoreCase));
+        var bindUserIndex = Array.FindIndex(
+            args,
+            argument => string.Equals(argument, BindUserArgument, StringComparison.OrdinalIgnoreCase));
 
-        if (migrateIndex >= 0 && allowUserIndex >= 0)
+        var selectedCommands = new[] { migrateIndex, allowUserIndex, bindUserIndex }
+            .Count(index => index >= 0);
+        if (selectedCommands > 1)
         {
             throw new ArgumentException(
-                $"Use either {MigrateArgument} or {AllowUserArgument} <username>, not both.");
+                $"Use only one of {MigrateArgument}, {AllowUserArgument} <username> "
+                + $"or {BindUserArgument} <username> <telegram_id>.");
+        }
+
+        if (bindUserIndex >= 0)
+        {
+            if (bindUserIndex + 2 >= args.Length)
+            {
+                throw new ArgumentException(
+                    $"{BindUserArgument} requires a username and a Telegram user ID.");
+            }
+
+            var username = TelegramUsername.Normalize(args[bindUserIndex + 1]);
+            if (username is null)
+            {
+                throw new ArgumentException(
+                    $"{BindUserArgument} requires a valid username.");
+            }
+
+            if (!long.TryParse(
+                    args[bindUserIndex + 2],
+                    System.Globalization.NumberStyles.None,
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    out var telegramUserId)
+                || telegramUserId <= 0)
+            {
+                throw new ArgumentException(
+                    $"{BindUserArgument} requires a positive Telegram user ID.");
+            }
+
+            command = new StartupCommand(
+                StartupCommandKind.BindAllowlistUser,
+                username,
+                telegramUserId);
+            return true;
         }
 
         if (allowUserIndex >= 0)
@@ -98,6 +145,15 @@ public sealed class StartupCommand
                     logger,
                     cancellationToken);
                 break;
+            case StartupCommandKind.BindAllowlistUser:
+                await BindAllowlistUserAsync(
+                    scope.ServiceProvider,
+                    command.AllowlistUsername,
+                    command.TelegramUserId
+                        ?? throw new InvalidOperationException("Telegram user ID is required."),
+                    logger,
+                    cancellationToken);
+                break;
             default:
                 throw new InvalidOperationException(
                     $"Unknown startup command '{command.Kind}'.");
@@ -115,6 +171,63 @@ public sealed class StartupCommand
             .Count();
         await dbContext.Database.MigrateAsync(cancellationToken);
         StartupCommandLog.MigrationsApplied(logger, pending);
+    }
+
+    private static async Task BindAllowlistUserAsync(
+        IServiceProvider services,
+        string? username,
+        long telegramUserId,
+        ILogger logger,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(username))
+        {
+            throw new InvalidOperationException("Allowlist username is required.");
+        }
+
+        var timeProvider = services.GetRequiredService<TimeProvider>();
+        var repository = services.GetRequiredService<IAllowlistRepository>();
+        var now = timeProvider.GetUtcNow();
+        var user = await repository.GetOrCreateAsync(username, now, cancellationToken);
+        if (!user.IsActive)
+        {
+            throw new InvalidOperationException(
+                $"Allowlist user '{username}' is inactive and cannot be bound.");
+        }
+
+        if (user.TelegramUserId is null)
+        {
+            var bound = await repository.TryBindTelegramUserAsync(
+                username,
+                telegramUserId,
+                now,
+                cancellationToken);
+            if (bound is null)
+            {
+                throw new InvalidOperationException(
+                    $"Allowlist user '{username}' cannot be bound to Telegram user ID {telegramUserId}.");
+            }
+
+            user = bound;
+        }
+        else if (user.TelegramUserId != telegramUserId)
+        {
+            throw new InvalidOperationException(
+                $"Allowlist user '{username}' is already bound to another Telegram user ID.");
+        }
+
+        var auditRepository = services.GetRequiredService<IAuditLogRepository>();
+        await auditRepository.AddAsync(
+            AuditLogEntry.Create(
+                actorUserId: null,
+                AuditActions.AllowlistUserBound,
+                timeProvider.GetUtcNow(),
+                entityType: "allowed_user",
+                entityId: user.Id.ToString(),
+                details: $"telegram_user_id={telegramUserId}",
+                correlationId: "cli"),
+            cancellationToken);
+        StartupCommandLog.AllowlistUserBound(logger, user.Id);
     }
 
     private static async Task EnsureAllowlistUserAsync(
@@ -157,4 +270,8 @@ internal static partial class StartupCommandLog
     [LoggerMessage(EventId = 3011, Level = LogLevel.Information,
         Message = "Allowlist user ensured: allowedUserId={AllowedUserId}")]
     public static partial void AllowlistUserEnsured(ILogger logger, Guid allowedUserId);
+
+    [LoggerMessage(EventId = 3012, Level = LogLevel.Information,
+        Message = "Allowlist user bound to Telegram ID: allowedUserId={AllowedUserId}")]
+    public static partial void AllowlistUserBound(ILogger logger, Guid allowedUserId);
 }

@@ -61,6 +61,7 @@ public sealed class AiToolSessionTests
 
         using var payload = JsonDocument.Parse(result.ToJson());
         Assert.True(payload.RootElement.GetProperty("available").GetBoolean());
+        Assert.True(payload.RootElement.GetProperty("untrusted").GetBoolean());
         Assert.Equal("ozon", payload.RootElement.GetProperty("data").GetProperty("marketplace").GetString());
         Assert.Equal(
             500m,

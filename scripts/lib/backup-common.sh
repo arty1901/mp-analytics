@@ -67,3 +67,42 @@ check_archive_readable() {
   local file="$1"
   "${COMPOSE_CMD[@]}" exec -T postgres pg_restore --list < "$file" >/dev/null
 }
+
+postgres_database_size_bytes() {
+  "${COMPOSE_CMD[@]}" exec -T postgres sh -c \
+    'psql -At -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT pg_database_size(current_database())"' \
+    | tr -d '[:space:]'
+}
+
+require_local_free_space() {
+  local dir="$1"
+  local needed_kb="$2"
+  local purpose="$3"
+  local free_kb
+  free_kb="$(df -Pk "$dir" | awk 'NR == 2 { print $4 }')"
+  if ! [[ "$free_kb" =~ ^[0-9]+$ ]]; then
+    echo "Не удалось определить свободное место в ${dir} (${purpose})." >&2
+    exit 1
+  fi
+  if [[ "$free_kb" -lt "$needed_kb" ]]; then
+    echo "Недостаточно места в ${dir} для ${purpose}: свободно ${free_kb} КБ, требуется ${needed_kb} КБ." >&2
+    exit 1
+  fi
+}
+
+require_postgres_free_space() {
+  local needed_kb="$1"
+  local purpose="$2"
+  local free_kb
+  free_kb="$("${COMPOSE_CMD[@]}" exec -T postgres sh -c \
+    'df -Pk "${PGDATA:-/var/lib/postgresql/data}" | awk "NR == 2 { print \$4 }"' \
+    | tr -d '[:space:]')"
+  if ! [[ "$free_kb" =~ ^[0-9]+$ ]]; then
+    echo "Не удалось определить свободное место в томе PostgreSQL (${purpose})." >&2
+    exit 1
+  fi
+  if [[ "$free_kb" -lt "$needed_kb" ]]; then
+    echo "Недостаточно места в томе PostgreSQL для ${purpose}: свободно ${free_kb} КБ, требуется ${needed_kb} КБ." >&2
+    exit 1
+  fi
+}

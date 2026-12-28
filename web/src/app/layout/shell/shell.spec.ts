@@ -119,6 +119,19 @@ describe('Shell', () => {
     fixture.destroy();
   });
 
+  it('hides the Telegram BackButton when the shell is destroyed', async () => {
+    const backButton = installTelegram();
+    configure();
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/settings');
+    const fixture = TestBed.createComponent(Shell);
+    fixture.detectChanges();
+
+    expect(backButton.show).toHaveBeenCalledTimes(1);
+    fixture.destroy();
+    expect(backButton.hide).toHaveBeenCalled();
+  });
+
   it('returns from a costs screen to the screen that opened it', async () => {
     const backButton = installTelegram();
     configure();

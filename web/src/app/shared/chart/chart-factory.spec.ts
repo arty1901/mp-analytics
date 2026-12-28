@@ -32,7 +32,7 @@ interface ChartOptionsShape {
   };
   scales: {
     x: {
-      ticks: { color: string; maxTicksLimit: number };
+      ticks: { color: string; maxTicksLimit: number; autoSkipPadding: number };
       grid: { color: string };
       border: { color: string };
     };
@@ -136,6 +136,7 @@ describe('ChartFactory', () => {
     expect(options.plugins.tooltip.borderColor).toBe('#333333');
     expect(options.scales.x.ticks.color).toBe('#222222');
     expect(options.scales.x.ticks.maxTicksLimit).toBe(10);
+    expect(options.scales.x.ticks.autoSkipPadding).toBe(8);
     expect(options.scales.x.grid.color).toBe('#333333');
     expect(options.scales.y.ticks.color).toBe('#222222');
     expect(options.scales.y.grid.color).toBe('#333333');
@@ -187,13 +188,77 @@ describe('ChartFactory', () => {
       ['27.12'],
       [{ label: 'Конверсия', data: [12.5], color: '#047857', format: 'percent' }],
     );
-    expect(options.scales.y.ticks.callback(12.5)).toBe('12,50%');
+    expect(options.scales.y.ticks.callback(12.5)).toBe('12,50\u00A0%');
     expect(
       options.plugins.tooltip.callbacks.label({
         dataset: { label: 'Конверсия', format: 'percent' },
         parsed: { y: 12.5 },
       }),
-    ).toBe('Конверсия: 12,50%');
+    ).toBe('Конверсия: 12,50\u00A0%');
+  });
+
+  it('assigns a secondary right axis for mixed formats and explicit right-axis series', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: CHART_CONSTRUCTOR, useValue: FakeChart }],
+    });
+    const factory = TestBed.inject(ChartFactory);
+    const canvas = document.createElement('canvas');
+    const datasets: LineChartDatasetInput[] = [
+      { label: 'GMV', data: [100000], color: '#2563eb', format: 'money' },
+      { label: 'Заказы', data: [12], color: '#047857', format: 'count' },
+    ];
+
+    factory.create(canvas, { labels: ['27.12'], datasets });
+
+    const instance = FakeChart.instances[0]!;
+    expect(instance.config.data.datasets[0]).toMatchObject({ yAxisID: 'y' });
+    expect(instance.config.data.datasets[1]).toMatchObject({ yAxisID: 'y1' });
+    const options = instance.config.options as unknown as ChartOptionsShape & {
+      scales: {
+        y1?: {
+          position: string;
+          grid: { drawOnChartArea: boolean };
+          ticks: { callback(value: number): string };
+        };
+      };
+    };
+    expect(options.scales.y1?.position).toBe('right');
+    expect(options.scales.y1?.grid.drawOnChartArea).toBe(false);
+    expect(options.scales.y1?.ticks.callback(12_000)).toBe('12\u00A0тыс.');
+  });
+
+  it('supports explicit right-axis datasets of the same format and removes the axis when unused', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: CHART_CONSTRUCTOR, useValue: FakeChart }],
+    });
+    const factory = TestBed.inject(ChartFactory);
+    const canvas = document.createElement('canvas');
+    const chart = factory.create(canvas, {
+      labels: ['27.12'],
+      datasets: [
+        { label: 'Просмотры', data: [10000], color: '#2563eb', format: 'count' },
+        {
+          label: 'Выкупы',
+          data: [50],
+          color: '#d97706',
+          format: 'count',
+          axis: 'right',
+        },
+      ],
+    });
+    const instance = FakeChart.instances[0]!;
+    expect(instance.config.data.datasets[1]).toMatchObject({ yAxisID: 'y1' });
+    const options = instance.config.options as unknown as {
+      scales: Record<string, unknown>;
+    };
+    expect(options.scales['y1']).toBeDefined();
+
+    chart.setData(
+      ['27.12'],
+      [{ label: 'Просмотры', data: [12000], color: '#2563eb', format: 'count' }],
+    );
+    expect(options.scales['y1']).toBeUndefined();
+    expect(instance.data.datasets[0]).toMatchObject({ yAxisID: 'y' });
   });
 
   it('formats count datasets on the axis and tooltip and keeps null points', () => {

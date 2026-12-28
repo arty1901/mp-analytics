@@ -306,6 +306,14 @@ public sealed class ReportEndpointsTests(ApiFactory factory)
             "Некорректный период");
         await AssertBadRequestAsync(
             client,
+            new { dateFrom = "1999-12-31", dateTo = "2000-01-01" },
+            "Некорректный период");
+        await AssertBadRequestAsync(
+            client,
+            new { dateTo = "2101-01-01" },
+            "Некорректный период");
+        await AssertBadRequestAsync(
+            client,
             new { dateFrom = "2025-01-01", dateTo = "2026-01-02" },
             "Слишком большой период");
         await AssertBadRequestAsync(

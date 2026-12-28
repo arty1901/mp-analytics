@@ -25,6 +25,7 @@ import { DecimalPipe } from '../../shared/format/decimal.pipe';
 import { MskDatePipe, MskDateTimePipe } from '../../shared/format/msk-date.pipe';
 import { PercentPipe } from '../../shared/format/percent.pipe';
 import { isPeriodRangeValid, periodForPreset, type PeriodRange } from '../../shared/format/period';
+import { createTablePager, ShowMore } from '../../shared/show-more/show-more';
 import { marketplaceLabel, reportMarketplace, shortDate, uniqueOptions } from './dashboard-helpers';
 
 @Component({
@@ -42,6 +43,7 @@ import { marketplaceLabel, reportMarketplace, shortDate, uniqueOptions } from '.
     MskDateTimePipe,
     PercentPipe,
     RouterLink,
+    ShowMore,
   ],
   templateUrl: './supplies-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -65,6 +67,10 @@ export class SuppliesPage {
   private readonly reloadTick = signal(0);
 
   protected readonly marketplaceLabel = marketplaceLabel;
+  protected readonly supplyPager = createTablePager();
+  protected readonly visibleSupplies = computed(() =>
+    this.supplyPager.slice(this.data()?.supplies ?? []),
+  );
 
   private readonly requestState = computed(() => ({
     period: this.period(),
@@ -122,6 +128,7 @@ export class SuppliesPage {
           this.data.set(null);
           this.error.set(null);
           this.exportError.set(null);
+          this.supplyPager.reset();
           if (!isPeriodRangeValid(period)) {
             this.loading.set(false);
             return EMPTY;

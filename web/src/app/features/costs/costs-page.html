@@ -10,7 +10,7 @@
 
   <mat-card appearance="outlined" class="dashboard-section costs-import-card">
     <mat-card-header>
-      <mat-card-title>Импорт из файла</mat-card-title>
+      <h2 mat-card-title>Импорт из файла</h2>
     </mat-card-header>
     <mat-card-content>
       <p class="dashboard-table-hint">
@@ -101,77 +101,117 @@
     </mat-card-actions>
   </mat-card>
 
-  <mat-card appearance="outlined" class="dashboard-section costs-manual-card">
+  <mat-card #costFormCard appearance="outlined" class="dashboard-section costs-manual-card">
     <mat-card-header>
-      <mat-card-title>Ручная себестоимость</mat-card-title>
+      <h2 mat-card-title>Ручная себестоимость</h2>
     </mat-card-header>
     <mat-card-content>
       <div class="dashboard-filter-grid">
-        <label class="filter-field">
-          <span>SKU</span>
+        <div class="filter-field">
+          <label for="cost-sku">SKU</label>
           <input
+            #costSkuInput
+            id="cost-sku"
             name="costSku"
             type="text"
             placeholder="Артикул или SKU"
             [value]="formSku()"
+            [attr.aria-invalid]="formFieldErrors().sku ? 'true' : null"
+            [attr.aria-describedby]="formFieldErrors().sku ? 'cost-sku-error' : null"
             (input)="onSkuInput($event)"
           />
-        </label>
-        <label class="filter-field">
-          <span>Себестоимость, ₽</span>
+          @if (formFieldErrors().sku; as error) {
+            <p id="cost-sku-error" class="field-error" role="alert">{{ error }}</p>
+          }
+        </div>
+        <div class="filter-field">
+          <label for="cost-value">Себестоимость, ₽</label>
           <input
+            #costValueInput
+            id="cost-value"
             name="costValue"
             type="number"
             min="0"
             step="0.01"
             inputmode="decimal"
             [value]="formCost()"
+            [attr.aria-invalid]="formFieldErrors().cost ? 'true' : null"
+            [attr.aria-describedby]="formFieldErrors().cost ? 'cost-value-error' : null"
             (input)="onCostInput($event)"
           />
-        </label>
-        <label class="filter-field">
-          <span>Упаковка, ₽</span>
+          @if (formFieldErrors().cost; as error) {
+            <p id="cost-value-error" class="field-error" role="alert">{{ error }}</p>
+          }
+        </div>
+        <div class="filter-field">
+          <label for="cost-packaging">Упаковка, ₽</label>
           <input
+            id="cost-packaging"
             name="costPackaging"
             type="number"
             min="0"
             step="0.01"
             inputmode="decimal"
             [value]="formPackaging()"
+            [attr.aria-invalid]="formFieldErrors().packaging ? 'true' : null"
+            [attr.aria-describedby]="formFieldErrors().packaging ? 'cost-packaging-error' : null"
             (input)="onPackagingInput($event)"
           />
-        </label>
-        <label class="filter-field">
-          <span>Прочие расходы, ₽</span>
+          @if (formFieldErrors().packaging; as error) {
+            <p id="cost-packaging-error" class="field-error" role="alert">{{ error }}</p>
+          }
+        </div>
+        <div class="filter-field">
+          <label for="cost-other">Прочие расходы, ₽</label>
           <input
+            id="cost-other"
             name="costOther"
             type="number"
             min="0"
             step="0.01"
             inputmode="decimal"
             [value]="formOther()"
+            [attr.aria-invalid]="formFieldErrors().other ? 'true' : null"
+            [attr.aria-describedby]="formFieldErrors().other ? 'cost-other-error' : null"
             (input)="onOtherInput($event)"
           />
-        </label>
-        <label class="filter-field">
-          <span>Действует с</span>
+          @if (formFieldErrors().other; as error) {
+            <p id="cost-other-error" class="field-error" role="alert">{{ error }}</p>
+          }
+        </div>
+        <div class="filter-field">
+          <label for="cost-effective-from">Действует с</label>
           <input
+            id="cost-effective-from"
             name="costEffectiveFrom"
             type="date"
             [value]="formEffectiveFrom()"
+            [attr.aria-invalid]="formFieldErrors().effectiveFrom ? 'true' : null"
+            [attr.aria-describedby]="
+              formFieldErrors().effectiveFrom ? 'cost-effective-from-error' : null
+            "
             (input)="onEffectiveFromInput($event)"
           />
-        </label>
-        <label class="filter-field">
-          <span>Заметка</span>
+          @if (formFieldErrors().effectiveFrom; as error) {
+            <p id="cost-effective-from-error" class="field-error" role="alert">{{ error }}</p>
+          }
+        </div>
+        <div class="filter-field">
+          <label for="cost-note">Заметка</label>
           <input
+            id="cost-note"
             name="costNote"
             type="text"
             placeholder="Необязательно"
             [value]="formNote()"
+            [attr.aria-invalid]="formFieldErrors().note ? 'true' : null"
+            [attr.aria-describedby]="formFieldErrors().note ? 'cost-note-error' : null"
             (input)="onNoteInput($event)"
           />
-        </label>
+          @if (formFieldErrors().note; as error) {
+            <p id="cost-note-error" class="field-error" role="alert">{{ error }}</p>
+          }
+        </div>
       </div>
       @if (formNotice()) {
         <p class="dashboard-notice" role="status">{{ formNotice() }}</p>
@@ -192,7 +232,7 @@
 
   <mat-card appearance="outlined" class="dashboard-section">
     <mat-card-header>
-      <mat-card-title>Текущие себестоимости</mat-card-title>
+      <h2 mat-card-title>Текущие себестоимости</h2>
     </mat-card-header>
     <mat-card-content>
       @if (costsError()) {
@@ -274,7 +314,7 @@
   @if (historySku(); as sku) {
     <mat-card appearance="outlined" class="dashboard-section costs-history-card">
       <mat-card-header>
-        <mat-card-title>История SKU {{ sku }}</mat-card-title>
+        <h2 mat-card-title>История SKU {{ sku }}</h2>
       </mat-card-header>
       <mat-card-content>
         @if (historyLoading()) {
@@ -336,7 +376,7 @@
 
   <mat-card appearance="outlined" class="dashboard-section costs-journal-card">
     <mat-card-header>
-      <mat-card-title>Журнал импортов</mat-card-title>
+      <h2 mat-card-title>Журнал импортов</h2>
     </mat-card-header>
     <mat-card-content>
       @if (importsError()) {

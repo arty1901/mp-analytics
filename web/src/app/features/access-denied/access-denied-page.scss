@@ -12,6 +12,10 @@ mat-card {
   border-radius: 16px;
 }
 
+.access-denied h1 {
+  margin: 0;
+}
+
 .access-denied-error {
   color: var(--app-error);
 }

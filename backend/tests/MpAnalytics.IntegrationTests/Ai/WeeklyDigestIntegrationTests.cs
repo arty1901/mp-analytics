@@ -99,6 +99,11 @@ public sealed class WeeklyDigestIntegrationTests(ApiFactory factory)
     private sealed class FakeDigestAllowlistRepository(IReadOnlyList<AllowedUser> recipients)
         : IAllowlistRepository
     {
+        public Task<AllowedUser?> FindByIdAsync(
+            Guid id,
+            CancellationToken cancellationToken)
+            => Task.FromResult<AllowedUser?>(recipients.FirstOrDefault(user => user.Id == id));
+
         public Task<AllowedUser?> FindByTelegramUserIdAsync(
             long telegramUserId,
             CancellationToken cancellationToken)

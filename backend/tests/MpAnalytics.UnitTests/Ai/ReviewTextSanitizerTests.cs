@@ -23,6 +23,19 @@ public sealed class ReviewTextSanitizerTests
     }
 
     [Fact]
+    public void Sanitize_RemovesCardAndLongNumbers()
+    {
+        const string text = "Оплата картой 4276 1234 5678 9012, паспорт 4509123456, заказ 12345678.";
+
+        var result = ReviewTextSanitizer.Sanitize(text);
+
+        Assert.DoesNotContain("4276", result, StringComparison.Ordinal);
+        Assert.DoesNotContain("4509123456", result, StringComparison.Ordinal);
+        Assert.DoesNotContain("12345678", result, StringComparison.Ordinal);
+        Assert.Contains("Оплата картой", result, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Sanitize_NormalizesWhitespaceAndTruncatesLongText()
     {
         var text = "   Очень   длинный\n\nотзыв\t" + new string('а', 500);

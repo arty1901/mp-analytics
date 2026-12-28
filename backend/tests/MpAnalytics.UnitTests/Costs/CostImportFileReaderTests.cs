@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Text;
 using ClosedXML.Excel;
 using MpAnalytics.Core.Costs;
@@ -127,6 +128,63 @@ public sealed class CostImportFileReaderTests
         var exception = Assert.Throws<CostImportFileException>(
             () => reader.Read(Encoding.UTF8.GetBytes("foo;bar\n1;2\n"), CostImportFormats.Csv));
         Assert.Contains("SKU", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ReadXlsx_ZipWithTooManyEntries_Throws()
+    {
+        using var stream = new MemoryStream();
+        using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            for (var index = 0; index < CostImport.MaxZipEntries + 1; index++)
+            {
+                archive.CreateEntry($"entry-{index}.xml");
+            }
+        }
+
+        var exception = Assert.Throws<CostImportFileException>(
+            () => reader.Read(stream.ToArray(), CostImportFormats.Xlsx));
+
+        Assert.Contains("слишком много", exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void ReadXlsx_ZipBombExceedingUncompressedLimit_Throws()
+    {
+        using var stream = new MemoryStream();
+        using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            var entry = archive.CreateEntry("xl/worksheets/sheet1.xml", CompressionLevel.Optimal);
+            using var entryStream = entry.Open();
+            var block = new byte[64 * 1024];
+            var remaining = CostImport.MaxUncompressedBytes + 1;
+            while (remaining > 0)
+            {
+                var count = Math.Min(block.Length, remaining);
+                entryStream.Write(block, 0, count);
+                remaining -= count;
+            }
+        }
+
+        var exception = Assert.Throws<CostImportFileException>(
+            () => reader.Read(stream.ToArray(), CostImportFormats.Xlsx));
+
+        Assert.Contains("слишком большой", exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void ReadCsv_TooManyRows_Throws()
+    {
+        var builder = new StringBuilder("SKU;Себестоимость\n");
+        for (var index = 0; index <= CostImport.MaxRows + 20; index++)
+        {
+            builder.Append("SKU-").Append(index).Append(";100\n");
+        }
+
+        var exception = Assert.Throws<CostImportFileException>(
+            () => reader.Read(Encoding.UTF8.GetBytes(builder.ToString()), CostImportFormats.Csv));
+
+        Assert.Contains("5000", exception.Message, StringComparison.Ordinal);
     }
 
     private static byte[] EncodeWindows1251(string text)

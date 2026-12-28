@@ -25,6 +25,7 @@ import { MskDatePipe } from '../../shared/format/msk-date.pipe';
 import { MoneyPipe } from '../../shared/format/money.pipe';
 import { PercentPipe } from '../../shared/format/percent.pipe';
 import { isPeriodRangeValid, periodForPreset, type PeriodRange } from '../../shared/format/period';
+import { createTablePager, ShowMore } from '../../shared/show-more/show-more';
 import { marketplaceLabel, reportMarketplace, shortDate, uniqueOptions } from './dashboard-helpers';
 
 @Component({
@@ -41,6 +42,7 @@ import { marketplaceLabel, reportMarketplace, shortDate, uniqueOptions } from '.
     MoneyPipe,
     PercentPipe,
     RouterLink,
+    ShowMore,
   ],
   templateUrl: './prices-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -65,6 +67,10 @@ export class PricesPage {
   private readonly reloadTick = signal(0);
 
   protected readonly marketplaceLabel = marketplaceLabel;
+  protected readonly productPager = createTablePager();
+  protected readonly visibleProducts = computed(() =>
+    this.productPager.slice(this.data()?.products ?? []),
+  );
 
   private readonly requestState = computed(() => ({
     period: this.period(),
@@ -132,6 +138,7 @@ export class PricesPage {
           this.data.set(null);
           this.error.set(null);
           this.exportError.set(null);
+          this.productPager.reset();
           if (!isPeriodRangeValid(period)) {
             this.loading.set(false);
             return EMPTY;

@@ -24,10 +24,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-dotnet@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
+          cache: true
+          cache-dependency-path: |
+            backend/Directory.Packages.props
+            backend/**/*.csproj
       - name: Restore local tools
         run: dotnet tool restore
       - name: Restore packages
@@ -53,8 +57,8 @@ jobs:
       run:
         working-directory: web
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -81,10 +85,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-dotnet@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
+          cache: true
+          cache-dependency-path: |
+            backend/Directory.Packages.props
+            backend/**/*.csproj
       - name: Restore backend packages
         run: dotnet restore backend/MpAnalytics.sln
       - name: Audit NuGet packages
@@ -96,7 +104,7 @@ jobs:
             echo "Найдены уязвимые NuGet-пакеты." >&2
             exit 1
           fi
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
       - name: Audit npm production dependencies
@@ -108,7 +116,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Validate compose.yaml
         run: docker compose config --quiet
       - name: Validate production compose file
@@ -130,7 +138,7 @@ jobs:
           ./scripts/check-security-headers.sh http://localhost:4200
           ./scripts/seed-demo.sh
       - name: Load check
-        run: ./scripts/load-check.py --api-url http://localhost:5080 --iterations 3 --concurrency 2
+        run: ./scripts/load-check.py --api-url http://localhost:5080 --iterations 20 --concurrency 2
       - name: Backup and verify restore
         env:
           BACKUP_DIR: ${{ runner.temp }}/mp-analytics-backups

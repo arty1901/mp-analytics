@@ -18,7 +18,9 @@ else
     echo "Каталог бэкапов не найден: ${BACKUP_DIR}" >&2
     exit 1
   fi
-  backup_file="$(find "$BACKUP_DIR" -maxdepth 1 -type f -name 'mp_analytics_*.dump' -print \
+  # Только дампы штатного backup-db.sh (mp_analytics_<UTC>.dump); safety-дампы
+  # pre_restore не должны выбираться как «последний бэкап».
+  backup_file="$(find "$BACKUP_DIR" -maxdepth 1 -type f -name 'mp_analytics_[0-9]*.dump' -print \
     | sort \
     | tail -n 1)"
 fi
@@ -30,11 +32,51 @@ fi
 build_compose_cmd
 ensure_postgres_running
 
-verify_backup_checksum "$backup_file"
+# Осиротевшие временные БД от прерванных (SIGKILL/OOM) проверок старше 6 часов
+# удаляются автоматически; свежие не трогаем, чтобы не мешать параллельному
+# verify-backup.sh.
+cleanup_stale_temp_dbs() {
+  local stale_dbs stale_db
+  stale_dbs="$("${COMPOSE_CMD[@]}" exec -T postgres sh -c \
+    'psql -At -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
+SELECT datname
+FROM pg_database
+WHERE datname ~ '^mp_analytics_verify_[0-9]{14}_[0-9]+$'
+  AND substring(datname FROM '^mp_analytics_verify_([0-9]{14})_[0-9]+$')
+      < to_char((now() AT TIME ZONE 'UTC') - interval '6 hours', 'YYYYMMDDHH24MISS');
+SQL
+)"
+  while IFS= read -r stale_db; do
+    [[ -n "$stale_db" ]] || continue
+    if "${COMPOSE_CMD[@]}" exec -T postgres sh -c \
+      'dropdb --if-exists --force -U "$POSTGRES_USER" "$1"' -- "$stale_db" >/dev/null 2>&1; then
+      echo "Удалена осиротевшая временная БД: ${stale_db}"
+    else
+      echo "Предупреждение: не удалось удалить осиротевшую временную БД ${stale_db}." >&2
+    fi
+  done <<<"$stale_dbs"
+}
+
+cleanup_stale_temp_dbs
+
+if ! verify_backup_checksum "$backup_file"; then
+  exit 1
+fi
 if ! check_archive_readable "$backup_file"; then
   echo "Дамп не читается pg_restore: ${backup_file}" >&2
   exit 1
 fi
+
+backup_size_bytes="$(wc -c < "$backup_file" | tr -d '[:space:]')"
+if ! current_db_size_bytes="$(postgres_database_size_bytes)" || ! [[ "$current_db_size_bytes" =~ ^[0-9]+$ ]]; then
+  echo "Не удалось определить размер текущей БД для проверки свободного места." >&2
+  exit 1
+fi
+# Оценка размера восстановленной копии: не меньше текущей БД и не меньше
+# 4x размера сжатого дампа; требуем двукратный запас + 128 МиБ.
+estimated_restore_bytes=$(( current_db_size_bytes > backup_size_bytes * 4 ? current_db_size_bytes : backup_size_bytes * 4 ))
+required_kb=$(( (estimated_restore_bytes * 2) / 1024 + 131072 ))
+require_postgres_free_space "$required_kb" "восстановления дампа во временную БД"
 
 safe_stamp="$(date -u +%Y%m%d%H%M%S)"
 temp_db="mp_analytics_verify_${safe_stamp}_$$"
@@ -43,10 +85,12 @@ temp_db_created=0
 cleanup() {
   if [[ "$temp_db_created" -eq 1 ]]; then
     "${COMPOSE_CMD[@]}" exec -T postgres sh -c \
-      'dropdb --if-exists -U "$POSTGRES_USER" --force "$1"' -- "$temp_db" >/dev/null 2>&1 || true
+      'dropdb --if-exists --force -U "$POSTGRES_USER" "$1"' -- "$temp_db" >/dev/null 2>&1 || true
   fi
 }
 trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 echo "Проверка восстановления ${backup_file} во временную БД ${temp_db}..."
 "${COMPOSE_CMD[@]}" exec -T postgres sh -c \

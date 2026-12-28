@@ -41,7 +41,7 @@ describe('FinancePage', () => {
     expect(askUrl.searchParams.get('from')).toBe('2026-11-29');
     expect(text).toContain('100\u00A0000,00\u00A0₽');
     expect(text).toContain('22\u00A0100,00\u00A0₽');
-    expect(text).toContain('32,90%');
+    expect(text).toContain('32,90\u00A0%');
     expect(text).toContain('Расхождение');
     expect(text).toContain('Сходится');
     expect(text).toContain('COGS неполная');

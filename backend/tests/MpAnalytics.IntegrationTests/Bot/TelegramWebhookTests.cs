@@ -60,6 +60,10 @@ public sealed class TelegramWebhookTests(ApiFactory factory)
     public async Task Webhook_UpdateWithoutMessage_Returns200AndIsIgnored()
     {
         BotTestApi.ResetTelegramApi(factory.TelegramApi);
+        var userId = BotTestApi.NextUserId();
+        var chatId = BotTestApi.NextChatId();
+        await BotTestApi.AddAllowedUserAsync(factory, userId);
+        BotTestApi.MapSuccess(factory.TelegramApi, chatId);
         using var client = factory.CreateClient();
         var payload = new
         {
@@ -73,10 +77,14 @@ public sealed class TelegramWebhookTests(ApiFactory factory)
         };
 
         using var response = await BotTestApi.PostUpdateAsync(client, payload);
+        using var sentinel = await BotTestApi.PostUpdateAsync(
+            client,
+            BotTestApi.MessageUpdate(chatId, userId, "/start"));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        await Task.Delay(200);
-        Assert.Empty(factory.TelegramApi.LogEntries);
+        Assert.Equal(HttpStatusCode.OK, sentinel.StatusCode);
+        await WaitForSendMessageToAsync(chatId, "Sentinel /start was not processed.");
+        Assert.Single(factory.TelegramApi.LogEntries);
     }
 
     [Fact]
@@ -189,18 +197,29 @@ public sealed class TelegramWebhookTests(ApiFactory factory)
     public async Task Webhook_UnknownSender_DoesNotCallBotApi()
     {
         BotTestApi.ResetTelegramApi(factory.TelegramApi);
-        var userId = BotTestApi.NextUserId();
-        var chatId = BotTestApi.NextChatId();
-        BotTestApi.MapSuccess(factory.TelegramApi, chatId);
+        var unknownUserId = BotTestApi.NextUserId();
+        var unknownChatId = BotTestApi.NextChatId();
+        var allowedUserId = BotTestApi.NextUserId();
+        var allowedChatId = BotTestApi.NextChatId();
+        await BotTestApi.AddAllowedUserAsync(factory, allowedUserId);
+        BotTestApi.MapSuccess(factory.TelegramApi, allowedChatId);
         using var client = factory.CreateClient();
 
         using var response = await BotTestApi.PostUpdateAsync(
             client,
-            BotTestApi.MessageUpdate(chatId, userId, "/start"));
+            BotTestApi.MessageUpdate(unknownChatId, unknownUserId, "/start"));
+        using var sentinel = await BotTestApi.PostUpdateAsync(
+            client,
+            BotTestApi.MessageUpdate(allowedChatId, allowedUserId, "/start"));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        await Task.Delay(500);
-        Assert.Empty(factory.TelegramApi.LogEntries);
+        Assert.Equal(HttpStatusCode.OK, sentinel.StatusCode);
+        await WaitForSendMessageToAsync(allowedChatId, "Sentinel /start was not processed.");
+        var entries = factory.TelegramApi.LogEntries
+            .Where(entry => entry.RequestMessage?.Path == BotTestApi.MethodPath("sendMessage"))
+            .ToList();
+        var entry = Assert.Single(entries);
+        Assert.Equal(allowedChatId, ReadChatId(entry.RequestMessage?.Body));
     }
 
     [Fact]
@@ -246,6 +265,41 @@ public sealed class TelegramWebhookTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Webhook_DuplicateUpdateId_IsProcessedOnce()
+    {
+        BotTestApi.ResetTelegramApi(factory.TelegramApi);
+        var userId = BotTestApi.NextUserId();
+        var chatId = BotTestApi.NextChatId();
+        var sentinelChatId = BotTestApi.NextChatId();
+        await BotTestApi.AddAllowedUserAsync(factory, userId);
+        BotTestApi.MapSuccess(factory.TelegramApi, chatId);
+        using var client = factory.CreateClient();
+        var payload = BotTestApi.MessageUpdate(
+            chatId,
+            userId,
+            "/start",
+            updateId: BotTestApi.NextUpdateId());
+
+        using var first = await BotTestApi.PostUpdateAsync(client, payload);
+        using var second = await BotTestApi.PostUpdateAsync(client, payload);
+        using var sentinel = await BotTestApi.PostUpdateAsync(
+            client,
+            BotTestApi.MessageUpdate(sentinelChatId, userId, "/start"));
+
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, second.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, sentinel.StatusCode);
+        await WaitForSendMessageToAsync(sentinelChatId, "Sentinel /start was not processed.");
+        var sendMessageChatIds = factory.TelegramApi.LogEntries
+            .Where(entry => entry.RequestMessage?.Path == BotTestApi.MethodPath("sendMessage"))
+            .Select(entry => ReadChatId(entry.RequestMessage?.Body))
+            .ToList();
+        Assert.Equal(2, sendMessageChatIds.Count);
+        Assert.Equal(1, sendMessageChatIds.Count(id => id == chatId));
+        Assert.Equal(1, sendMessageChatIds.Count(id => id == sentinelChatId));
+    }
+
+    [Fact]
     public async Task Webhook_WhenQueueUnavailable_Returns503()
     {
         BotTestApi.ResetTelegramApi(factory.TelegramApi);
@@ -279,6 +333,27 @@ public sealed class TelegramWebhookTests(ApiFactory factory)
         };
         request.Headers.Add(BotTestApi.SecretHeaderName, TestConfiguration.WebhookSecret);
         return await client.SendAsync(request);
+    }
+
+    private Task WaitForSendMessageToAsync(long chatId, string failureMessage)
+        => BotTestApi.WaitUntilAsync(
+            () => factory.TelegramApi.LogEntries.Any(entry =>
+                entry.RequestMessage?.Path == BotTestApi.MethodPath("sendMessage")
+                && ReadChatId(entry.RequestMessage.Body) == chatId),
+            failureMessage);
+
+    private static long ReadChatId(string? body)
+    {
+        if (string.IsNullOrWhiteSpace(body))
+        {
+            return 0;
+        }
+
+        using var document = JsonDocument.Parse(body);
+        return document.RootElement.TryGetProperty("chat_id", out var chatId)
+            && chatId.TryGetInt64(out var value)
+                ? value
+                : 0;
     }
 
     private string GetSingleBotRequest(string method)

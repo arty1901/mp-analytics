@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Нагрузочная проверка NFR-2 на запущенном API с dev-auth (Development/CI)."""
+"""Нагрузочная проверка NFR-2 на запущенном API (dev-auth или Production JWT)."""
 
 from __future__ import annotations
 
@@ -40,8 +40,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--iterations",
         type=int,
-        default=15,
-        help="Число запросов к каждому дашборду (по умолчанию 15).",
+        default=20,
+        help="Число запросов к каждому дашборду (по умолчанию 20; для оценки p95 рекомендуется >= 20).",
     )
     parser.add_argument(
         "--concurrency",
@@ -55,6 +55,18 @@ def parse_args() -> argparse.Namespace:
         default=35.0,
         help="Таймаут одного HTTP-запроса, секунды (по умолчанию 35).",
     )
+    parser.add_argument(
+        "--token",
+        help=(
+            "JWT Telegram для Production-стенда (вместо POST /api/v1/auth/dev). "
+            "В этом режиме AI-проверка падает при fallback=true."
+        ),
+    )
+    parser.add_argument(
+        "--allow-ai-fallback",
+        action="store_true",
+        help="Не считать fallback=true ошибкой в Live-режиме (например, при AI_ENABLED=false).",
+    )
     parser.add_argument("--from", dest="date_from", help="Начало периода yyyy-MM-dd (необязательно).")
     parser.add_argument("--to", dest="date_to", help="Конец периода yyyy-MM-dd (необязательно).")
     parser.add_argument("--skip-report", action="store_true", help="Не проверять XLSX-отчёт.")
@@ -66,6 +78,8 @@ def parse_args() -> argparse.Namespace:
         parser.error("--concurrency должен быть >= 1")
     if (args.date_from is None) != (args.date_to is None):
         parser.error("--from и --to задаются вместе")
+    if args.token is not None and not args.token.strip():
+        parser.error("--token не должен быть пустым")
     return args
 
 
@@ -131,8 +145,25 @@ class ApiClient:
 
 
 def percentile(sorted_values: list[float], fraction: float) -> float:
-    index = max(1, math.ceil(fraction * len(sorted_values))) - 1
-    return sorted_values[index]
+    """Линейная интерполяция квантилей (Hyndman–Fan type 7, как numpy.percentile).
+
+    В отличие от nearest-rank не возвращает максимум как p95 при малых N;
+    при N < 20 результат всё равно близок к максимуму, поэтому скрипт
+    предупреждает о малой выборке.
+    """
+    if not sorted_values:
+        raise ValueError("percentile requires at least one value")
+    if not 0.0 <= fraction <= 1.0:
+        raise ValueError("fraction must be between 0 and 1")
+    if len(sorted_values) == 1:
+        return sorted_values[0]
+    rank = fraction * (len(sorted_values) - 1)
+    lower_index = math.floor(rank)
+    upper_index = math.ceil(rank)
+    if lower_index == upper_index:
+        return sorted_values[lower_index]
+    weight = rank - lower_index
+    return sorted_values[lower_index] * (1.0 - weight) + sorted_values[upper_index] * weight
 
 
 def period_query(args: argparse.Namespace) -> str:
@@ -172,6 +203,13 @@ def run_dashboard_load(
             return name, elapsed_ms, None
         except Exception as error:  # noqa: BLE001
             return name, None, str(error)
+
+    if args.iterations < 20:
+        print(
+            f"Предупреждение: iterations={args.iterations} < 20 — оценка p95 "
+            "интерполируется и может быть близка к максимуму.",
+            file=sys.stderr,
+        )
 
     print(
         f"Нагрузка: {len(tasks)} запросов, concurrency={args.concurrency}, "
@@ -269,7 +307,11 @@ def run_report_check(client: ApiClient) -> tuple[bool, float | None, str | None]
         return False, None, str(error)
 
 
-def run_ai_check(client: ApiClient) -> tuple[bool, float | None, str | None]:
+def run_ai_check(
+    client: ApiClient,
+    *,
+    require_no_fallback: bool = False,
+) -> tuple[bool, float | None, str | None]:
     print("Проверка AI-ответа (порог 30 с)...")
     started = time.perf_counter()
     try:
@@ -288,11 +330,24 @@ def run_ai_check(client: ApiClient) -> tuple[bool, float | None, str | None]:
         if not isinstance(answer, str) or not answer.strip():
             raise RuntimeError("AI не вернул answer.")
         tools = payload.get("tools") or []
+        fallback = payload.get("fallback") is True
+        passed = elapsed_ms <= 30000.0
+        failure_reason: str | None = None
+        if require_no_fallback and fallback:
+            passed = False
+            failure_reason = (
+                "AI вернул deterministic fallback=true в Live-режиме "
+                "(проверьте AI_MODE/AI_API_KEY или используйте --allow-ai-fallback/--skip-ai)."
+            )
+        elif not passed:
+            failure_reason = f"AI-ответ {elapsed_ms:.1f} мс > 30000 мс"
         print(
-            f"  AI: {elapsed_ms:.1f} мс, tools={tools}, fallback={payload.get('fallback')} — "
-            f"{'PASS' if elapsed_ms <= 30000.0 else 'FAIL'}"
+            f"  AI: {elapsed_ms:.1f} мс, tools={tools}, fallback={fallback} — "
+            f"{'PASS' if passed else 'FAIL'}"
         )
-        return elapsed_ms <= 30000.0, elapsed_ms, None
+        if failure_reason:
+            print(f"  AI: {failure_reason}", file=sys.stderr)
+        return passed, elapsed_ms, failure_reason
     except Exception as error:  # noqa: BLE001
         print(f"  AI: ошибка — {error}", file=sys.stderr)
         return False, None, str(error)
@@ -305,11 +360,25 @@ def main() -> int:
         f"started={datetime.now(timezone.utc).isoformat(timespec='seconds')}"
     )
     client = ApiClient(args.api_url, args.timeout)
-    try:
-        client.authenticate_dev()
-    except Exception as error:  # noqa: BLE001
-        print(f"Не удалось выполнить dev-auth: {error}", file=sys.stderr)
-        return 1
+    live_mode = args.token is not None
+    if live_mode:
+        token = args.token.strip()
+        if token.lower().startswith("bearer "):
+            token = token[7:].strip()
+        if not token:
+            print("Пустой JWT в --token.", file=sys.stderr)
+            return 2
+        client.token = token
+        print("Аутентификация: JWT из --token (Production/Live-режим).")
+    else:
+        try:
+            client.authenticate_dev()
+        except Exception as error:  # noqa: BLE001
+            print(
+                f"Не удалось выполнить dev-auth (для Production используйте --token): {error}",
+                file=sys.stderr,
+            )
+            return 1
 
     failures: list[str] = []
     dashboards_ok, dashboard_failures = run_dashboard_load(client, args)
@@ -321,7 +390,8 @@ def main() -> int:
         if not report_ok:
             failures.append(report_error or "XLSX-отчёт не прошёл порог")
     if not args.skip_ai:
-        ai_ok, _, ai_error = run_ai_check(client)
+        require_no_fallback = live_mode and not args.allow_ai_fallback
+        ai_ok, _, ai_error = run_ai_check(client, require_no_fallback=require_no_fallback)
         if not ai_ok:
             failures.append(ai_error or "AI-ответ не прошёл порог")
 

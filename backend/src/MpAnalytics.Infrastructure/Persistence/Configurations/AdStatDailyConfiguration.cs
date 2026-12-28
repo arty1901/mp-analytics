@@ -85,5 +85,7 @@ public sealed class AdStatDailyConfiguration : IEntityTypeConfiguration<AdStatDa
             .HasDatabaseName("ix_ad_stats_daily_account_date");
         builder.HasIndex(stat => new { stat.StatDate, stat.Marketplace })
             .HasDatabaseName("ix_ad_stats_daily_date_marketplace");
+        builder.HasIndex(stat => new { stat.AccountId, stat.UpdatedAt })
+            .HasDatabaseName("ix_ad_stats_daily_account_updated_at");
     }
 }

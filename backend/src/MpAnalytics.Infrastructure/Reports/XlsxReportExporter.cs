@@ -13,6 +13,7 @@ public sealed class XlsxReportExporter : IReportExporter
     private const string PercentFormat = "0.00";
     private const string DateFormat = "dd.MM.yyyy";
     private const string DateTimeFormat = "dd.MM.yyyy HH:mm";
+    private const int MaxAutoFitRows = 200;
     private const string SummaryNote =
         "Сводка P&L показывает валовую прибыль (GMV − COGS); комиссии, логистика и unit-экономика — в отчёте «Финансы».";
 
@@ -185,7 +186,7 @@ public sealed class XlsxReportExporter : IReportExporter
         WritePercentRow(sheet, 14, "Заказ → выкуп, %", current.OrderToBuyoutPercent, previous.OrderToBuyoutPercent);
         WritePercentRow(sheet, 15, "Сквозная конверсия, %", current.OverallConversionPercent, previous.OverallConversionPercent);
 
-        sheet.Columns(1, 3).AdjustToContents();
+        AutoFitColumns(sheet, 3);
     }
 
     private static void WriteFunnelSkuSheet(IXLWorksheet sheet, FunnelMetricsResult result)
@@ -225,7 +226,7 @@ public sealed class XlsxReportExporter : IReportExporter
             row++;
         }
 
-        sheet.Columns(1, headers.Length).AdjustToContents();
+        AutoFitColumns(sheet, headers.Length);
     }
 
     private static void WriteFunnelDaySheet(IXLWorksheet sheet, FunnelMetricsResult result)
@@ -244,7 +245,7 @@ public sealed class XlsxReportExporter : IReportExporter
             row++;
         }
 
-        sheet.Columns(1, headers.Length).AdjustToContents();
+        AutoFitColumns(sheet, headers.Length);
     }
 
     private static void WriteReviewsSheet(
@@ -291,7 +292,7 @@ public sealed class XlsxReportExporter : IReportExporter
         SetInteger(sheet.Cell("B25"), distribution.Two);
         sheet.Cell("A26").Value = "1★";
         SetInteger(sheet.Cell("B26"), distribution.One);
-        sheet.Columns(1, 3).AdjustToContents();
+        AutoFitColumns(sheet, 3);
     }
 
     private static void WriteReviewsThemesSheet(IXLWorksheet sheet, ReviewsMetricsResult result)
@@ -309,7 +310,7 @@ public sealed class XlsxReportExporter : IReportExporter
             row++;
         }
 
-        sheet.Columns(1, headers.Length).AdjustToContents();
+        AutoFitColumns(sheet, headers.Length);
     }
 
     private static void WriteReviewsSkuSheet(IXLWorksheet sheet, ReviewsMetricsResult result)
@@ -347,7 +348,7 @@ public sealed class XlsxReportExporter : IReportExporter
             row++;
         }
 
-        sheet.Columns(1, headers.Length).AdjustToContents();
+        AutoFitColumns(sheet, headers.Length);
     }
 
     private static void WriteReviewsDaySheet(IXLWorksheet sheet, ReviewsMetricsResult result)
@@ -366,7 +367,7 @@ public sealed class XlsxReportExporter : IReportExporter
             row++;
         }
 
-        sheet.Columns(1, headers.Length).AdjustToContents();
+        AutoFitColumns(sheet, headers.Length);
     }
 
     private static void WriteReviewSamplesSheet(IXLWorksheet sheet, ReviewsMetricsResult result)
@@ -396,7 +397,7 @@ public sealed class XlsxReportExporter : IReportExporter
             row++;
         }
 
-        sheet.Columns(1, headers.Length).AdjustToContents();
+        AutoFitColumns(sheet, headers.Length);
     }
 
     private static void WriteSearchSheet(
@@ -421,7 +422,7 @@ public sealed class XlsxReportExporter : IReportExporter
         WritePercentRow(sheet, 14, "Клик → заказ, %", current.ClickToOrderPercent, previous.ClickToOrderPercent);
         WritePercentRow(sheet, 15, "Доля заказов из поиска, %", current.OrderSharePercent, previous.OrderSharePercent);
         WriteDecimalRow(sheet, 16, "Средняя позиция", current.AveragePosition, previous.AveragePosition);
-        sheet.Columns(1, 3).AdjustToContents();
+        AutoFitColumns(sheet, 3);
     }
 
     private static void WriteSearchQuerySheet(IXLWorksheet sheet, SearchMetricsResult result)
@@ -453,7 +454,7 @@ public sealed class XlsxReportExporter : IReportExporter
             row++;
         }
 
-        sheet.Columns(1, headers.Length).AdjustToContents();
+        AutoFitColumns(sheet, headers.Length);
     }
 
     private static void WriteSearchSkuSheet(IXLWorksheet sheet, SearchMetricsResult result)
@@ -496,7 +497,7 @@ public sealed class XlsxReportExporter : IReportExporter
             row++;
         }
 
-        sheet.Columns(1, headers.Length).AdjustToContents();
+        AutoFitColumns(sheet, headers.Length);
     }
 
     private static void WriteSearchDaySheet(IXLWorksheet sheet, SearchMetricsResult result)
@@ -515,7 +516,7 @@ public sealed class XlsxReportExporter : IReportExporter
             row++;
         }
 
-        sheet.Columns(1, headers.Length).AdjustToContents();
+        AutoFitColumns(sheet, headers.Length);
     }
 
     private static void WriteFinanceSheet(
@@ -587,7 +588,7 @@ public sealed class XlsxReportExporter : IReportExporter
             row++;
         }
 
-        sheet.Columns(1, 3).AdjustToContents();
+        AutoFitColumns(sheet, 3);
     }
 
     private static void WriteFinanceSkuSheet(IXLWorksheet sheet, FinanceMetricsResult result)
@@ -645,7 +646,7 @@ public sealed class XlsxReportExporter : IReportExporter
             row++;
         }
 
-        sheet.Columns(1, headers.Length).AdjustToContents();
+        AutoFitColumns(sheet, headers.Length);
     }
 
     private static void WriteFinanceOperationSheet(IXLWorksheet sheet, FinanceMetricsResult result)
@@ -675,7 +676,7 @@ public sealed class XlsxReportExporter : IReportExporter
             row++;
         }
 
-        sheet.Columns(1, headers.Length).AdjustToContents();
+        AutoFitColumns(sheet, headers.Length);
     }
 
     private static void WriteFinanceDaySheet(IXLWorksheet sheet, FinanceMetricsResult result)
@@ -707,7 +708,7 @@ public sealed class XlsxReportExporter : IReportExporter
             row++;
         }
 
-        sheet.Columns(1, headers.Length).AdjustToContents();
+        AutoFitColumns(sheet, headers.Length);
     }
 
     private static void WriteSuppliesSheet(
@@ -758,7 +759,7 @@ public sealed class XlsxReportExporter : IReportExporter
             row++;
         }
 
-        sheet.Columns(1, 5).AdjustToContents();
+        AutoFitColumns(sheet, 5);
     }
 
     private static void WriteSuppliesWarehouseSheet(IXLWorksheet sheet, SuppliesMetricsResult result)
@@ -786,7 +787,7 @@ public sealed class XlsxReportExporter : IReportExporter
             row++;
         }
 
-        sheet.Columns(1, headers.Length).AdjustToContents();
+        AutoFitColumns(sheet, headers.Length);
     }
 
     private static void WriteSuppliesListSheet(IXLWorksheet sheet, SuppliesMetricsResult result)
@@ -826,7 +827,7 @@ public sealed class XlsxReportExporter : IReportExporter
             row++;
         }
 
-        sheet.Columns(1, headers.Length).AdjustToContents();
+        AutoFitColumns(sheet, headers.Length);
     }
 
     private static void WriteSuppliesDaySheet(IXLWorksheet sheet, SuppliesMetricsResult result)
@@ -845,7 +846,7 @@ public sealed class XlsxReportExporter : IReportExporter
             row++;
         }
 
-        sheet.Columns(1, headers.Length).AdjustToContents();
+        AutoFitColumns(sheet, headers.Length);
     }
 
     private static void WritePricesSheet(
@@ -886,7 +887,7 @@ public sealed class XlsxReportExporter : IReportExporter
             sheet.Cell("A19").Style.Font.Italic = true;
         }
 
-        sheet.Columns(1, 2).AdjustToContents();
+        AutoFitColumns(sheet, 2);
     }
 
     private static void WritePricesProductSheet(IXLWorksheet sheet, PricesMetricsResult result)
@@ -930,7 +931,7 @@ public sealed class XlsxReportExporter : IReportExporter
             row++;
         }
 
-        sheet.Columns(1, headers.Length).AdjustToContents();
+        AutoFitColumns(sheet, headers.Length);
     }
 
     private static void WritePricesDaySheet(IXLWorksheet sheet, PricesMetricsResult result)
@@ -954,7 +955,7 @@ public sealed class XlsxReportExporter : IReportExporter
             row++;
         }
 
-        sheet.Columns(1, headers.Length).AdjustToContents();
+        AutoFitColumns(sheet, headers.Length);
     }
 
     private static void WriteSummarySheet(
@@ -1030,7 +1031,7 @@ public sealed class XlsxReportExporter : IReportExporter
             row++;
         }
 
-        sheet.Columns(1, 10).AdjustToContents();
+        AutoFitColumns(sheet, 10);
         sheet.Cell(row + 1, 1).Value = SummaryNote;
         sheet.Cell(row + 1, 1).Style.Font.Italic = true;
     }
@@ -1083,7 +1084,7 @@ public sealed class XlsxReportExporter : IReportExporter
             sheet.Cell("A22").Style.Font.Italic = true;
         }
 
-        sheet.Columns(1, 2).AdjustToContents();
+        AutoFitColumns(sheet, 2);
     }
 
     private static void WriteAssortmentSkuSheet(IXLWorksheet sheet, AssortmentMetricsResult result)
@@ -1131,7 +1132,7 @@ public sealed class XlsxReportExporter : IReportExporter
             row++;
         }
 
-        sheet.Columns(1, headers.Length).AdjustToContents();
+        AutoFitColumns(sheet, headers.Length);
     }
 
     private static void WriteAssortmentDaySheet(IXLWorksheet sheet, AssortmentMetricsResult result)
@@ -1149,7 +1150,7 @@ public sealed class XlsxReportExporter : IReportExporter
             row++;
         }
 
-        sheet.Columns(1, headers.Length).AdjustToContents();
+        AutoFitColumns(sheet, headers.Length);
     }
 
     private static void WriteStocksSheet(
@@ -1194,7 +1195,7 @@ public sealed class XlsxReportExporter : IReportExporter
             sheet.Cell("A19").Style.Font.Italic = true;
         }
 
-        sheet.Columns(1, 2).AdjustToContents();
+        AutoFitColumns(sheet, 2);
     }
 
     private static void WriteWarehouseSheet(IXLWorksheet sheet, StocksMetricsResult result)
@@ -1222,7 +1223,7 @@ public sealed class XlsxReportExporter : IReportExporter
             row++;
         }
 
-        sheet.Columns(1, headers.Length).AdjustToContents();
+        AutoFitColumns(sheet, headers.Length);
     }
 
     private static void WriteStocksSkuSheet(IXLWorksheet sheet, StocksMetricsResult result)
@@ -1266,7 +1267,7 @@ public sealed class XlsxReportExporter : IReportExporter
             row++;
         }
 
-        sheet.Columns(1, headers.Length).AdjustToContents();
+        AutoFitColumns(sheet, headers.Length);
     }
 
     private static void WriteStocksDaySheet(IXLWorksheet sheet, StocksMetricsResult result)
@@ -1292,7 +1293,7 @@ public sealed class XlsxReportExporter : IReportExporter
             row++;
         }
 
-        sheet.Columns(1, headers.Length).AdjustToContents();
+        AutoFitColumns(sheet, headers.Length);
     }
 
     private static void WriteAdsSheet(IXLWorksheet sheet, ReportDocument document, AdsMetricsResult result)
@@ -1321,7 +1322,7 @@ public sealed class XlsxReportExporter : IReportExporter
         WriteDecimalRow(sheet, 16, "ROAS", current.Roas, previous.Roas);
         WriteMoneyRow(sheet, 17, "GMV выкупленный, ₽", result.GmvBought, result.PreviousGmvBought);
 
-        sheet.Columns(1, 3).AdjustToContents();
+        AutoFitColumns(sheet, 3);
     }
 
     private static void WriteCampaignSheet(IXLWorksheet sheet, AdsMetricsResult result)
@@ -1363,7 +1364,7 @@ public sealed class XlsxReportExporter : IReportExporter
             row++;
         }
 
-        sheet.Columns(1, headers.Length).AdjustToContents();
+        AutoFitColumns(sheet, headers.Length);
     }
 
     private static void WriteAdsSkuSheet(IXLWorksheet sheet, AdsMetricsResult result)
@@ -1403,7 +1404,7 @@ public sealed class XlsxReportExporter : IReportExporter
             row++;
         }
 
-        sheet.Columns(1, headers.Length).AdjustToContents();
+        AutoFitColumns(sheet, headers.Length);
     }
 
     private static void WriteAdsDaySheet(IXLWorksheet sheet, AdsMetricsResult result)
@@ -1431,7 +1432,7 @@ public sealed class XlsxReportExporter : IReportExporter
             row++;
         }
 
-        sheet.Columns(1, headers.Length).AdjustToContents();
+        AutoFitColumns(sheet, headers.Length);
     }
 
     private static void WriteSkuSheet(IXLWorksheet sheet, SummaryMetricsResult metrics)
@@ -1474,7 +1475,7 @@ public sealed class XlsxReportExporter : IReportExporter
             row++;
         }
 
-        sheet.Columns(1, headers.Length).AdjustToContents();
+        AutoFitColumns(sheet, headers.Length);
     }
 
     private static void WriteDaySheet(IXLWorksheet sheet, SummaryMetricsResult metrics)
@@ -1508,7 +1509,7 @@ public sealed class XlsxReportExporter : IReportExporter
             row++;
         }
 
-        sheet.Columns(1, headers.Length).AdjustToContents();
+        AutoFitColumns(sheet, headers.Length);
     }
 
     private static void WriteCategorySheet(IXLWorksheet sheet, SummaryMetricsResult metrics)
@@ -1541,7 +1542,7 @@ public sealed class XlsxReportExporter : IReportExporter
             row++;
         }
 
-        sheet.Columns(1, headers.Length).AdjustToContents();
+        AutoFitColumns(sheet, headers.Length);
     }
 
     private static void WriteDocumentHeader(IXLWorksheet sheet, string title, ReportDocument document)
@@ -1647,6 +1648,12 @@ public sealed class XlsxReportExporter : IReportExporter
         sheet.Cell(row, 1).Value = label;
         sheet.Cell(row, 2).Value = BoolLabel(current);
         sheet.Cell(row, 3).Value = BoolLabel(previous);
+    }
+
+    private static void AutoFitColumns(IXLWorksheet sheet, int columnCount)
+    {
+        var lastRow = sheet.LastRowUsed()?.RowNumber() ?? 1;
+        sheet.Columns(1, columnCount).AdjustToContents(1, Math.Min(lastRow, MaxAutoFitRows));
     }
 
     private static void WriteHeaderRow(IXLWorksheet sheet, int row, string[] headers)

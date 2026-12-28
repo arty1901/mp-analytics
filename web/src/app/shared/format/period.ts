@@ -39,6 +39,10 @@ export function periodValidationError(
   range: Pick<PeriodRange, 'from' | 'to'>,
   today: string = moscowToday(),
 ): string | null {
+  if (!range.from.trim() || !range.to.trim()) {
+    return 'Укажите даты начала и окончания периода';
+  }
+
   const fromMs = parseIsoDate(range.from);
   const toMs = parseIsoDate(range.to);
   if (fromMs === null || toMs === null) {
@@ -63,6 +67,14 @@ export function periodValidationError(
 
 export function isPeriodRangeValid(range: Pick<PeriodRange, 'from' | 'to'>): boolean {
   return periodValidationError(range) === null;
+}
+
+export function millisecondsUntilNextMoscowMidnight(now: Date = new Date()): number {
+  const moscow = new Date(now.getTime() + MOSCOW_OFFSET_MS);
+  const nextMidnightUtc =
+    Date.UTC(moscow.getUTCFullYear(), moscow.getUTCMonth(), moscow.getUTCDate() + 1) -
+    MOSCOW_OFFSET_MS;
+  return Math.max(1_000, nextMidnightUtc - now.getTime());
 }
 
 function parseIsoDate(value: string): number | null {

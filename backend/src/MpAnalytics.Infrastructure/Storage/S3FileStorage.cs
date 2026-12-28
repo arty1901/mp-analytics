@@ -1,4 +1,5 @@
 using System.Net;
+using System.Runtime.InteropServices;
 using Amazon.Runtime;
 using Amazon.S3;
 using Amazon.S3.Model;
@@ -59,7 +60,7 @@ public sealed class S3FileStorage : IFileStorage, IDisposable
     {
         try
         {
-            using var stream = new MemoryStream(content.ToArray(), writable: false);
+            using var stream = CreateReadOnlyStream(content);
             await client.PutObjectAsync(
                 new PutObjectRequest
                 {
@@ -172,6 +173,22 @@ public sealed class S3FileStorage : IFileStorage, IDisposable
     {
         client.Dispose();
         presignClient.Dispose();
+    }
+
+    private static MemoryStream CreateReadOnlyStream(ReadOnlyMemory<byte> content)
+    {
+        if (MemoryMarshal.TryGetArray(content, out ArraySegment<byte> segment)
+            && segment.Array is not null)
+        {
+            return new MemoryStream(
+                segment.Array,
+                segment.Offset,
+                segment.Count,
+                writable: false,
+                publiclyVisible: false);
+        }
+
+        return new MemoryStream(content.ToArray(), writable: false);
     }
 
     private static AmazonS3Config CreateClientConfig(string endpoint, string region)

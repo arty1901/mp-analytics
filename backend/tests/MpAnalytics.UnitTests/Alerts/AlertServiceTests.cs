@@ -56,7 +56,15 @@ public sealed class AlertServiceTests
         Assert.Contains(summary.Events, item =>
             item.Type == AlertRuleTypes.RatingLow && item.TriggerValue == 1.5m);
         Assert.Contains(summary.Events, item =>
-            item.Type == AlertRuleTypes.Fine && item.TriggerValue == 200m);
+            item.Type == AlertRuleTypes.Fine
+            && item.TriggerValue == 200m
+            && item.Severity == "critical");
+        Assert.Contains(summary.Events, item =>
+            item.Type == AlertRuleTypes.SyncFailure
+            && item.Severity == "critical");
+        Assert.All(
+            summary.Events.Where(item => item.Type is not (AlertRuleTypes.Fine or AlertRuleTypes.SyncFailure)),
+            item => Assert.Equal("warning", item.Severity));
         Assert.Equal(2, harness.SyncRuns.FailedCount);
         Assert.Equal(MoscowTime.DayStartUtc(new DateOnly(2026, 12, 21)), harness.SyncRuns.LastSince);
 
@@ -119,9 +127,54 @@ public sealed class AlertServiceTests
     }
 
     [Fact]
+    public async Task CheckAsync_WhenRuleEvaluationFails_CountsErrorAndContinues()
+    {
+        var harness = AlertHarness.Create(Now, ProductA);
+        harness.SyncRuns.ThrowOnCount = true;
+        var syncRule = await harness.Service.CreateRuleAsync(
+            Input(type: AlertRuleTypes.SyncFailure, threshold: 2m),
+            null,
+            CancellationToken.None);
+        var priceRule = await harness.Service.CreateRuleAsync(
+            Input(type: AlertRuleTypes.PriceLow, threshold: 500m),
+            null,
+            CancellationToken.None);
+        Assert.Equal(AlertRuleSaveStatus.Created, syncRule.Status);
+        Assert.Equal(AlertRuleSaveStatus.Created, priceRule.Status);
+
+        var summary = await harness.Service.CheckAsync(CancellationToken.None);
+
+        Assert.Equal(2, summary.RulesChecked);
+        Assert.Equal(1, summary.Errors);
+        Assert.Equal(1, summary.Triggered);
+        var alertEvent = Assert.Single(summary.Events);
+        Assert.Equal(AlertRuleTypes.PriceLow, alertEvent.Type);
+    }
+
+    [Fact]
+    public async Task CheckAsync_WhenSavingTriggerFails_DoesNotDeliverAlert()
+    {
+        var harness = AlertHarness.Create(Now, ProductA);
+        harness.Allowlist.ActiveRecipients.Add(AllowedUser.Create("user1", 111, Now));
+        var created = await harness.Service.CreateRuleAsync(
+            Input(type: AlertRuleTypes.Oos, threshold: 2m, chatId: 111),
+            null,
+            CancellationToken.None);
+        Assert.Equal(AlertRuleSaveStatus.Created, created.Status);
+        harness.Repository.SaveException = new InvalidOperationException("save failed");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => harness.Service.CheckAsync(CancellationToken.None));
+
+        Assert.Empty(harness.Messenger.Messages);
+        Assert.Null(Assert.Single(harness.Repository.Events).DeliveredAt);
+    }
+
+    [Fact]
     public async Task RuleCrud_ValidatesInputAndSupportsCreateUpdateDelete()
     {
         var harness = AlertHarness.Create(Now, ProductA);
+        harness.Allowlist.ActiveRecipients.Add(AllowedUser.Create("recipient", 777, Now));
         var invalidType = await harness.Service.CreateRuleAsync(
             Input(type: "unknown"),
             null,
@@ -208,6 +261,34 @@ public sealed class AlertServiceTests
         Assert.True(await harness.Service.DeleteRuleAsync(rule.Id, CancellationToken.None));
         Assert.False(await harness.Service.DeleteRuleAsync(rule.Id, CancellationToken.None));
         Assert.Empty(await harness.Service.ListRulesAsync(CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task RuleCrud_RejectsChatIdOutsideActiveAllowlist()
+    {
+        var harness = AlertHarness.Create(Now, ProductA);
+        harness.Allowlist.ActiveRecipients.Add(AllowedUser.Create("inactive", 888, Now, isActive: false));
+
+        var unknown = await harness.Service.CreateRuleAsync(
+            Input(type: AlertRuleTypes.Oos, chatId: 999),
+            null,
+            CancellationToken.None);
+        var inactive = await harness.Service.CreateRuleAsync(
+            Input(type: AlertRuleTypes.Oos, chatId: 888),
+            null,
+            CancellationToken.None);
+        var allowedHarness = AlertHarness.Create(Now, ProductA);
+        var unknownUpdate = await allowedHarness.Service.CreateRuleAsync(
+            Input(type: AlertRuleTypes.Oos, chatId: 999),
+            null,
+            CancellationToken.None);
+
+        Assert.Equal(AlertRuleSaveStatus.Invalid, unknown.Status);
+        Assert.Equal("Получатель не найден среди активных пользователей allowlist", unknown.Error);
+        Assert.Equal(AlertRuleSaveStatus.Invalid, inactive.Status);
+        Assert.Equal(AlertRuleSaveStatus.Invalid, unknownUpdate.Status);
+        Assert.Empty(harness.Repository.Rules);
+        Assert.Empty(allowedHarness.Repository.Rules);
     }
 
     [Fact]
@@ -541,10 +622,14 @@ public sealed class AlertServiceTests
                 .Take(limit)
                 .ToList());
 
+        public Exception? SaveException { get; set; }
+
         public void AddEvent(AlertEvent alertEvent) => Events.Add(alertEvent);
 
         public Task SaveChangesAsync(CancellationToken cancellationToken)
-            => Task.CompletedTask;
+            => SaveException is null
+                ? Task.CompletedTask
+                : Task.FromException(SaveException);
     }
 
     internal sealed class FakeMetricsRepository(MetricsFacts facts) : IMetricsRepository
@@ -611,6 +696,8 @@ public sealed class AlertServiceTests
     {
         public int FailedCount { get; set; }
 
+        public bool ThrowOnCount { get; set; }
+
         public DateTimeOffset? LastSince { get; private set; }
 
         public Marketplace? LastMarketplace { get; private set; }
@@ -622,6 +709,11 @@ public sealed class AlertServiceTests
         {
             LastSince = since;
             LastMarketplace = marketplace;
+            if (ThrowOnCount)
+            {
+                throw new InvalidOperationException("evaluation failed");
+            }
+
             return Task.FromResult(FailedCount);
         }
 

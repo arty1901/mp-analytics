@@ -34,6 +34,7 @@ import {
   type SortValue,
   type TableSortState,
 } from '../../shared/format/table-sort';
+import { createTablePager, ShowMore } from '../../shared/show-more/show-more';
 import { marketplaceLabel, reportMarketplace, shortDate, uniqueOptions } from './dashboard-helpers';
 
 type FinanceSortKey =
@@ -73,6 +74,7 @@ type FinanceSortKey =
     MoneyPipe,
     PercentPipe,
     RouterLink,
+    ShowMore,
   ],
   templateUrl: './finance-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -124,6 +126,12 @@ export class FinancePage {
     sortTableRows(this.data()?.bySku ?? [], this.sort(), (row, key) =>
       this.sortAccessors[key](row),
     ),
+  );
+  protected readonly bySkuPager = createTablePager();
+  protected readonly operationsPager = createTablePager();
+  protected readonly visibleBySku = computed(() => this.bySkuPager.slice(this.sortedBySku()));
+  protected readonly visibleOperations = computed(() =>
+    this.operationsPager.slice(this.data()?.operations ?? []),
   );
   protected readonly ariaSort = (key: FinanceSortKey) => ariaSortFor(this.sort(), key);
   protected readonly sortIndicator = (key: FinanceSortKey) => sortIndicatorFor(this.sort(), key);
@@ -188,6 +196,8 @@ export class FinancePage {
           this.data.set(null);
           this.error.set(null);
           this.exportError.set(null);
+          this.bySkuPager.reset();
+          this.operationsPager.reset();
           if (!isPeriodRangeValid(period)) {
             this.loading.set(false);
             return EMPTY;

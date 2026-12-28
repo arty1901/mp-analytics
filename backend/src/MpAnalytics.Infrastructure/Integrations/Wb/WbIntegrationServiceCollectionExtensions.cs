@@ -12,7 +12,8 @@ public static class WbIntegrationServiceCollectionExtensions
 {
     public static IServiceCollection AddWbIntegration(
         this IServiceCollection services,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        bool isProduction = false)
     {
         services.AddOptions<WbOptions>()
             .Bind(configuration.GetSection(WbOptions.SectionName))
@@ -20,12 +21,15 @@ public static class WbIntegrationServiceCollectionExtensions
                 options => IsSupportedMode(options.Mode),
                 "Integrations:Wb:Mode must be either Mock or Live.")
             .Validate(
-                options => IsAbsoluteHttpUrl(options.ContentBaseUrl)
-                    && IsAbsoluteHttpUrl(options.PricesBaseUrl)
-                    && IsAbsoluteHttpUrl(options.StatisticsBaseUrl)
-                    && IsAbsoluteHttpUrl(options.CommonBaseUrl)
-                    && IsAbsoluteHttpUrl(options.AdvertBaseUrl),
-                "Integrations:Wb base URLs must be absolute http(s) URLs.")
+                options => !isProduction || !options.IsMock,
+                "Integrations:Wb:Mode=Live is required in Production.")
+            .Validate(
+                options => IsAbsoluteHttpUrl(options.ContentBaseUrl, isProduction)
+                    && IsAbsoluteHttpUrl(options.PricesBaseUrl, isProduction)
+                    && IsAbsoluteHttpUrl(options.StatisticsBaseUrl, isProduction)
+                    && IsAbsoluteHttpUrl(options.CommonBaseUrl, isProduction)
+                    && IsAbsoluteHttpUrl(options.AdvertBaseUrl, isProduction),
+                "Integrations:Wb base URLs must be absolute http(s) URLs (https in Production).")
             .Validate(
                 options => options.RequestTimeout > TimeSpan.Zero,
                 "Integrations:Wb:RequestTimeout must be positive.")
@@ -78,7 +82,8 @@ public static class WbIntegrationServiceCollectionExtensions
         => string.Equals(mode, WbOptions.MockMode, StringComparison.OrdinalIgnoreCase)
             || string.Equals(mode, WbOptions.LiveMode, StringComparison.OrdinalIgnoreCase);
 
-    private static bool IsAbsoluteHttpUrl(string? value)
+    private static bool IsAbsoluteHttpUrl(string? value, bool requireHttps)
         => Uri.TryCreate(value, UriKind.Absolute, out var uri)
-            && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
+            && (uri.Scheme == Uri.UriSchemeHttps
+                || (!requireHttps && uri.Scheme == Uri.UriSchemeHttp));
 }

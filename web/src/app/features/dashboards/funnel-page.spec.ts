@@ -45,9 +45,9 @@ describe('FunnelPage', () => {
     expect(askUrl.searchParams.get('to')).toBe('2026-12-28');
     expect(text).toContain('29.11.2026 – 28.12.2026');
     expect(text).toContain('1\u00A0000');
-    expect(text).toContain('20,00%');
-    expect(text).toContain('4,00%');
-    expect(text).toContain('+33,3%');
+    expect(text).toContain('20,00\u00A0%');
+    expect(text).toContain('4,00\u00A0%');
+    expect(text).toContain('+33,3\u00A0%');
     expect(text).toContain('TSH-BASIC-01');
     expect(text).toContain('Футболка базовая');
     expect(context.createChart).toHaveBeenCalledTimes(1);

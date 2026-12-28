@@ -6,6 +6,7 @@
       [from]="period().from"
       [to]="period().to"
       [marketplace]="marketplace() || null"
+      [warehouse]="warehouse()"
     />
   </div>
 
@@ -251,7 +252,7 @@
                   </tr>
                 </thead>
                 <tbody>
-                  @for (row of current.supplies; track row.marketplace + ':' + row.number) {
+                  @for (row of visibleSupplies(); track row.marketplace + ':' + row.number) {
                     <tr>
                       <td>{{ marketplaceLabel(row.marketplace) }}</td>
                       <td class="cell-ellipsis" [title]="row.number">{{ row.number }}</td>
@@ -272,6 +273,12 @@
                 </tbody>
               </table>
             </div>
+            <app-show-more
+              [shown]="supplyPager.shown()"
+              [total]="current.supplies.length"
+              [step]="supplyPager.step"
+              (showMore)="supplyPager.showMore()"
+            />
           </mat-card-content>
         </mat-card>
       }

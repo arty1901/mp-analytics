@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using MpAnalytics.Core.Analytics;
+using MpAnalytics.Core.Metrics;
 
 namespace MpAnalytics.Infrastructure.Integrations.Common;
 
@@ -394,7 +395,7 @@ internal static class AnalyticsJsonParser
 
                 if (DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var parsed))
                 {
-                    return DateOnly.FromDateTime(parsed.UtcDateTime);
+                    return MoscowTime.ToDate(parsed);
                 }
             }
         }

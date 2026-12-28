@@ -19,4 +19,10 @@ describe('problemTitle', () => {
       'Не удалось выполнить запрос. Попробуйте ещё раз.',
     );
   });
+
+  it('explains network failures when the status is 0', () => {
+    expect(
+      problemTitle(new HttpErrorResponse({ status: 0, error: new ProgressEvent('error') })),
+    ).toBe('Нет соединения с сервером. Проверьте подключение и попробуйте ещё раз.');
+  });
 });

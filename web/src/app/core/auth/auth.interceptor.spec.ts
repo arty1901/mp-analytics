@@ -79,6 +79,68 @@ describe('authInterceptor', () => {
     request.flush(authPayload('new-token'));
   });
 
+  it('attaches the token to same-origin absolute API URLs only', () => {
+    setSession('old-token');
+    const apiUrl = `${window.location.origin}/api/v1/dashboard/summary`;
+
+    http.get(apiUrl).subscribe();
+
+    const request = httpMock.expectOne(apiUrl);
+    expect(request.request.headers.get('Authorization')).toBe('Bearer old-token');
+    request.flush({});
+  });
+
+  it('does not attach the token or reauthenticate for external or non-API URLs', () => {
+    setSession('old-token');
+
+    http.get('https://storage.example.test/reports/file.xlsx').subscribe();
+    http.get('//evil.example.test/api/v1/reports').subscribe();
+    http.get('/assets/config.json').subscribe();
+
+    for (const url of [
+      'https://storage.example.test/reports/file.xlsx',
+      '//evil.example.test/api/v1/reports',
+      '/assets/config.json',
+    ]) {
+      const request = httpMock.expectOne(url);
+      expect(request.request.headers.has('Authorization')).toBe(false);
+      request.flush({});
+    }
+
+    httpMock.expectNone('/api/v1/auth/telegram');
+  });
+
+  it('shares one reauthentication request between parallel 401 responses', () => {
+    setSession('old-token');
+    const results: unknown[] = [];
+
+    http.get('/api/v1/reports').subscribe((value) => results.push(value));
+    http.get('/api/v1/costs').subscribe((value) => results.push(value));
+
+    httpMock
+      .expectOne('/api/v1/reports')
+      .flush({ title: 'Unauthorized' }, { status: 401, statusText: 'Unauthorized' });
+    httpMock
+      .expectOne('/api/v1/costs')
+      .flush({ title: 'Unauthorized' }, { status: 401, statusText: 'Unauthorized' });
+
+    const authRequests = httpMock.match('/api/v1/auth/telegram');
+    expect(authRequests).toHaveLength(1);
+    authRequests[0]!.flush(authPayload('new-token'));
+
+    const retries = httpMock.match(
+      (request) => request.url === '/api/v1/reports' || request.url === '/api/v1/costs',
+    );
+    expect(retries).toHaveLength(2);
+    for (const retry of retries) {
+      expect(retry.request.headers.get('Authorization')).toBe('Bearer new-token');
+      retry.flush({ ok: retry.request.url });
+    }
+
+    expect(results).toHaveLength(2);
+    expect(tokens.token()).toBe('new-token');
+  });
+
   it('reauthenticates once and retries the request after a 401', () => {
     setSession('old-token');
     let result: unknown;

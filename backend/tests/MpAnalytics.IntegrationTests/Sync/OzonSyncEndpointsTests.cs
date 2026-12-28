@@ -428,6 +428,66 @@ public sealed class OzonSyncEndpointsTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task PostOzonSync_WhenOptionalAnalyticsDenied_SkipsStagesAndSucceeds()
+    {
+        using var restrictedFactory = factory.WithWebHostBuilder(builder =>
+        {
+            builder.ConfigureAppConfiguration((_, configuration) =>
+                configuration.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["Sync:Scheduling:Enabled"] = "false",
+                }));
+            builder.ConfigureTestServices(services =>
+            {
+                services.RemoveAll<IOzonClient>();
+                services.RemoveAll<IOzonCredentialsValidator>();
+                services.AddScoped<IOzonClient>(provider =>
+                    new FailingOzonClient(
+                        provider.GetRequiredService<MockOzonClient>(),
+                        failPostings: false,
+                        failAnalytics: true));
+                services.AddScoped<IOzonCredentialsValidator>(provider =>
+                    provider.GetRequiredService<IOzonClient>());
+            });
+        });
+        using var client = restrictedFactory.CreateClient();
+        var accessToken = await WbTestApi.SignInAsDevAsync(client);
+        client.DefaultRequestHeaders.Authorization =
+            new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", accessToken);
+        await OzonTestApi.EnsureOzonCredentialsConfiguredAsync(client);
+        await OzonTestApi.ResetOzonSyncRunsAsync(factory);
+        await OzonTestApi.WaitForIdleAsync(client);
+
+        using var startResponse = await client.PostAsJsonAsync(
+            "/api/v1/sync",
+            new { type = "full", marketplace = "ozon" });
+        Assert.Equal(HttpStatusCode.Accepted, startResponse.StatusCode);
+        using var startBody = JsonDocument.Parse(await startResponse.Content.ReadAsStringAsync());
+        var runId = startBody.RootElement.GetProperty("runId").GetGuid();
+
+        var run = await OzonTestApi.WaitForRunCompletionAsync(client, runId);
+
+        Assert.Equal("succeeded", run.GetProperty("status").GetString());
+        var counts = run.GetProperty("counts");
+        Assert.Equal(12, counts.GetProperty("products").GetInt32());
+        Assert.True(counts.GetProperty("orders").GetInt32() > 0);
+        Assert.True(counts.GetProperty("sales").GetInt32() > 0);
+        foreach (var stage in new[]
+                 {
+                     "funnel",
+                     "reviews",
+                     "questions",
+                     "searchQueries",
+                     "financeOperations",
+                     "supplies",
+                     "competitorPrices",
+                 })
+        {
+            Assert.Equal(0, counts.GetProperty(stage).GetInt32());
+        }
+    }
+
+    [Fact]
     public async Task PostOzonSync_WhenStoredCredentialsAreCorrupted_MarksRunFailedSafely()
     {
         using var client = await OzonTestApi.CreateAuthorizedClientAsync(factory);
@@ -512,8 +572,14 @@ public sealed class OzonSyncEndpointsTests(ApiFactory factory)
         int LatestPrices,
         int LatestStocks);
 
-    private sealed class FailingOzonClient(MockOzonClient inner) : IOzonClient
+    private sealed class FailingOzonClient(
+        MockOzonClient inner,
+        bool failPostings = true,
+        bool failAnalytics = false) : IOzonClient
     {
+        private static OzonApiException AnalyticsDenied()
+            => new(403, "Ozon API request failed with status 403.");
+
         public Task<bool> ValidateCredentialsAsync(
             OzonCredentials credentials,
             CancellationToken cancellationToken)
@@ -554,7 +620,16 @@ public sealed class OzonSyncEndpointsTests(ApiFactory factory)
             int offset,
             int limit,
             CancellationToken cancellationToken)
-            => throw new OzonApiException(503, "Ozon API request failed with status 503.");
+            => failPostings
+                ? throw new OzonApiException(503, "Ozon API request failed with status 503.")
+                : inner.GetPostingsAsync(
+                    credentials,
+                    type,
+                    dateFrom,
+                    dateTo,
+                    offset,
+                    limit,
+                    cancellationToken);
 
         public Task<OzonAdStatsPage> GetAdStatsAsync(
             OzonCredentials credentials,
@@ -568,46 +643,46 @@ public sealed class OzonSyncEndpointsTests(ApiFactory factory)
             DateOnly fromDate,
             DateOnly toDate,
             CancellationToken cancellationToken)
-            => inner.GetFunnelAsync(credentials, fromDate, toDate, cancellationToken);
+            => failAnalytics ? throw AnalyticsDenied() : inner.GetFunnelAsync(credentials, fromDate, toDate, cancellationToken);
 
         public Task<OzonDataPage<ReviewRecord>> GetReviewsAsync(
             OzonCredentials credentials,
             DateTimeOffset fromDate,
             CancellationToken cancellationToken)
-            => inner.GetReviewsAsync(credentials, fromDate, cancellationToken);
+            => failAnalytics ? throw AnalyticsDenied() : inner.GetReviewsAsync(credentials, fromDate, cancellationToken);
 
         public Task<OzonDataPage<QuestionRecord>> GetQuestionsAsync(
             OzonCredentials credentials,
             DateTimeOffset fromDate,
             CancellationToken cancellationToken)
-            => inner.GetQuestionsAsync(credentials, fromDate, cancellationToken);
+            => failAnalytics ? throw AnalyticsDenied() : inner.GetQuestionsAsync(credentials, fromDate, cancellationToken);
 
         public Task<OzonDataPage<SearchQueryRecord>> GetSearchQueriesAsync(
             OzonCredentials credentials,
             DateOnly fromDate,
             DateOnly toDate,
             CancellationToken cancellationToken)
-            => inner.GetSearchQueriesAsync(credentials, fromDate, toDate, cancellationToken);
+            => failAnalytics ? throw AnalyticsDenied() : inner.GetSearchQueriesAsync(credentials, fromDate, toDate, cancellationToken);
 
         public Task<OzonDataPage<FinanceOperationRecord>> GetFinanceOperationsAsync(
             OzonCredentials credentials,
             DateTimeOffset fromDate,
             DateTimeOffset toDate,
             CancellationToken cancellationToken)
-            => inner.GetFinanceOperationsAsync(credentials, fromDate, toDate, cancellationToken);
+            => failAnalytics ? throw AnalyticsDenied() : inner.GetFinanceOperationsAsync(credentials, fromDate, toDate, cancellationToken);
 
         public Task<OzonDataPage<SupplyRecord>> GetSuppliesAsync(
             OzonCredentials credentials,
             DateTimeOffset fromDate,
             DateTimeOffset toDate,
             CancellationToken cancellationToken)
-            => inner.GetSuppliesAsync(credentials, fromDate, toDate, cancellationToken);
+            => failAnalytics ? throw AnalyticsDenied() : inner.GetSuppliesAsync(credentials, fromDate, toDate, cancellationToken);
 
         public Task<OzonDataPage<CompetitorPriceRecord>> GetCompetitorPricesAsync(
             OzonCredentials credentials,
             DateOnly fromDate,
             DateOnly toDate,
             CancellationToken cancellationToken)
-            => inner.GetCompetitorPricesAsync(credentials, fromDate, toDate, cancellationToken);
+            => failAnalytics ? throw AnalyticsDenied() : inner.GetCompetitorPricesAsync(credentials, fromDate, toDate, cancellationToken);
     }
 }

@@ -28,28 +28,27 @@ public sealed class ReportProcessor(
         Guid jobId,
         CancellationToken cancellationToken)
     {
-        var job = await repository.FindByIdAsync(jobId, cancellationToken);
-        if (job is null)
-        {
-            return new ReportExecutionResult(ReportExecutionStatus.NotFound, null, null);
-        }
-
-        if (job.Status != ReportStatus.Queued)
-        {
-            return new ReportExecutionResult(ReportExecutionStatus.Skipped, job, null);
-        }
-
-        var startedAt = timeProvider.GetUtcNow();
-        job.Start(startedAt);
-        await repository.SaveChangesAsync(cancellationToken);
-
+        ReportJob? job = null;
+        string? uploadedKey = null;
         try
         {
+            var startedAt = timeProvider.GetUtcNow();
+            if (!await repository.TryStartAsync(jobId, startedAt, cancellationToken))
+            {
+                var existing = await repository.FindByIdAsync(jobId, CancellationToken.None);
+                return existing is null
+                    ? new ReportExecutionResult(ReportExecutionStatus.NotFound, null, null)
+                    : new ReportExecutionResult(ReportExecutionStatus.Skipped, existing, null);
+            }
+
+            job = await repository.FindByIdAsync(jobId, cancellationToken)
+                ?? throw new InvalidOperationException($"Report job '{jobId}' disappeared after start.");
             var document = await BuildDocumentAsync(job, startedAt, cancellationToken);
             var content = exporter.Export(document);
             var completedAt = timeProvider.GetUtcNow();
             var objectKey = BuildObjectKey(job, completedAt);
             await storage.PutAsync(objectKey, content, ContentType, cancellationToken);
+            uploadedKey = objectKey;
             job.Complete(
                 objectKey,
                 BuildFileName(job),
@@ -59,11 +58,55 @@ public sealed class ReportProcessor(
             await repository.SaveChangesAsync(cancellationToken);
             return new ReportExecutionResult(ReportExecutionStatus.Succeeded, job, content);
         }
+        catch (OperationCanceledException exception) when (cancellationToken.IsCancellationRequested)
+        {
+            await TryFailAsync(
+                jobId,
+                uploadedKey,
+                ReportJob.ShutdownFailureMessage,
+                CancellationToken.None);
+            return new ReportExecutionResult(ReportExecutionStatus.Failed, job, null, exception);
+        }
+        catch (Exception exception)
+        {
+            await TryFailAsync(
+                jobId,
+                uploadedKey,
+                ReportJob.DefaultFailureMessage,
+                CancellationToken.None);
+            return new ReportExecutionResult(ReportExecutionStatus.Failed, job, null, exception);
+        }
+    }
+
+    private async Task TryFailAsync(
+        Guid jobId,
+        string? uploadedKey,
+        string errorMessage,
+        CancellationToken cancellationToken)
+    {
+        if (uploadedKey is not null)
+        {
+            try
+            {
+                await storage.DeleteAsync(uploadedKey, cancellationToken);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                // The database failure is authoritative; orphan cleanup is best-effort.
+            }
+        }
+
+        try
+        {
+            await repository.TryFailAsync(
+                jobId,
+                errorMessage,
+                timeProvider.GetUtcNow(),
+                cancellationToken);
+        }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            job.Fail(ReportJob.DefaultFailureMessage, timeProvider.GetUtcNow());
-            await repository.SaveChangesAsync(CancellationToken.None);
-            return new ReportExecutionResult(ReportExecutionStatus.Failed, job, null, exception);
+            // Preserve the original processing failure result.
         }
     }
 

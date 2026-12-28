@@ -1,3 +1,4 @@
+using MpAnalytics.Core.Audit;
 using MpAnalytics.Core.Metrics;
 using MpAnalytics.Core.Storage;
 
@@ -35,6 +36,7 @@ public sealed class ReportService(
             return new ReportCreateResult(ReportCreateStatus.InvalidFilter, null);
         }
 
+        var now = timeProvider.GetUtcNow();
         var job = ReportJob.Create(
             type,
             request.Marketplace,
@@ -42,12 +44,23 @@ public sealed class ReportService(
             request.PeriodTo,
             request.RequestedBy,
             request.NotifyChatId,
-            timeProvider.GetUtcNow(),
+            now,
             request.Category,
             request.Sku,
             request.Warehouse,
             request.Campaign);
-        await repository.AddAsync(job, cancellationToken);
+        var auditDetails = string.IsNullOrWhiteSpace(request.AuditSource)
+            ? $"type={type}"
+            : $"type={type};source={request.AuditSource.Trim()}";
+        var auditEntry = AuditLogEntry.Create(
+            request.RequestedBy,
+            AuditActions.ReportCreated,
+            now,
+            entityType: "report",
+            entityId: job.Id.ToString(),
+            details: auditDetails,
+            correlationId: request.CorrelationId);
+        await repository.AddAsync(job, cancellationToken, auditEntry);
         if (!queue.TryEnqueue(job.Id))
         {
             job.FailAbandoned(ReportJob.QueueUnavailableFailureMessage, timeProvider.GetUtcNow());

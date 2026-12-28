@@ -86,7 +86,7 @@ public sealed class CostImportService(
         var created = 0;
         var updated = 0;
         var errors = new List<CostImportError>();
-        var tracked = new Dictionary<(string Sku, DateOnly EffectiveFrom), CostHistory>();
+        var parsedRows = new List<ParsedRow>();
         foreach (var row in rawRows)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -94,9 +94,26 @@ public sealed class CostImportService(
             if (parsed.Error is not null)
             {
                 errors.Add(new CostImportError(row.RowNumber, Truncate(row.Sku, 128), parsed.Error));
-                continue;
             }
+            else
+            {
+                parsedRows.Add(parsed);
+            }
+        }
 
+        var skus = parsedRows
+            .Select(row => row.Sku!)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        var existingRows = skus.Count == 0
+            ? []
+            : await costHistoryRepository.GetBySkusAsync(skus, cancellationToken);
+        var existingByKey = existingRows.ToDictionary(
+            row => (row.Sku, row.EffectiveFrom));
+        var tracked = new Dictionary<(string Sku, DateOnly EffectiveFrom), CostHistory>();
+        foreach (var parsed in parsedRows)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
             var key = (parsed.Sku!, parsed.EffectiveFrom);
             if (tracked.TryGetValue(key, out var inFile))
             {
@@ -105,11 +122,7 @@ public sealed class CostImportService(
                 continue;
             }
 
-            var existing = await costHistoryRepository.FindAsync(
-                parsed.Sku!,
-                parsed.EffectiveFrom,
-                cancellationToken);
-            if (existing is not null)
+            if (existingByKey.TryGetValue(key, out var existing))
             {
                 existing.Update(parsed.Cost, parsed.PackagingCost, parsed.OtherCosts, parsed.Note, now);
                 tracked[key] = existing;

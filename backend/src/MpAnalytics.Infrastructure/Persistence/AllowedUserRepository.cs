@@ -14,6 +14,13 @@ public sealed class AllowedUserRepository(AppDbContext dbContext) : IAllowlistRe
             .OrderBy(user => user.Username)
             .ToListAsync(cancellationToken);
 
+    public Task<AllowedUser?> FindByIdAsync(
+        Guid id,
+        CancellationToken cancellationToken)
+        => dbContext.AllowedUsers
+            .AsNoTracking()
+            .FirstOrDefaultAsync(user => user.Id == id, cancellationToken);
+
     public Task<AllowedUser?> FindByTelegramUserIdAsync(
         long telegramUserId,
         CancellationToken cancellationToken)

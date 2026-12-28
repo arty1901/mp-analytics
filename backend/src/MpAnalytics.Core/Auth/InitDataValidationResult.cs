@@ -9,6 +9,7 @@ public enum InitDataValidationError
     InvalidHash,
     MissingAuthDate,
     AuthDateExpired,
+    AuthDateInFuture,
     MissingUser,
     InvalidUser,
 }

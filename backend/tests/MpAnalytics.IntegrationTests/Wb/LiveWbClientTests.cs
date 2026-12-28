@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
@@ -638,17 +637,18 @@ public sealed class LiveWbClientTests
             {
                 Content = new StringContent("[]"),
             });
+        var timeProvider = new RecordingTimeProvider(
+            new DateTimeOffset(2026, 12, 28, 0, 0, 0, TimeSpan.Zero));
         var client = CreateClient(
             handler,
-            options => options.MaxRetries = 1);
-        var stopwatch = Stopwatch.StartNew();
+            options => options.MaxRetries = 1,
+            timeProvider);
 
         var page = await client.GetStocksAsync(Token, DateTimeOffset.UtcNow, CancellationToken.None);
 
-        stopwatch.Stop();
         Assert.Empty(page.Items);
         Assert.Equal(2, handler.RequestCount);
-        Assert.True(stopwatch.Elapsed >= TimeSpan.FromMilliseconds(800), $"Elapsed: {stopwatch.Elapsed}");
+        Assert.Equal([TimeSpan.FromSeconds(1)], timeProvider.Delays);
         Assert.All(handler.AuthorizationHeaders, header => Assert.Equal(Token, header));
     }
 
@@ -798,7 +798,8 @@ public sealed class LiveWbClientTests
 
     private static LiveWbClient CreateClient(
         HttpMessageHandler handler,
-        Action<WbOptions>? configure = null)
+        Action<WbOptions>? configure = null,
+        TimeProvider? timeProvider = null)
     {
         var options = CreateOptions("http://localhost", configure);
         var httpClient = new HttpClient(handler) { Timeout = options.RequestTimeout };
@@ -806,7 +807,7 @@ public sealed class LiveWbClientTests
             httpClient,
             new RecordingRateLimiter(),
             Options.Create(options),
-            TimeProvider.System,
+            timeProvider ?? TimeProvider.System,
             NullLogger<LiveWbClient>.Instance);
     }
 

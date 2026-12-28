@@ -39,8 +39,8 @@ describe('SuppliesPage', () => {
     const askUrl = readAskAiUrl(element, 'dashboards/supplies');
 
     expect(askUrl.searchParams.get('from')).toBe('2026-11-29');
-    expect(text).toContain('93,33%');
-    expect(text).toContain('66,67%');
+    expect(text).toContain('93,33\u00A0%');
+    expect(text).toContain('66,67\u00A0%');
     expect(text).toContain('2,50');
     expect(text).toContain('Коледино');
     expect(text).toContain('SUP-1');

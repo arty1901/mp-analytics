@@ -2,9 +2,11 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  ElementRef,
   computed,
   inject,
   signal,
+  viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
@@ -21,6 +23,8 @@ import { moscowToday } from '../../shared/format/period';
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
 const IMPORTS_LIMIT = 20;
 const TEMPLATE_FILE_NAME = 'cost-import-template.xlsx';
+
+type CostFormField = 'sku' | 'cost' | 'packaging' | 'other' | 'effectiveFrom' | 'note';
 
 @Component({
   selector: 'app-costs-page',
@@ -39,6 +43,10 @@ const TEMPLATE_FILE_NAME = 'cost-import-template.xlsx';
 export class CostsPage {
   private readonly api = inject(CostsApi);
   private readonly destroyRef = inject(DestroyRef);
+  private historyRequestId = 0;
+  private readonly costFormCard = viewChild('costFormCard', { read: ElementRef });
+  private readonly costSkuInput = viewChild<ElementRef<HTMLInputElement>>('costSkuInput');
+  private readonly costValueInput = viewChild<ElementRef<HTMLInputElement>>('costValueInput');
 
   protected readonly costs = signal<CostHistory[]>([]);
   protected readonly costsLoading = signal(false);
@@ -67,6 +75,7 @@ export class CostsPage {
   protected readonly formBusy = signal(false);
   protected readonly formNotice = signal<string | null>(null);
   protected readonly formError = signal<string | null>(null);
+  protected readonly formFieldErrors = signal<Partial<Record<CostFormField, string>>>({});
 
   protected readonly costsCount = computed(() => this.costs().length);
 
@@ -195,7 +204,7 @@ export class CostsPage {
           document.body.appendChild(link);
           link.click();
           link.remove();
-          URL.revokeObjectURL(url);
+          setTimeout(() => URL.revokeObjectURL(url), 0);
         },
         error: (failure: unknown) => {
           this.templateBusy.set(false);
@@ -206,26 +215,32 @@ export class CostsPage {
 
   protected onSkuInput(event: Event): void {
     this.formSku.set((event.target as HTMLInputElement).value);
+    this.clearFieldError('sku');
   }
 
   protected onCostInput(event: Event): void {
     this.formCost.set((event.target as HTMLInputElement).value);
+    this.clearFieldError('cost');
   }
 
   protected onPackagingInput(event: Event): void {
     this.formPackaging.set((event.target as HTMLInputElement).value);
+    this.clearFieldError('packaging');
   }
 
   protected onOtherInput(event: Event): void {
     this.formOther.set((event.target as HTMLInputElement).value);
+    this.clearFieldError('other');
   }
 
   protected onEffectiveFromInput(event: Event): void {
     this.formEffectiveFrom.set((event.target as HTMLInputElement).value);
+    this.clearFieldError('effectiveFrom');
   }
 
   protected onNoteInput(event: Event): void {
     this.formNote.set((event.target as HTMLInputElement).value);
+    this.clearFieldError('note');
   }
 
   protected editCost(cost: CostHistory): void {
@@ -237,6 +252,9 @@ export class CostsPage {
     this.formNote.set(cost.note ?? '');
     this.formNotice.set(null);
     this.formError.set(null);
+    this.formFieldErrors.set({});
+    this.costFormCard()?.nativeElement.scrollIntoView?.({ block: 'start' });
+    this.costSkuInput()?.nativeElement.focus();
   }
 
   protected clearForm(): void {
@@ -248,6 +266,7 @@ export class CostsPage {
     this.formNote.set('');
     this.formNotice.set(null);
     this.formError.set(null);
+    this.formFieldErrors.set({});
   }
 
   protected saveCost(): void {
@@ -255,37 +274,58 @@ export class CostsPage {
       return;
     }
 
+    const errors: Partial<Record<CostFormField, string>> = {};
     const sku = this.formSku().trim();
     if (!sku) {
-      this.formError.set('Укажите SKU');
-      return;
+      errors.sku = 'Укажите SKU';
     }
 
+    const amountError = 'Суммы должны быть неотрицательными, не более 2 знаков после запятой';
     const cost = parseAmount(this.formCost(), false);
     const packagingCost = parseAmount(this.formPackaging(), true);
     const otherCosts = parseAmount(this.formOther(), true);
-    if (cost === null || packagingCost === null || otherCosts === null) {
-      this.formError.set('Суммы должны быть неотрицательными, не более 2 знаков после запятой');
-      return;
+    if (cost === null) {
+      errors.cost = amountError;
+    }
+
+    if (packagingCost === null) {
+      errors.packaging = amountError;
+    }
+
+    if (otherCosts === null) {
+      errors.other = amountError;
     }
 
     const effectiveFrom = this.formEffectiveFrom().trim();
     if (effectiveFrom && !isValidIsoDate(effectiveFrom)) {
-      this.formError.set('Укажите корректную дату начала действия');
+      errors.effectiveFrom = 'Укажите корректную дату начала действия';
+    }
+
+    if (Object.keys(errors).length > 0) {
+      this.formFieldErrors.set(errors);
+      this.formError.set(null);
+      this.formNotice.set(null);
+      if (errors.sku) {
+        this.costSkuInput()?.nativeElement.focus();
+      } else if (errors.cost) {
+        this.costValueInput()?.nativeElement.focus();
+      }
+
       return;
     }
 
     const note = this.formNote().trim();
     const request: SetCostRequest = {
-      cost,
-      packagingCost,
-      otherCosts,
+      cost: cost as number,
+      packagingCost: packagingCost as number,
+      otherCosts: otherCosts as number,
       effectiveFrom: effectiveFrom || null,
       note: note || null,
     };
     this.formBusy.set(true);
     this.formNotice.set(null);
     this.formError.set(null);
+    this.formFieldErrors.set({});
     this.api
       .setCost(sku, request)
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -306,6 +346,7 @@ export class CostsPage {
   }
 
   protected loadSkuHistory(sku: string): void {
+    const requestId = ++this.historyRequestId;
     this.historySku.set(sku);
     this.selectedHistory.set(null);
     this.historyError.set(null);
@@ -315,10 +356,18 @@ export class CostsPage {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (history) => {
+          if (requestId !== this.historyRequestId) {
+            return;
+          }
+
           this.historyLoading.set(false);
           this.selectedHistory.set(history);
         },
         error: (failure: unknown) => {
+          if (requestId !== this.historyRequestId) {
+            return;
+          }
+
           this.historyLoading.set(false);
           this.historyError.set(problemTitle(failure));
         },
@@ -326,10 +375,20 @@ export class CostsPage {
   }
 
   protected closeHistory(): void {
+    this.historyRequestId++;
     this.historySku.set(null);
     this.selectedHistory.set(null);
     this.historyError.set(null);
     this.historyLoading.set(false);
+  }
+
+  private clearFieldError(field: CostFormField): void {
+    const errors = this.formFieldErrors();
+    if (errors[field] !== undefined) {
+      const next = { ...errors };
+      delete next[field];
+      this.formFieldErrors.set(next);
+    }
   }
 
   protected shortId(value: string | null): string {

@@ -29,7 +29,9 @@ public sealed class ReportDeliveryService(
         ArgumentNullException.ThrowIfNull(job);
         ArgumentNullException.ThrowIfNull(content);
 
-        if (job.Status != ReportStatus.Succeeded || job.NotifyChatId is not { } chatId)
+        if (job.Status != ReportStatus.Succeeded
+            || job.NotifyChatId is not { } chatId
+            || job.DeliveredAt is not null)
         {
             return ReportDeliveryOutcome.Skipped;
         }

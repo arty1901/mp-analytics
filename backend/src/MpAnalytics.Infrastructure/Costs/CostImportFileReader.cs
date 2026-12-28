@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.IO.Compression;
 using System.Text;
 using ClosedXML.Excel;
 using MpAnalytics.Core.Costs;
@@ -82,8 +83,42 @@ public sealed class CostImportFileReader : ICostImportFileReader
         return stream.ToArray();
     }
 
+    private static void ValidateXlsxArchive(byte[] content)
+    {
+        try
+        {
+            using var stream = new MemoryStream(content, writable: false);
+            using var archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: false);
+            var entries = 0;
+            long totalUncompressed = 0;
+            foreach (var entry in archive.Entries)
+            {
+                entries++;
+                if (entries > CostImport.MaxZipEntries)
+                {
+                    throw new CostImportFileException("XLSX-файл содержит слишком много вложенных файлов");
+                }
+
+                totalUncompressed += entry.Length;
+                if (totalUncompressed > CostImport.MaxUncompressedBytes)
+                {
+                    throw new CostImportFileException("XLSX-файл слишком большой после распаковки");
+                }
+            }
+        }
+        catch (CostImportFileException)
+        {
+            throw;
+        }
+        catch (InvalidDataException)
+        {
+            throw new CostImportFileException("Не удалось открыть XLSX-файл");
+        }
+    }
+
     private static List<CostImportRawRow> ReadXlsx(byte[] content)
     {
+        ValidateXlsxArchive(content);
         XLWorkbook workbook;
         try
         {
@@ -103,23 +138,23 @@ public sealed class CostImportFileReader : ICostImportFileReader
             }
 
             var lastRow = sheet.LastRowUsed()?.RowNumber() ?? 0;
+            if (lastRow > CostImport.MaxRows + 10)
+            {
+                throw new CostImportFileException($"В файле больше {CostImport.MaxRows} строк");
+            }
+
             HeaderColumns? columns = null;
             var headerRowNumber = -1;
             var scanLimit = Math.Min(lastRow, 10);
+            var lastColumn = Math.Min(
+                sheet.LastColumnUsed()?.ColumnNumber() ?? Headers.Length,
+                CostImport.MaxColumns);
             for (var row = 1; row <= scanLimit; row++)
             {
-                var values = Headers
-                    .Select((_, index) => ReadXlsxCell(sheet.Cell(row, index + 1)))
+                var values = Enumerable
+                    .Range(1, lastColumn)
+                    .Select(column => ReadXlsxCell(sheet.Cell(row, column)))
                     .ToList();
-                var maxColumn = sheet.LastColumnUsed()?.ColumnNumber() ?? Headers.Length;
-                if (maxColumn > Headers.Length)
-                {
-                    for (var column = Headers.Length; column < maxColumn; column++)
-                    {
-                        values.Add(ReadXlsxCell(sheet.Cell(row, column + 1)));
-                    }
-                }
-
                 columns = FindHeader(values);
                 if (columns is not null)
                 {
@@ -200,6 +235,10 @@ public sealed class CostImportFileReader : ICostImportFileReader
         var text = DecodeCsv(content);
         var delimiter = DetectDelimiter(text);
         var records = ParseCsvRecords(text, delimiter);
+        if (records.Count > CostImport.MaxRows + 20)
+        {
+            throw new CostImportFileException($"В файле больше {CostImport.MaxRows} строк");
+        }
         HeaderColumns? columns = null;
         var headerIndex = -1;
         for (var index = 0; index < Math.Min(records.Count, 10); index++)

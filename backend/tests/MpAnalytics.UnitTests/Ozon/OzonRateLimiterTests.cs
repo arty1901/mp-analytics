@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Microsoft.Extensions.Options;
 using MpAnalytics.Core.Ozon;
 using MpAnalytics.Infrastructure.Integrations.Ozon;
@@ -10,39 +9,33 @@ public sealed class OzonRateLimiterTests
     [Fact]
     public async Task WaitAsync_SameMethod_PacesConsecutiveRequests()
     {
+        var timeProvider = new RecordingTimeProvider(new DateTimeOffset(2026, 12, 28, 0, 0, 0, TimeSpan.Zero));
         var limiter = new OzonRateLimiter(
             Options.Create(new OzonOptions { ProductsPerMinute = 1200 }),
-            TimeProvider.System);
+            timeProvider);
 
         await limiter.WaitAsync(OzonRateLimitedMethod.Products, CancellationToken.None);
-        var stopwatch = Stopwatch.StartNew();
         await limiter.WaitAsync(OzonRateLimitedMethod.Products, CancellationToken.None);
-        stopwatch.Stop();
 
-        Assert.True(
-            stopwatch.Elapsed >= TimeSpan.FromMilliseconds(30),
-            $"Elapsed: {stopwatch.Elapsed}");
+        Assert.Equal([TimeSpan.FromMinutes(1d / 1200)], timeProvider.Delays);
     }
 
     [Fact]
     public async Task WaitAsync_DifferentMethods_AreIndependent()
     {
+        var timeProvider = new RecordingTimeProvider(new DateTimeOffset(2026, 12, 28, 0, 0, 0, TimeSpan.Zero));
         var limiter = new OzonRateLimiter(
             Options.Create(new OzonOptions
             {
                 ProductsPerMinute = 1,
                 PricesPerMinute = 1,
             }),
-            TimeProvider.System);
+            timeProvider);
 
         await limiter.WaitAsync(OzonRateLimitedMethod.Products, CancellationToken.None);
-        var stopwatch = Stopwatch.StartNew();
         await limiter.WaitAsync(OzonRateLimitedMethod.Prices, CancellationToken.None);
-        stopwatch.Stop();
 
-        Assert.True(
-            stopwatch.Elapsed < TimeSpan.FromSeconds(1),
-            $"Elapsed: {stopwatch.Elapsed}");
+        Assert.Empty(timeProvider.Delays);
     }
 
     [Fact]

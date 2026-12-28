@@ -26,6 +26,7 @@ import { MskDatePipe } from '../../shared/format/msk-date.pipe';
 import { MoneyPipe } from '../../shared/format/money.pipe';
 import { PercentPipe } from '../../shared/format/percent.pipe';
 import { isPeriodRangeValid, periodForPreset, type PeriodRange } from '../../shared/format/period';
+import { createTablePager, ShowMore } from '../../shared/show-more/show-more';
 import { marketplaceLabel, reportMarketplace, shortDate, uniqueOptions } from './dashboard-helpers';
 
 @Component({
@@ -43,6 +44,7 @@ import { marketplaceLabel, reportMarketplace, shortDate, uniqueOptions } from '.
     MoneyPipe,
     PercentPipe,
     RouterLink,
+    ShowMore,
   ],
   templateUrl: './search-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -67,6 +69,12 @@ export class SearchPage {
   private readonly reloadTick = signal(0);
 
   protected readonly marketplaceLabel = marketplaceLabel;
+  protected readonly queryPager = createTablePager();
+  protected readonly skuPager = createTablePager();
+  protected readonly visibleQueries = computed(() =>
+    this.queryPager.slice(this.data()?.topQueries ?? []),
+  );
+  protected readonly visibleBySku = computed(() => this.skuPager.slice(this.data()?.bySku ?? []));
 
   private readonly requestState = computed(() => ({
     period: this.period(),
@@ -115,12 +123,14 @@ export class SearchPage {
         data: series.map((point) => point.clicks),
         color: '#d97706',
         format: 'count',
+        axis: 'right',
       },
       {
         label: 'Заказы',
         data: series.map((point) => point.orders),
         color: '#047857',
         format: 'count',
+        axis: 'right',
       },
     ];
   });
@@ -132,6 +142,8 @@ export class SearchPage {
           this.data.set(null);
           this.error.set(null);
           this.exportError.set(null);
+          this.queryPager.reset();
+          this.skuPager.reset();
           if (!isPeriodRangeValid(period)) {
             this.loading.set(false);
             return EMPTY;
