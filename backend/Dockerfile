@@ -26,7 +26,7 @@ RUN --mount=type=cache,target=/root/.nuget/packages \
         -p:DebugType=None \
         -p:DebugSymbols=false
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0-alpine AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:11.0-alpine AS runtime
 WORKDIR /app
 ENV ASPNETCORE_HTTP_PORTS=8080 \
     DOTNET_EnableDiagnostics=0
