@@ -25,10 +25,14 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
 
       const auth = injector.get(AuthService);
       const router = injector.get(Router);
-      return auth.reauthenticate().pipe(
+      return auth.reauthenticate(token).pipe(
         catchError(() => {
-          tokens.clear();
-          void router.navigateByUrl('/error');
+          const currentToken = tokens.token();
+          if (currentToken === null || currentToken === token) {
+            tokens.clear();
+            void router.navigateByUrl('/error');
+          }
+
           return throwError(() => error);
         }),
         switchMap((newToken) => next(withToken(request, newToken))),

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Microsoft.Extensions.Options;
 using MpAnalytics.Core.Ozon;
 
@@ -21,7 +22,7 @@ public sealed class OzonRateLimiter(IOptions<OzonOptions> options, TimeProvider 
         [OzonRateLimitedMethod.Supplies] = new SemaphoreSlim(1, 1),
         [OzonRateLimitedMethod.Competitors] = new SemaphoreSlim(1, 1),
     };
-    private readonly Dictionary<OzonRateLimitedMethod, DateTimeOffset> nextAllowedAt = [];
+    private readonly ConcurrentDictionary<OzonRateLimitedMethod, DateTimeOffset> nextAllowedAt = new();
 
     public async Task WaitAsync(OzonRateLimitedMethod method, CancellationToken cancellationToken)
     {

@@ -14,9 +14,8 @@
     <a routerLink="/summary" routerLinkActive="active" ariaCurrentWhenActive="page">Сводка</a>
     <a
       routerLink="/dashboards"
-      routerLinkActive="active"
       [class.active]="isDashboardSection()"
-      ariaCurrentWhenActive="page"
+      [attr.aria-current]="isDashboardSection() ? 'page' : null"
       >Дашборды</a
     >
     <a routerLink="/reports" routerLinkActive="active" ariaCurrentWhenActive="page">Отчёты</a>

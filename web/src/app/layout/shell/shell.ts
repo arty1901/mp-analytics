@@ -30,7 +30,8 @@ const START_PARAM_ROUTES: Record<string, string> = {
   settings: '/settings',
 };
 
-const NO_BACK_BUTTON_PATHS = new Set(['/', '', '/summary', '/dashboards', '/ai']);
+const NO_BACK_BUTTON_PATHS = new Set(['/', '', '/summary', '/dashboards']);
+const MAX_BACK_STACK = 50;
 const DASHBOARD_PATHS = new Set([
   '/assortment',
   '/stocks',
@@ -57,6 +58,7 @@ export class Shell {
   private readonly tokens = inject(TokenStore);
 
   protected readonly username = computed(() => this.tokens.user()?.username ?? '');
+  private readonly navigationStack: string[] = [];
   private readonly currentPath = signal(pathOf(this.router.url));
   protected readonly isDashboardSection = computed(() => {
     const path = this.currentPath();
@@ -64,6 +66,11 @@ export class Shell {
   });
 
   constructor() {
+    const initialPath = pathOf(this.router.url);
+    if (initialPath && initialPath !== '/') {
+      this.navigationStack.push(initialPath);
+    }
+
     this.updateBackButton(this.router.url);
     this.router.events
       .pipe(
@@ -71,7 +78,9 @@ export class Shell {
         takeUntilDestroyed(),
       )
       .subscribe((event) => {
-        this.currentPath.set(pathOf(event.urlAfterRedirects));
+        const path = pathOf(event.urlAfterRedirects);
+        this.currentPath.set(path);
+        this.syncStack(path);
         this.updateBackButton(event.urlAfterRedirects);
       });
     this.destroyRef.onDestroy(() => this.telegram.hideBackButton());
@@ -80,15 +89,47 @@ export class Shell {
 
   private updateBackButton(url: string): void {
     const path = pathOf(url);
-    if (NO_BACK_BUTTON_PATHS.has(path)) {
+    const target = this.backTargetFor(path);
+    if (!target) {
       this.telegram.hideBackButton();
       return;
     }
 
-    const target = DASHBOARD_PATHS.has(path) ? '/dashboards' : '/summary';
     this.telegram.showBackButton(() => {
+      if (this.navigationStack.at(-1) === path) {
+        this.navigationStack.pop();
+      }
       void this.router.navigateByUrl(target);
     });
+  }
+
+  private backTargetFor(path: string): string | null {
+    if (NO_BACK_BUTTON_PATHS.has(path)) {
+      return null;
+    }
+
+    const previous = this.navigationStack.at(-2);
+    if (previous && previous !== path && previous !== '/' && previous !== '') {
+      return previous;
+    }
+
+    return DASHBOARD_PATHS.has(path) ? '/dashboards' : '/summary';
+  }
+
+  private syncStack(path: string): void {
+    if (this.navigationStack.at(-1) === path) {
+      return;
+    }
+
+    if (this.navigationStack.length >= 2 && this.navigationStack.at(-2) === path) {
+      this.navigationStack.pop();
+      return;
+    }
+
+    this.navigationStack.push(path);
+    if (this.navigationStack.length > MAX_BACK_STACK) {
+      this.navigationStack.shift();
+    }
   }
 
   private navigateFromStartParam(): void {

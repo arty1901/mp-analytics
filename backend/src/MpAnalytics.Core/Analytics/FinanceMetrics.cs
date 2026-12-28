@@ -29,7 +29,13 @@ public sealed record FinanceOperationFact(
     string? Title,
     string? Category,
     decimal Amount,
-    string? Description);
+    string? Description,
+    Guid? AccountId = null)
+{
+    public string OrderDedupeKey => AccountId is { } id
+        ? $"account:{id}:{OrderNumber?.Trim()}"
+        : $"market:{Marketplace}:{OrderNumber?.Trim()}";
+}
 
 public sealed record FinanceFacts(IReadOnlyList<FinanceOperationFact> Operations);
 
@@ -239,6 +245,7 @@ public sealed class FinanceMetricsService(
             filteredSaleLines,
             filteredAds,
             costs,
+            products,
             from,
             to);
         var previous = BuildPeriod(
@@ -247,6 +254,7 @@ public sealed class FinanceMetricsService(
             filteredSaleLines,
             filteredAds,
             costs,
+            products,
             previousFrom,
             previousTo);
 
@@ -256,6 +264,7 @@ public sealed class FinanceMetricsService(
                 filteredSaleLines,
                 filteredAds,
                 costs,
+                products,
                 day))
             .ToList();
         var byOperationType = currentOperations
@@ -355,6 +364,7 @@ public sealed class FinanceMetricsService(
         List<SaleLineFact> saleLines,
         List<AdStatFact> ads,
         CostLookup costs,
+        IReadOnlyDictionary<Guid, ProductFact> products,
         DateOnly from,
         DateOnly to)
     {
@@ -383,7 +393,8 @@ public sealed class FinanceMetricsService(
         var unitsWithoutCost = 0;
         foreach (var sale in periodSales)
         {
-            var unitCost = costs.Find(sale.VendorCode, MoscowTime.ToDate(sale.SoldAt));
+            var vendorCode = sale.VendorCode ?? products.GetValueOrDefault(sale.ProductId)?.VendorCode;
+            var unitCost = costs.Find(vendorCode, MoscowTime.ToDate(sale.SoldAt));
             if (unitCost is { } cost)
             {
                 cogs += cost * sale.Quantity;
@@ -400,8 +411,8 @@ public sealed class FinanceMetricsService(
         var gmvOrdered = Round(periodOrders.Sum(line => line.FinishedPrice));
         var gmvBought = Round(periodSales.Sum(line => line.FinishedPrice));
         var ordersCount = periodOrders
-            .Select(line => (line.Marketplace, line.OrderNumber))
-            .Distinct()
+            .Select(line => line.DedupeKey)
+            .Distinct(StringComparer.Ordinal)
             .Count();
         var buyouts = periodSales.Count(line => !line.IsStorno);
         var unitsBought = periodSales.Sum(line => line.Quantity);
@@ -447,7 +458,7 @@ public sealed class FinanceMetricsService(
         var financeRevenue = Round(saleOperations.Sum(operation => operation.Amount));
         var orderNumbers = saleOperations
             .Where(operation => !string.IsNullOrWhiteSpace(operation.OrderNumber))
-            .Select(operation => operation.OrderNumber!.Trim())
+            .Select(operation => operation.OrderDedupeKey)
             .Distinct(StringComparer.Ordinal)
             .Count();
         int? financeOrdersCount = orderNumbers > 0 ? orderNumbers : null;
@@ -494,6 +505,7 @@ public sealed class FinanceMetricsService(
         IReadOnlyList<SaleLineFact> saleLines,
         IReadOnlyList<AdStatFact> ads,
         CostLookup costs,
+        IReadOnlyDictionary<Guid, ProductFact> products,
         DateOnly day)
     {
         var dayOperations = operations
@@ -513,7 +525,8 @@ public sealed class FinanceMetricsService(
         var cogs = 0m;
         foreach (var sale in daySales)
         {
-            var unitCost = costs.Find(sale.VendorCode, day);
+            var vendorCode = sale.VendorCode ?? products.GetValueOrDefault(sale.ProductId)?.VendorCode;
+            var unitCost = costs.Find(vendorCode, day);
             if (unitCost is { } cost)
             {
                 cogs += cost * sale.Quantity;

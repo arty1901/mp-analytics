@@ -58,6 +58,82 @@ public sealed class ReportProcessorTests
     }
 
     [Fact]
+    public async Task ProcessAsync_SummaryJob_AppliesCategoryAndSkuFilters()
+    {
+        var repository = new FakeReportJobRepository();
+        var exporter = new StubReportExporter([1]);
+        var productA = Guid.CreateVersion7();
+        var productB = Guid.CreateVersion7();
+        var metricsRepository = new FakeMetricsRepository
+        {
+            Facts = new MetricsFacts(
+                [
+                    new OrderLineFact(
+                        new DateTimeOffset(2026, 12, 2, 10, 0, 0, TimeSpan.Zero),
+                        1000m,
+                        1,
+                        false,
+                        "order-1",
+                        Marketplace.Wb,
+                        productA,
+                        "SKU-A"),
+                    new OrderLineFact(
+                        new DateTimeOffset(2026, 12, 2, 11, 0, 0, TimeSpan.Zero),
+                        700m,
+                        1,
+                        false,
+                        "order-2",
+                        Marketplace.Wb,
+                        productB,
+                        "SKU-B"),
+                ],
+                [],
+                [
+                    new ProductFact(productA, Marketplace.Wb, "wb-a", "SKU-A", "Футболка", "Одежда"),
+                    new ProductFact(productB, Marketplace.Wb, "wb-b", "SKU-B", "Кружка", "Посуда"),
+                ],
+                []),
+        };
+        var categoryJob = ReportJob.Create(
+            ReportJob.SummaryType,
+            Marketplace.Wb,
+            From,
+            To,
+            null,
+            null,
+            Now,
+            category: "Одежда");
+        var skuJob = ReportJob.Create(
+            ReportJob.SummaryType,
+            Marketplace.Wb,
+            From,
+            To,
+            null,
+            null,
+            Now,
+            sku: "SKU-B");
+        repository.Jobs.AddRange(categoryJob, skuJob);
+        var processor = CreateProcessor(
+            repository,
+            metricsRepository,
+            exporter,
+            new FakeFileStorage(),
+            new FixedTimeProvider(Now));
+
+        var categoryResult = await processor.ProcessAsync(categoryJob.Id, CancellationToken.None);
+        var skuResult = await processor.ProcessAsync(skuJob.Id, CancellationToken.None);
+
+        Assert.Equal(ReportExecutionStatus.Succeeded, categoryResult.Status);
+        Assert.Equal(ReportExecutionStatus.Succeeded, skuResult.Status);
+        var categoryDocument = exporter.Documents[0];
+        Assert.Equal(1000m, categoryDocument.Summary!.Current.GmvOrdered);
+        Assert.Equal("SKU-A", Assert.Single(categoryDocument.Summary.BySku).VendorCode);
+        var skuDocument = exporter.Documents[1];
+        Assert.Equal(700m, skuDocument.Summary!.Current.GmvOrdered);
+        Assert.Equal("SKU-B", Assert.Single(skuDocument.Summary.BySku).VendorCode);
+    }
+
+    [Fact]
     public async Task ProcessAsync_AssortmentJob_BuildsAssortmentDocumentWithFilters()
     {
         var repository = new FakeReportJobRepository();

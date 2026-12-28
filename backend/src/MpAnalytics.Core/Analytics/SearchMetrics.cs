@@ -278,7 +278,7 @@ public sealed class SearchMetricsService(
         string? sku)
     {
         var products = facts.Products.ToDictionary(product => product.Id);
-        var orderKeys = new HashSet<(Marketplace, string)>();
+        var orderKeys = new HashSet<string>(StringComparer.Ordinal);
         foreach (var line in facts.OrderLines)
         {
             if (marketplace is not null && line.Marketplace != marketplace)
@@ -305,7 +305,7 @@ public sealed class SearchMetricsService(
                 continue;
             }
 
-            orderKeys.Add((line.Marketplace, line.OrderNumber));
+            orderKeys.Add(line.DedupeKey);
         }
 
         return orderKeys.Count;

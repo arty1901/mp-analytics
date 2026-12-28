@@ -64,6 +64,41 @@ public sealed class RateLimitingTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task AuthEndpoint_UsesForwardedClientIpForPartitions()
+    {
+        using var limitedFactory = factory.WithWebHostBuilder(builder =>
+            builder.ConfigureAppConfiguration((_, configuration) =>
+                configuration.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["RateLimiting:AuthPermitLimit"] = "2",
+                    ["RateLimiting:AuthWindowSeconds"] = "60",
+                    ["RateLimiting:WebhookPermitLimit"] = "10000",
+                    ["RateLimiting:ApiPermitLimit"] = "100000",
+                })));
+        using var client = limitedFactory.CreateClient();
+
+        async Task<HttpResponseMessage> SendAsync(string forwardedFor)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/auth/telegram")
+            {
+                Content = JsonContent.Create(new { initData = "bad" }),
+            };
+            request.Headers.Add("X-Forwarded-For", forwardedFor);
+            return await client.SendAsync(request);
+        }
+
+        using var firstA = await SendAsync("198.51.100.10");
+        using var secondA = await SendAsync("198.51.100.10");
+        using var thirdA = await SendAsync("198.51.100.10");
+        using var firstB = await SendAsync("198.51.100.11");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, firstA.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, secondA.StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, thirdA.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, firstB.StatusCode);
+    }
+
+    [Fact]
     public async Task Request_WithExcessiveContentLength_Returns413ProblemDetails()
     {
         using var limitedFactory = factory.WithWebHostBuilder(builder =>

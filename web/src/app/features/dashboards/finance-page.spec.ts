@@ -114,6 +114,38 @@ describe('FinancePage', () => {
     resetRequest.flush(createFinanceResponse());
   });
 
+  it('sorts the SKU unit economics table by revenue and exposes aria-sort', async () => {
+    const fixture = await renderDashboardPage(FinancePage);
+    const response = createFinanceResponse();
+    const base = response.bySku[0]!;
+    expectRequest().flush({
+      ...response,
+      bySku: [
+        { ...base, productId: 'p1', vendorCode: 'SKU-A', revenue: 50000 },
+        { ...base, productId: 'p2', vendorCode: 'SKU-B', revenue: 100000 },
+      ],
+    });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const element = fixture.nativeElement as HTMLElement;
+    const firstSku = () =>
+      element.querySelector('.dashboard-table .link-button')?.textContent?.trim();
+    const button = Array.from(element.querySelectorAll<HTMLButtonElement>('.sort-button')).find(
+      (candidate) => candidate.textContent?.trim().startsWith('Выручка'),
+    )!;
+
+    expect(firstSku()).toBe('SKU-A');
+    expect(button.closest('th')?.getAttribute('aria-sort')).toBe('none');
+    button.click();
+    fixture.detectChanges();
+    expect(button.closest('th')?.getAttribute('aria-sort')).toBe('descending');
+    expect(firstSku()).toBe('SKU-B');
+    button.click();
+    fixture.detectChanges();
+    expect(button.closest('th')?.getAttribute('aria-sort')).toBe('ascending');
+    expect(firstSku()).toBe('SKU-A');
+  });
+
   it('shows errors with retry and an empty state', async () => {
     const fixture = await renderDashboardPage(FinancePage);
     expectRequest().flush(

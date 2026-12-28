@@ -141,6 +141,30 @@ public sealed class FinanceMetricsServiceTests
         Assert.Null(unavailable.Reconciliation.DifferencePercent);
     }
 
+    [Fact]
+    public async Task GetAsync_NullSaleVendorCode_FallsBackToProductVendorCodeForCogs()
+    {
+        var facts = BuildFacts();
+        var salesWithoutVendorCode = facts.Metrics.SaleLines
+            .Select(sale => sale.Marketplace == Marketplace.Wb && sale.VendorCode == "WB-A"
+                ? sale with { VendorCode = null }
+                : sale)
+            .ToList();
+        var service = CreateService(facts with
+        {
+            Metrics = facts.Metrics with { SaleLines = salesWithoutVendorCode },
+        });
+
+        var result = await service.GetAsync(
+            new FinanceQuery(From, To, null, null, null),
+            CancellationToken.None);
+
+        Assert.Equal(900m, result.Current.Cogs);
+        Assert.Equal(0, result.Current.UnitsWithoutCost);
+        Assert.Equal(500m, result.Series[0].Cogs);
+        Assert.Equal(400m, result.Series[1].Cogs);
+    }
+
     private static FinanceMetricsService service(AnalyticsFacts facts)
         => CreateService(facts);
 

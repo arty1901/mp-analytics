@@ -83,43 +83,44 @@ internal abstract partial class MarketplaceSyncRunner(
 
     public async Task ExecuteAsync(Guid runId, CancellationToken cancellationToken)
     {
-        var run = await syncRunRepository.GetAsync(runId, cancellationToken);
-        if (run is null)
-        {
-            throw new InvalidOperationException($"Sync run '{runId}' was not found.");
-        }
-
-        if (run.Status != SyncRunStatus.Running)
-        {
-            return;
-        }
-
-        var account = await accountRepository.FindByIdAsync(run.AccountId, cancellationToken);
-        if (account is null || !account.HasCredentials)
-        {
-            await TryFailRunAsync(
-                run,
-                $"{DisplayName} account credentials are not configured.",
-                SyncCounts.Zero);
-            return;
-        }
-
-        if (!TryDecryptCredentials(account, out var credentialsJson))
-        {
-            await TryFailRunAsync(run, $"{DisplayName} credentials cannot be decrypted.", SyncCounts.Zero);
-            return;
-        }
-
-        var now = timeProvider.GetUtcNow();
-        var lastSuccessfulFinishedAt = await syncRunRepository.GetLastSuccessfulFinishedAtAsync(
-            account.Id,
-            cancellationToken);
-        var ordersFrom = SyncWindow.ComputeOrdersFrom(now, lastSuccessfulFinishedAt, Options);
         var progress = new SyncProgress();
-        LogSyncStarted(logger, DisplayName, run.Id, account.Id, run.Type, run.Trigger);
-
+        SyncRun? run = null;
         try
         {
+            run = await syncRunRepository.GetAsync(runId, cancellationToken);
+            if (run is null)
+            {
+                throw new InvalidOperationException($"Sync run '{runId}' was not found.");
+            }
+
+            if (run.Status != SyncRunStatus.Running)
+            {
+                return;
+            }
+
+            var account = await accountRepository.FindByIdAsync(run.AccountId, cancellationToken);
+            if (account is null || !account.HasCredentials)
+            {
+                await TryFailRunAsync(
+                    run,
+                    $"{DisplayName} account credentials are not configured.",
+                    SyncCounts.Zero);
+                return;
+            }
+
+            if (!TryDecryptCredentials(account, out var credentialsJson))
+            {
+                await TryFailRunAsync(run, $"{DisplayName} credentials cannot be decrypted.", SyncCounts.Zero);
+                return;
+            }
+
+            var now = timeProvider.GetUtcNow();
+            var lastSuccessfulFinishedAt = await syncRunRepository.GetLastSuccessfulFinishedAtAsync(
+                account.Id,
+                cancellationToken);
+            var ordersFrom = SyncWindow.ComputeOrdersFrom(now, lastSuccessfulFinishedAt, Options);
+            LogSyncStarted(logger, DisplayName, run.Id, account.Id, run.Type, run.Trigger);
+
             await ExecuteStagesAsync(
                 run,
                 account,
@@ -157,8 +158,8 @@ internal abstract partial class MarketplaceSyncRunner(
         catch (Exception exception)
         {
             var errorMessage = DescribeError(exception, cancellationToken);
-            LogSyncFailed(logger, exception, DisplayName, run.Id, errorMessage);
-            await HandleFailureAsync(run.Id, errorMessage, progress.Counts);
+            LogSyncFailed(logger, exception, DisplayName, run?.Id ?? runId, errorMessage);
+            await HandleFailureAsync(runId, errorMessage, progress.Counts);
         }
     }
 
@@ -243,7 +244,7 @@ internal abstract partial class MarketplaceSyncRunner(
             }
 
             run.Fail(errorMessage, counts, timeProvider.GetUtcNow());
-            await dbContext.SaveChangesAsync(CancellationToken.None);
+            await syncRunRepository.SaveAsync(run, CancellationToken.None);
         }
         catch (Exception exception)
         {

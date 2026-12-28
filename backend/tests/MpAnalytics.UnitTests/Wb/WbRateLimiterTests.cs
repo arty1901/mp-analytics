@@ -25,6 +25,46 @@ public sealed class WbRateLimiterTests
     }
 
     [Fact]
+    public async Task WaitAsync_ConcurrentDifferentMethods_IsThreadSafe()
+    {
+        var methods = Enum.GetValues<WbRateLimitedMethod>();
+        for (var round = 0; round < 300; round++)
+        {
+            var limiter = new WbRateLimiter(
+                Options.Create(new WbOptions
+                {
+                    CardsPerMinute = 60,
+                    PricesPerMinute = 60,
+                    StocksPerMinute = 60,
+                    OrdersPerMinute = 60,
+                    SalesPerMinute = 60,
+                    AdsPerMinute = 60,
+                    FunnelPerMinute = 60,
+                    ReviewsPerMinute = 60,
+                    QuestionsPerMinute = 60,
+                    SearchPerMinute = 60,
+                    FinancePerMinute = 60,
+                    SuppliesPerMinute = 60,
+                }),
+                TimeProvider.System);
+            using var barrier = new Barrier(methods.Length);
+            var tasks = methods
+                .Select(method => Task.Factory.StartNew(
+                    async () =>
+                    {
+                        barrier.SignalAndWait();
+                        await limiter.WaitAsync(method, CancellationToken.None);
+                    },
+                    CancellationToken.None,
+                    TaskCreationOptions.LongRunning,
+                    TaskScheduler.Default).Unwrap())
+                .ToArray();
+
+            await Task.WhenAll(tasks);
+        }
+    }
+
+    [Fact]
     public async Task WaitAsync_DifferentMethods_AreIndependent()
     {
         var limiter = new WbRateLimiter(

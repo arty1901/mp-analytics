@@ -2,13 +2,23 @@
 set -euo pipefail
 
 usage() {
-  echo "Использование: $0 <backup-file.dump> --yes" >&2
+  echo "Использование: $0 <backup-file.dump> --yes [--force]" >&2
   echo "Восстановление перезаписывает объекты в целевой БД. Перед запуском остановите api/web." >&2
+  echo "Флаг --force разрешает восстановление поверх запущенных сервисов." >&2
 }
 
-if [[ $# -ne 2 || "$2" != "--yes" ]]; then
+if [[ $# -lt 2 || $# -gt 3 || "$2" != "--yes" ]]; then
   usage
   exit 2
+fi
+
+force=0
+if [[ $# -eq 3 ]]; then
+  if [[ "$3" != "--force" ]]; then
+    usage
+    exit 2
+  fi
+  force=1
 fi
 
 CALLER_DIR="$PWD"
@@ -31,13 +41,59 @@ if ! check_archive_readable "$backup_file"; then
   exit 1
 fi
 
-if [[ -n "$("${COMPOSE_CMD[@]}" ps --status running --quiet api 2>/dev/null)" ]]; then
-  echo "Внимание: api запущен. Для восстановления рекомендуется остановить api и web." >&2
+running_services=()
+for service in api web; do
+  if [[ -n "$("${COMPOSE_CMD[@]}" ps --status running --quiet "$service" 2>/dev/null)" ]]; then
+    running_services+=("$service")
+  fi
+done
+if [[ ${#running_services[@]} -gt 0 ]]; then
+  if [[ "$force" -ne 1 ]]; then
+    echo "Сервисы ${running_services[*]} запущены. Остановите api и web перед восстановлением или используйте --force." >&2
+    exit 1
+  fi
+  echo "Внимание: восстановление выполняется при запущенных сервисах (${running_services[*]}) по --force." >&2
 fi
 
+umask 077
+mkdir -p "$BACKUP_DIR"
+chmod 700 "$BACKUP_DIR" 2>/dev/null || true
+
+safety_stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+safety_name="mp_analytics_pre_restore_${safety_stamp}_$$.dump"
+safety_file="${BACKUP_DIR}/${safety_name}"
+safety_tmp="${BACKUP_DIR}/.${safety_name}.tmp"
+safety_checksum="${safety_file}.sha256"
+safety_checksum_tmp="${safety_checksum}.tmp"
+
+cleanup_safety_tmp() {
+  rm -f "$safety_tmp" "$safety_checksum_tmp"
+}
+trap cleanup_safety_tmp EXIT
+
+echo "Создание safety-дампа перед восстановлением (${COMPOSE_FILE})..."
+if ! "${COMPOSE_CMD[@]}" exec -T postgres sh -c \
+  'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --format=custom --no-owner --no-privileges' \
+  > "$safety_tmp"; then
+  echo "Не удалось создать safety-дамп. Восстановление отменено." >&2
+  exit 1
+fi
+if [[ ! -s "$safety_tmp" ]] || ! check_archive_readable "$safety_tmp"; then
+  echo "Safety-дамп пуст или не читается pg_restore. Восстановление отменено." >&2
+  exit 1
+fi
+
+mv "$safety_tmp" "$safety_file"
+safety_hash="$(compute_sha256 "$safety_file")"
+printf '%s  %s\n' "$safety_hash" "$safety_name" > "$safety_checksum_tmp"
+mv "$safety_checksum_tmp" "$safety_checksum"
+chmod 600 "$safety_file" "$safety_checksum"
+trap - EXIT
+
+echo "Safety-дамп: ${safety_file}"
 echo "Восстановление ${backup_file} в PostgreSQL (${COMPOSE_FILE})..."
 "${COMPOSE_CMD[@]}" exec -T postgres sh -c \
-  'pg_restore --clean --if-exists --no-owner --no-privileges --exit-on-error -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
+  'pg_restore --clean --if-exists --single-transaction --no-owner --no-privileges --exit-on-error -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
   < "$backup_file"
 
 echo "Восстановление завершено. Запустите API/web и проверьте /health и /api/v1/audit."

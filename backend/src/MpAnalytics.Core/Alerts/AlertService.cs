@@ -74,9 +74,19 @@ public sealed class AlertService(
             return new AlertRuleSaveResult(AlertRuleSaveStatus.NotFound);
         }
 
+        var requestedType = AlertRuleTypes.Normalize(input.Type);
+        if (!string.IsNullOrWhiteSpace(input.Type)
+            && !string.Equals(requestedType, rule.Type, StringComparison.Ordinal))
+        {
+            return new AlertRuleSaveResult(
+                AlertRuleSaveStatus.Invalid,
+                rule,
+                "Тип правила нельзя изменить.");
+        }
+
         var effectiveInput = string.IsNullOrWhiteSpace(input.Type)
             ? input with { Type = rule.Type }
-            : input;
+            : input with { Type = requestedType! };
         var validation = Validate(effectiveInput);
         if (validation.Error is not null)
         {

@@ -31,6 +31,8 @@ public sealed class SummaryMetricsService(IMetricsRepository repository)
             query.To,
             previousFrom,
             previousTo,
-            query.Marketplace);
+            query.Marketplace,
+            query.Category,
+            query.Sku);
     }
 }

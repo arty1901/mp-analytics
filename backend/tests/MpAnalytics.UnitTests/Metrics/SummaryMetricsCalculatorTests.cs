@@ -327,6 +327,47 @@ public sealed class SummaryMetricsCalculatorTests
     }
 
     [Fact]
+    public void Calculate_NullSaleVendorCode_FallsBackToProductVendorCodeForCogs()
+    {
+        var product = Guid.NewGuid();
+        var facts = new MetricsFacts(
+            [
+                new OrderLineFact(
+                    new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.Zero),
+                    1000m,
+                    1,
+                    false,
+                    "A-1",
+                    Marketplace.Wb,
+                    product,
+                    null),
+            ],
+            [
+                new SaleLineFact(
+                    new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero),
+                    1000m,
+                    1,
+                    false,
+                    Marketplace.Wb,
+                    product,
+                    null),
+            ],
+            [new ProductFact(product, Marketplace.Wb, "wb-1", "SKU-A", "Футболка", "Одежда")],
+            [new CostFact("SKU-A", new DateOnly(2026, 11, 1), 400m, 0m, 0m)]);
+
+        var result = SummaryMetricsCalculator.Calculate(
+            facts,
+            From,
+            From,
+            PreviousFrom,
+            PreviousFrom,
+            marketplace: null);
+
+        Assert.Equal(400m, result.Current.Cogs);
+        Assert.Equal(0, result.Current.UnitsWithoutCost);
+    }
+
+    [Fact]
     public void Calculate_FullYear_KeepsSeriesAndTotalsConsistent()
     {
         var from = new DateOnly(2026, 1, 1);

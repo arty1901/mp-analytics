@@ -1,5 +1,5 @@
 import { Component } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
+import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { vi } from 'vitest';
 import { TokenStore } from '../../core/auth/token-store';
@@ -58,7 +58,19 @@ describe('Shell', () => {
     });
   }
 
-  it('renders navigation, username and toggles BackButton by route', async () => {
+  async function pressBack(
+    backButton: ReturnType<typeof installTelegram>,
+    fixture: ComponentFixture<Shell>,
+  ): Promise<void> {
+    const listener = backButton.onClick.mock.calls.at(-1)?.[0] as (() => void) | undefined;
+    expect(listener).toBeTypeOf('function');
+    listener?.();
+    await fixture.whenStable();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    fixture.detectChanges();
+  }
+
+  it('renders navigation, username and returns BackButton to the previous screen', async () => {
     const backButton = installTelegram();
     configure();
     TestBed.inject(TokenStore).setSession({
@@ -85,35 +97,75 @@ describe('Shell', () => {
 
     await router.navigateByUrl('/ai');
     fixture.detectChanges();
+    expect(backButton.show).toHaveBeenCalledTimes(1);
+    await pressBack(backButton, fixture);
+    expect(router.url).toBe('/dashboards');
     expect(backButton.hide).toHaveBeenCalledTimes(3);
 
     await router.navigateByUrl('/stocks');
     fixture.detectChanges();
-    expect(backButton.show).toHaveBeenCalledTimes(1);
+    expect(backButton.show).toHaveBeenCalledTimes(2);
     const navLinks = Array.from(element.querySelectorAll<HTMLAnchorElement>('.shell-nav a'));
     expect(navLinks[1]?.classList.contains('active')).toBe(true);
-    const dashboardListener = backButton.onClick.mock.calls[0]?.[0] as () => void;
-    dashboardListener();
-    await fixture.whenStable();
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await pressBack(backButton, fixture);
     expect(router.url).toBe('/dashboards');
-
-    await router.navigateByUrl('/reports');
-    fixture.detectChanges();
-    const reportsListener = backButton.onClick.mock.calls.at(-1)?.[0] as () => void;
-    reportsListener();
-    await fixture.whenStable();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(router.url).toBe('/summary');
 
     await router.navigateByUrl('/dashboards/funnel');
     fixture.detectChanges();
     expect(backButton.show).toHaveBeenCalledTimes(3);
-    const funnelListener = backButton.onClick.mock.calls.at(-1)?.[0] as () => void;
-    funnelListener();
-    await fixture.whenStable();
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await pressBack(backButton, fixture);
     expect(router.url).toBe('/dashboards');
+
+    fixture.destroy();
+  });
+
+  it('returns from a costs screen to the screen that opened it', async () => {
+    const backButton = installTelegram();
+    configure();
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/summary');
+    const fixture = TestBed.createComponent(Shell);
+    fixture.detectChanges();
+
+    await router.navigateByUrl('/settings');
+    fixture.detectChanges();
+    await router.navigateByUrl('/costs');
+    fixture.detectChanges();
+    await pressBack(backButton, fixture);
+    expect(router.url).toBe('/settings');
+
+    await pressBack(backButton, fixture);
+    expect(router.url).toBe('/summary');
+
+    fixture.destroy();
+  });
+
+  it('falls back to the section root when opened from a deep link', async () => {
+    const backButton = installTelegram();
+    configure();
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/stocks');
+    const fixture = TestBed.createComponent(Shell);
+    fixture.detectChanges();
+
+    expect(backButton.show).toHaveBeenCalledTimes(1);
+    await pressBack(backButton, fixture);
+    expect(router.url).toBe('/dashboards');
+
+    fixture.destroy();
+  });
+
+  it('returns from a deep-linked AI screen to the summary', async () => {
+    const backButton = installTelegram();
+    configure();
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/ai');
+    const fixture = TestBed.createComponent(Shell);
+    fixture.detectChanges();
+
+    expect(backButton.show).toHaveBeenCalledTimes(1);
+    await pressBack(backButton, fixture);
+    expect(router.url).toBe('/summary');
 
     fixture.destroy();
   });

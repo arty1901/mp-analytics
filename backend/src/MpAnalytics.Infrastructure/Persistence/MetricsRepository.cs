@@ -26,6 +26,7 @@ public sealed class MetricsRepository(AppDbContext dbContext) : IMetricsReposito
                              item.Quantity,
                              item.IsCanceled,
                              OrderNumber = order.ExternalId,
+                             OrderId = order.Id,
                              product.Marketplace,
                              item.ProductId,
                              item.VendorCode,
@@ -45,7 +46,8 @@ public sealed class MetricsRepository(AppDbContext dbContext) : IMetricsReposito
                 row.OrderNumber,
                 row.Marketplace,
                 row.ProductId,
-                row.VendorCode))
+                row.VendorCode,
+                row.OrderId))
             .ToList();
 
         var saleQuery = from sale in dbContext.Sales.AsNoTracking()

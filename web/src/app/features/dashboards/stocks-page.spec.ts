@@ -247,6 +247,41 @@ describe('StocksPage', () => {
     expect(element.textContent).toContain('1\u00A0250');
   });
 
+  it('sorts the SKU table by stock and exposes aria-sort', async () => {
+    const fixture = await createPage();
+    const response = createStocks();
+    const base = response.bySku[0]!;
+    expectRequest().flush({
+      ...response,
+      bySku: [
+        { ...base, productId: 'p1', vendorCode: 'SKU-A', currentStock: 5 },
+        { ...base, productId: 'p2', vendorCode: 'SKU-B', currentStock: 20 },
+      ],
+    });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const element = fixture.nativeElement as HTMLElement;
+    const firstSku = () =>
+      element
+        .querySelectorAll('.dashboard-table')[1]
+        ?.querySelector('tbody .link-button')
+        ?.textContent?.trim();
+    const button = Array.from(element.querySelectorAll<HTMLButtonElement>('.sort-button')).find(
+      (candidate) => candidate.textContent?.trim().startsWith('Остаток'),
+    )!;
+
+    expect(firstSku()).toBe('SKU-A');
+    expect(button.closest('th')?.getAttribute('aria-sort')).toBe('none');
+    button.click();
+    fixture.detectChanges();
+    expect(button.closest('th')?.getAttribute('aria-sort')).toBe('descending');
+    expect(firstSku()).toBe('SKU-B');
+    button.click();
+    fixture.detectChanges();
+    expect(button.closest('th')?.getAttribute('aria-sort')).toBe('ascending');
+    expect(firstSku()).toBe('SKU-A');
+  });
+
   it('creates a stocks report with displayed filters and navigates to reports', async () => {
     const fixture = await createPage();
     expectRequest().flush(

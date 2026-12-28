@@ -233,6 +233,7 @@ public sealed class AnalyticsRepository(AppDbContext dbContext) :
                 && (marketplace == null || row.Marketplace == marketplace)
             select new
             {
+                row.AccountId,
                 row.ProductId,
                 row.Marketplace,
                 row.ExternalId,
@@ -259,7 +260,8 @@ public sealed class AnalyticsRepository(AppDbContext dbContext) :
                 row.Title,
                 row.Category,
                 row.Amount,
-                row.Description))
+                row.Description,
+                row.AccountId))
             .ToList());
     }
 

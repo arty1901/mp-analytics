@@ -232,22 +232,118 @@
                 Остатки, оборачиваемость и упущенные продажи по SKU
               </caption>
               <thead>
-                <tr>
-                  <th scope="col">Маркетплейс</th>
-                  <th scope="col">SKU</th>
-                  <th scope="col">Название</th>
-                  <th scope="col">Категория</th>
-                  <th scope="col">Остаток</th>
-                  <th scope="col">Дней запаса</th>
-                  <th scope="col">Оборачиваемость, дней</th>
-                  <th scope="col">OOS-дни</th>
-                  <th scope="col">Упущенные продажи, ед.</th>
-                  <th scope="col">Упущенные продажи, ₽</th>
-                  <th scope="col">Склады</th>
-                </tr>
+                <thead>
+                  <tr>
+                    <th scope="col" [attr.aria-sort]="ariaSort('marketplace')">
+                      <button
+                        type="button"
+                        class="sort-button"
+                        (click)="sortBy('marketplace', 'asc')"
+                      >
+                        Маркетплейс
+                        <span class="sort-indicator" aria-hidden="true">{{
+                          sortIndicator('marketplace')
+                        }}</span>
+                      </button>
+                    </th>
+                    <th scope="col" [attr.aria-sort]="ariaSort('vendorCode')">
+                      <button
+                        type="button"
+                        class="sort-button"
+                        (click)="sortBy('vendorCode', 'asc')"
+                      >
+                        SKU
+                        <span class="sort-indicator" aria-hidden="true">{{
+                          sortIndicator('vendorCode')
+                        }}</span>
+                      </button>
+                    </th>
+                    <th scope="col" [attr.aria-sort]="ariaSort('title')">
+                      <button type="button" class="sort-button" (click)="sortBy('title', 'asc')">
+                        Название
+                        <span class="sort-indicator" aria-hidden="true">{{
+                          sortIndicator('title')
+                        }}</span>
+                      </button>
+                    </th>
+                    <th scope="col" [attr.aria-sort]="ariaSort('category')">
+                      <button type="button" class="sort-button" (click)="sortBy('category', 'asc')">
+                        Категория
+                        <span class="sort-indicator" aria-hidden="true">{{
+                          sortIndicator('category')
+                        }}</span>
+                      </button>
+                    </th>
+                    <th scope="col" [attr.aria-sort]="ariaSort('currentStock')">
+                      <button type="button" class="sort-button" (click)="sortBy('currentStock')">
+                        Остаток
+                        <span class="sort-indicator" aria-hidden="true">{{
+                          sortIndicator('currentStock')
+                        }}</span>
+                      </button>
+                    </th>
+                    <th scope="col" [attr.aria-sort]="ariaSort('daysOfCover')">
+                      <button type="button" class="sort-button" (click)="sortBy('daysOfCover')">
+                        Дней запаса
+                        <span class="sort-indicator" aria-hidden="true">{{
+                          sortIndicator('daysOfCover')
+                        }}</span>
+                      </button>
+                    </th>
+                    <th scope="col" [attr.aria-sort]="ariaSort('turnoverDays')">
+                      <button type="button" class="sort-button" (click)="sortBy('turnoverDays')">
+                        Оборачиваемость, дней
+                        <span class="sort-indicator" aria-hidden="true">{{
+                          sortIndicator('turnoverDays')
+                        }}</span>
+                      </button>
+                    </th>
+                    <th scope="col" [attr.aria-sort]="ariaSort('oosDays')">
+                      <button type="button" class="sort-button" (click)="sortBy('oosDays')">
+                        OOS-дни
+                        <span class="sort-indicator" aria-hidden="true">{{
+                          sortIndicator('oosDays')
+                        }}</span>
+                      </button>
+                    </th>
+                    <th scope="col" [attr.aria-sort]="ariaSort('lostSalesUnits')">
+                      <button type="button" class="sort-button" (click)="sortBy('lostSalesUnits')">
+                        Упущенные продажи, ед.
+                        <span class="sort-indicator" aria-hidden="true">{{
+                          sortIndicator('lostSalesUnits')
+                        }}</span>
+                      </button>
+                    </th>
+                    <th scope="col" [attr.aria-sort]="ariaSort('lostSalesEstimate')">
+                      <button
+                        type="button"
+                        class="sort-button"
+                        (click)="sortBy('lostSalesEstimate')"
+                      >
+                        Упущенные продажи, ₽
+                        <span class="sort-indicator" aria-hidden="true">{{
+                          sortIndicator('lostSalesEstimate')
+                        }}</span>
+                      </button>
+                    </th>
+                    <th scope="col" [attr.aria-sort]="ariaSort('warehouses')">
+                      <button
+                        type="button"
+                        class="sort-button"
+                        (click)="sortBy('warehouses', 'asc')"
+                      >
+                        Склады
+                        <span class="sort-indicator" aria-hidden="true">{{
+                          sortIndicator('warehouses')
+                        }}</span>
+                      </button>
+                    </th>
+                  </tr>
+                </thead>
               </thead>
+
               <tbody>
-                @for (row of current.bySku; track row.productId) {
+                @for (row of sortedBySku(); track row.productId) {
                   <tr>
                     <td>{{ marketplaceLabel(row.marketplace) }}</td>
                     <td class="cell-ellipsis" [title]="row.vendorCode ?? ''">

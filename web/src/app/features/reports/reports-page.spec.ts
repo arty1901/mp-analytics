@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { vi } from 'vitest';
 import type { ReportJobResponse } from '../../core/api/api.models';
+import '../../core/telegram/telegram-web-app';
 import { periodForPreset } from '../../shared/format/period';
 import { ReportsPage } from './reports-page';
 
@@ -48,6 +49,7 @@ describe('ReportsPage', () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
+    delete window.Telegram;
     http.verify();
   });
 
@@ -107,8 +109,68 @@ describe('ReportsPage', () => {
     expect(open).toHaveBeenCalledWith(
       'https://storage.test/reports/report-1.xlsx',
       '_blank',
-      'noopener',
+      'noopener,noreferrer',
     );
+  });
+
+  it('opens a report link through Telegram WebApp inside the Mini App', () => {
+    const openLink = vi.fn();
+    window.Telegram = {
+      WebApp: {
+        initData: 'auth_date=1&hash=test',
+        ready: vi.fn(),
+        expand: vi.fn(),
+        openLink,
+      },
+    };
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    const fixture = TestBed.createComponent(ReportsPage);
+    fixture.detectChanges();
+    expectList().flush([report()]);
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    (element.querySelector('.report-card button') as HTMLButtonElement).click();
+    http
+      .expectOne('/api/v1/reports/report-1')
+      .flush(report({ downloadUrl: 'https://storage.test/reports/report-1.xlsx' }));
+
+    expect(openLink).toHaveBeenCalledWith('https://storage.test/reports/report-1.xlsx');
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it('offers a manual link when the browser blocks opening a report link', () => {
+    vi.spyOn(window, 'open').mockReturnValue(null);
+    const fixture = TestBed.createComponent(ReportsPage);
+    fixture.detectChanges();
+    expectList().flush([report()]);
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    (element.querySelector('.report-card button') as HTMLButtonElement).click();
+    http
+      .expectOne('/api/v1/reports/report-1')
+      .flush(report({ downloadUrl: 'https://storage.test/reports/report-1.xlsx' }));
+    fixture.detectChanges();
+
+    const manualLink = element.querySelector<HTMLAnchorElement>('.report-manual-download');
+    expect(manualLink?.getAttribute('href')).toBe('https://storage.test/reports/report-1.xlsx');
+    expect(element.textContent).toContain('Браузер заблокировал открытие файла');
+  });
+
+  it('rejects non-http download links', () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    const fixture = TestBed.createComponent(ReportsPage);
+    fixture.detectChanges();
+    expectList().flush([report()]);
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    (element.querySelector('.report-card button') as HTMLButtonElement).click();
+    http
+      .expectOne('/api/v1/reports/report-1')
+      .flush(report({ downloadUrl: 'javascript:alert(1)' }));
+    fixture.detectChanges();
+
+    expect(open).not.toHaveBeenCalled();
+    expect(element.textContent).toContain('Некорректная ссылка на файл');
   });
 
   it('shows download errors when a report link cannot be loaded', () => {

@@ -12,7 +12,7 @@ import { MatCardModule } from '@angular/material/card';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { Router, RouterLink } from '@angular/router';
 import { EMPTY, catchError, map, of, switchMap } from 'rxjs';
-import type { FinanceResponse, MarketplaceValue } from '../../core/api/api.models';
+import type { FinanceResponse, FinanceSku, MarketplaceValue } from '../../core/api/api.models';
 import { DashboardsApi } from '../../core/api/dashboards-api.service';
 import { ReportsApi } from '../../core/api/reports-api.service';
 import { problemTitle } from '../../core/http/problem-details';
@@ -25,7 +25,38 @@ import { MskDatePipe, MskDateTimePipe } from '../../shared/format/msk-date.pipe'
 import { MoneyPipe } from '../../shared/format/money.pipe';
 import { PercentPipe } from '../../shared/format/percent.pipe';
 import { isPeriodRangeValid, periodForPreset, type PeriodRange } from '../../shared/format/period';
+import {
+  ariaSortFor,
+  nextTableSort,
+  sortIndicatorFor,
+  sortTableRows,
+  type SortDirection,
+  type SortValue,
+  type TableSortState,
+} from '../../shared/format/table-sort';
 import { marketplaceLabel, reportMarketplace, shortDate, uniqueOptions } from './dashboard-helpers';
+
+type FinanceSortKey =
+  | 'marketplace'
+  | 'vendorCode'
+  | 'title'
+  | 'revenue'
+  | 'commission'
+  | 'logistics'
+  | 'storage'
+  | 'acquiring'
+  | 'penalties'
+  | 'deductions'
+  | 'otherDeductions'
+  | 'totalDeductions'
+  | 'netRevenue'
+  | 'cogs'
+  | 'ads'
+  | 'contributionMargin'
+  | 'contributionMarginPercent'
+  | 'unitsBought'
+  | 'unitsWithoutCost'
+  | 'contributionPerUnit';
 
 @Component({
   selector: 'app-finance-page',
@@ -66,6 +97,36 @@ export class FinancePage {
   private readonly reloadTick = signal(0);
 
   protected readonly marketplaceLabel = marketplaceLabel;
+  protected readonly sort = signal<TableSortState<FinanceSortKey> | null>(null);
+  private readonly sortAccessors: Record<FinanceSortKey, (row: FinanceSku) => SortValue> = {
+    marketplace: (row) => marketplaceLabel(row.marketplace),
+    vendorCode: (row) => row.vendorCode,
+    title: (row) => row.title,
+    revenue: (row) => row.revenue,
+    commission: (row) => row.commission,
+    logistics: (row) => row.logistics,
+    storage: (row) => row.storage,
+    acquiring: (row) => row.acquiring,
+    penalties: (row) => row.penalties,
+    deductions: (row) => row.deductions,
+    otherDeductions: (row) => row.otherDeductions,
+    totalDeductions: (row) => row.totalDeductions,
+    netRevenue: (row) => row.netRevenue,
+    cogs: (row) => row.cogs,
+    ads: (row) => row.ads,
+    contributionMargin: (row) => row.contributionMargin,
+    contributionMarginPercent: (row) => row.contributionMarginPercent,
+    unitsBought: (row) => row.unitsBought,
+    unitsWithoutCost: (row) => row.unitsWithoutCost,
+    contributionPerUnit: (row) => row.contributionPerUnit,
+  };
+  protected readonly sortedBySku = computed(() =>
+    sortTableRows(this.data()?.bySku ?? [], this.sort(), (row, key) =>
+      this.sortAccessors[key](row),
+    ),
+  );
+  protected readonly ariaSort = (key: FinanceSortKey) => ariaSortFor(this.sort(), key);
+  protected readonly sortIndicator = (key: FinanceSortKey) => sortIndicatorFor(this.sort(), key);
 
   private readonly requestState = computed(() => ({
     period: this.period(),
@@ -159,6 +220,10 @@ export class FinancePage {
           this.error.set(error);
         }
       });
+  }
+
+  protected sortBy(key: FinanceSortKey, initialDirection: SortDirection = 'desc'): void {
+    this.sort.set(nextTableSort(this.sort(), key, initialDirection));
   }
 
   protected reconciliationLabel(status: string): string {

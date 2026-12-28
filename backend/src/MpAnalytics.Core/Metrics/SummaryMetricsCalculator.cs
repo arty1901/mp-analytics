@@ -1,4 +1,5 @@
 using MpAnalytics.Core.Accounts;
+using MpAnalytics.Core.Analytics;
 
 namespace MpAnalytics.Core.Metrics;
 
@@ -12,7 +13,9 @@ public static class SummaryMetricsCalculator
         DateOnly to,
         DateOnly previousFrom,
         DateOnly previousTo,
-        Marketplace? marketplace)
+        Marketplace? marketplace,
+        string? category = null,
+        string? sku = null)
     {
         ArgumentNullException.ThrowIfNull(facts);
 
@@ -40,7 +43,7 @@ public static class SummaryMetricsCalculator
 
         foreach (var line in facts.OrderLines)
         {
-            if (marketplace is not null && line.Marketplace != marketplace)
+            if (!MatchesLine(line.Marketplace, line.ProductId, line.VendorCode, products, marketplace, category, sku))
             {
                 continue;
             }
@@ -51,14 +54,14 @@ public static class SummaryMetricsCalculator
                 current.AddOrder(line);
                 seriesByDay[day].AddOrder(line);
                 byMarketplace[line.Marketplace].AddOrder(line);
-                var sku = GetSkuAccumulator(bySku, line.ProductId);
-                sku.FirstOrderMarketplace ??= line.Marketplace;
+                var skuAccumulator = GetSkuAccumulator(bySku, line.ProductId);
+                skuAccumulator.FirstOrderMarketplace ??= line.Marketplace;
                 if (line.VendorCode is not null)
                 {
-                    sku.OrderVendorCode ??= line.VendorCode;
+                    skuAccumulator.OrderVendorCode ??= line.VendorCode;
                 }
 
-                sku.Metrics.AddOrder(line);
+                skuAccumulator.Metrics.AddOrder(line);
                 GetCategoryAccumulator(byCategory, CategoryOf(products, line.ProductId)).AddOrder(line);
             }
             else if (InPeriod(day, previousFrom, previousTo))
@@ -69,7 +72,7 @@ public static class SummaryMetricsCalculator
 
         foreach (var line in facts.SaleLines)
         {
-            if (marketplace is not null && line.Marketplace != marketplace)
+            if (!MatchesLine(line.Marketplace, line.ProductId, line.VendorCode, products, marketplace, category, sku))
             {
                 continue;
             }
@@ -82,20 +85,21 @@ public static class SummaryMetricsCalculator
                 continue;
             }
 
-            var unitCost = costs.Find(line.VendorCode, day);
+            var vendorCode = line.VendorCode ?? products.GetValueOrDefault(line.ProductId)?.VendorCode;
+            var unitCost = costs.Find(vendorCode, day);
             if (inCurrent)
             {
                 current.AddSale(line, unitCost);
                 seriesByDay[day].AddSale(line, unitCost);
                 byMarketplace[line.Marketplace].AddSale(line, unitCost);
-                var sku = GetSkuAccumulator(bySku, line.ProductId);
-                sku.FirstSaleMarketplace ??= line.Marketplace;
-                if (line.VendorCode is not null)
+                var skuAccumulator = GetSkuAccumulator(bySku, line.ProductId);
+                skuAccumulator.FirstSaleMarketplace ??= line.Marketplace;
+                if (vendorCode is not null)
                 {
-                    sku.SaleVendorCode ??= line.VendorCode;
+                    skuAccumulator.SaleVendorCode ??= vendorCode;
                 }
 
-                sku.Metrics.AddSale(line, unitCost);
+                skuAccumulator.Metrics.AddSale(line, unitCost);
                 GetCategoryAccumulator(byCategory, CategoryOf(products, line.ProductId)).AddSale(line, unitCost);
             }
             else
@@ -220,6 +224,28 @@ public static class SummaryMetricsCalculator
         return map;
     }
 
+    private static bool MatchesLine(
+        Marketplace lineMarketplace,
+        Guid productId,
+        string? lineVendorCode,
+        IReadOnlyDictionary<Guid, ProductFact> products,
+        Marketplace? marketplace,
+        string? category,
+        string? sku)
+    {
+        if (marketplace is not null && lineMarketplace != marketplace)
+        {
+            return false;
+        }
+
+        var product = products.GetValueOrDefault(productId);
+        return AnalyticsFilters.MatchesCategory(product?.Category, category)
+            && AnalyticsFilters.MatchesSku(
+                lineVendorCode ?? product?.VendorCode,
+                product?.ExternalId ?? productId.ToString(),
+                sku);
+    }
+
     private static string CategoryOf(Dictionary<Guid, ProductFact> products, Guid productId)
     {
         if (!products.TryGetValue(productId, out var product))
@@ -253,7 +279,7 @@ public static class SummaryMetricsCalculator
 
     private sealed class PnlAccumulator
     {
-        private readonly HashSet<(Marketplace Marketplace, string OrderNumber)> orderKeys = [];
+        private readonly HashSet<string> orderKeys = new(StringComparer.Ordinal);
         private decimal gmvOrdered;
         private int cancellations;
         private int unitsOrdered;
@@ -266,7 +292,7 @@ public static class SummaryMetricsCalculator
 
         public void AddOrder(OrderLineFact line)
         {
-            orderKeys.Add((line.Marketplace, line.OrderNumber));
+            orderKeys.Add(line.DedupeKey);
             gmvOrdered += line.FinishedPrice;
             if (line.IsCanceled)
             {

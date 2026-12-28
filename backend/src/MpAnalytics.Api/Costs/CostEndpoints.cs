@@ -5,6 +5,7 @@ using MpAnalytics.Contracts.Costs;
 using MpAnalytics.Core.Audit;
 using MpAnalytics.Core.Auth;
 using MpAnalytics.Core.Costs;
+using MpAnalytics.Core.Metrics;
 
 namespace MpAnalytics.Api.Costs;
 
@@ -124,7 +125,7 @@ public static partial class CostEndpoints
         DateOnly date;
         if (string.IsNullOrWhiteSpace(effectiveOn))
         {
-            date = DateOnly.FromDateTime(timeProvider.GetUtcNow().UtcDateTime);
+            date = MoscowTime.Today(timeProvider.GetUtcNow());
         }
         else if (!DateOnly.TryParseExact(
             effectiveOn.Trim(),

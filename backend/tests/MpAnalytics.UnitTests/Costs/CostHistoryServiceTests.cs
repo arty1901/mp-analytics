@@ -188,6 +188,51 @@ public sealed class CostHistoryServiceTests
     }
 
     [Fact]
+    public async Task SetCostAsync_AfterMoscowMidnight_UsesMoscowDate()
+    {
+        var repository = new FakeCostHistoryRepository();
+        var service = new CostHistoryService(
+            repository,
+            new FixedTimeProvider(new DateTimeOffset(2026, 12, 27, 21, 30, 0, TimeSpan.Zero)));
+
+        var result = await service.SetCostAsync(
+            "SKU-1",
+            100m,
+            0m,
+            0m,
+            effectiveFrom: null,
+            note: null,
+            actorUserId: null,
+            CancellationToken.None);
+
+        Assert.Equal(CostUpdateStatus.Updated, result.Status);
+        Assert.Equal(new DateOnly(2026, 12, 28), result.Cost!.EffectiveFrom);
+    }
+
+    [Fact]
+    public async Task GetSkuAsync_AfterMoscowMidnight_UsesMoscowToday()
+    {
+        var repository = new FakeCostHistoryRepository();
+        var timeProvider = new FixedTimeProvider(new DateTimeOffset(2026, 12, 27, 21, 30, 0, TimeSpan.Zero));
+        var service = new CostHistoryService(repository, timeProvider);
+        await service.SetCostAsync(
+            "SKU-1",
+            100m,
+            0m,
+            0m,
+            new DateOnly(2026, 12, 28),
+            null,
+            null,
+            CancellationToken.None);
+
+        var view = await service.GetSkuAsync("SKU-1", CancellationToken.None);
+
+        Assert.NotNull(view);
+        Assert.NotNull(view.Current);
+        Assert.Equal(new DateOnly(2026, 12, 28), view.Current.EffectiveFrom);
+    }
+
+    [Fact]
     public async Task GetSkuAsync_OnlyFutureVersions_ReturnsNullCurrentWithHistory()
     {
         var repository = new FakeCostHistoryRepository();

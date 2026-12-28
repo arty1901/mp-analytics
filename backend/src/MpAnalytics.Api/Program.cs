@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
@@ -37,6 +38,13 @@ builder.WebHost.ConfigureKestrel(options =>
         configuredBodyLimit?.MaxRequestBodyBytes ?? new RateLimitingOptions().MaxRequestBodyBytes);
 
 builder.Services.AddOpenApi();
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.ForwardLimit = 1;
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
+});
 builder.Services.AddApiRateLimiting();
 builder.Services.AddAppAuth(builder.Configuration, builder.Environment.IsDevelopment());
 builder.Services.AddScoped<AuditLogger>();
@@ -86,6 +94,7 @@ await app.RecoverAbandonedWorkAsync();
 
 var rateLimitingOptions = app.Services.GetRequiredService<IOptions<RateLimitingOptions>>().Value;
 rateLimitingOptions.Validate();
+app.UseForwardedHeaders();
 app.UseMiddleware<RequestContextMiddleware>();
 app.UseApiRequestSizeLimit(rateLimitingOptions);
 app.UseAuthentication();

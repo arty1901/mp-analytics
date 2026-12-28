@@ -278,6 +278,38 @@ describe('AssortmentPage', () => {
     expect(element.querySelector('.dashboard-actions')).toBeNull();
   });
 
+  it('sorts the SKU table by a numeric column and exposes aria-sort', async () => {
+    const fixture = await createPage();
+    const response = createAssortment();
+    const base = response.bySku[0]!;
+    expectRequest().flush({
+      ...response,
+      bySku: [
+        { ...base, productId: 'p1', vendorCode: 'SKU-A', gmvBought: 100 },
+        { ...base, productId: 'p2', vendorCode: 'SKU-B', gmvBought: 300 },
+      ],
+    });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const element = fixture.nativeElement as HTMLElement;
+    const firstSku = () =>
+      element.querySelector('.dashboard-table tbody .link-button')?.textContent?.trim();
+    const button = Array.from(element.querySelectorAll<HTMLButtonElement>('.sort-button')).find(
+      (candidate) => candidate.textContent?.includes('GMV выкупленный'),
+    )!;
+
+    expect(firstSku()).toBe('SKU-A');
+    expect(button.closest('th')?.getAttribute('aria-sort')).toBe('none');
+    button.click();
+    fixture.detectChanges();
+    expect(button.closest('th')?.getAttribute('aria-sort')).toBe('descending');
+    expect(firstSku()).toBe('SKU-B');
+    button.click();
+    fixture.detectChanges();
+    expect(button.closest('th')?.getAttribute('aria-sort')).toBe('ascending');
+    expect(firstSku()).toBe('SKU-A');
+  });
+
   it('creates an assortment report with the displayed filters and navigates to reports', async () => {
     const fixture = await createPage();
     expectRequest().flush(

@@ -78,13 +78,18 @@ public sealed partial class AiEvalTests
         {
             Assert.Equal(NormalizeReportIds(reference.Summary), NormalizeReportIds(answer.Text));
             AssertTableEqual(reference.Table, answer.Table, ignoreIdColumn: true);
-            return CountNumbers(NormalizeReportIds(answer.Text))
-                + CountTableNumbers(answer.Table, ignoreIdColumn: true);
+        }
+        else
+        {
+            Assert.Equal(reference.Summary, answer.Text);
+            AssertTableEqual(reference.Table, answer.Table, ignoreIdColumn: false);
         }
 
-        Assert.Equal(reference.Summary, answer.Text);
-        AssertTableEqual(reference.Table, answer.Table, ignoreIdColumn: false);
-        return CountNumbers(answer.Text) + CountTableNumbers(answer.Table, ignoreIdColumn: false);
+        var normalizedText = isReport ? NormalizeReportIds(answer.Text) : answer.Text;
+        var numbers = ExtractNumbers(normalizedText, answer.Table, ignoreIdColumn: isReport).ToList();
+        Assert.NotEmpty(evalCase.ExpectedNumbers);
+        Assert.Equal(evalCase.ExpectedNumbers, numbers);
+        return numbers.Count;
     }
 
     private static Marketplace? ParseMarketplace(string? value)
@@ -154,31 +159,29 @@ public sealed partial class AiEvalTests
     private static string NormalizeReportIds(string text)
         => GuidPattern().Replace(text, "{id}");
 
-    private static int CountNumbers(string text)
-        => DigitPattern().Count(text);
-
-    private static int CountTableNumbers(AiTable? table, bool ignoreIdColumn)
+    private static IEnumerable<string> ExtractNumbers(
+        string text,
+        AiTable? table,
+        bool ignoreIdColumn)
     {
-        if (table is null)
+        var numbers = DigitPattern().Matches(text).Select(match => match.Value).ToList();
+        if (table is not null)
         {
-            return 0;
-        }
-
-        var count = 0;
-        foreach (var row in table.Rows)
-        {
-            foreach (var (key, value) in row)
+            foreach (var row in table.Rows)
             {
-                if (ignoreIdColumn && key == "id")
+                foreach (var (key, value) in row)
                 {
-                    continue;
-                }
+                    if (ignoreIdColumn && key == "id")
+                    {
+                        continue;
+                    }
 
-                count += CountNumbers(value);
+                    numbers.AddRange(DigitPattern().Matches(value).Select(match => match.Value));
+                }
             }
         }
 
-        return count;
+        return numbers.OrderBy(value => value, StringComparer.Ordinal);
     }
 
     private static List<AiEvalCase> LoadCases()
@@ -212,5 +215,7 @@ public sealed partial class AiEvalTests
         public string ExpectedTool { get; init; } = string.Empty;
 
         public Dictionary<string, JsonElement> Args { get; init; } = [];
+
+        public List<string> ExpectedNumbers { get; init; } = [];
     }
 }

@@ -1,3 +1,5 @@
+using MpAnalytics.Core.Metrics;
+
 namespace MpAnalytics.Core.Costs;
 
 public sealed class CostHistoryService(
@@ -29,7 +31,7 @@ public sealed class CostHistoryService(
         }
 
         var now = timeProvider.GetUtcNow();
-        var effectiveDate = effectiveFrom ?? DateOnly.FromDateTime(now.UtcDateTime);
+        var effectiveDate = effectiveFrom ?? MoscowTime.ToDate(now);
         Guid? actor = actorUserId is { } id && id != Guid.Empty ? id : null;
         var existing = await repository.FindAsync(normalizedSku, effectiveDate, cancellationToken);
         if (existing is not null)
@@ -84,7 +86,7 @@ public sealed class CostHistoryService(
             return null;
         }
 
-        var today = DateOnly.FromDateTime(timeProvider.GetUtcNow().UtcDateTime);
+        var today = MoscowTime.Today(timeProvider.GetUtcNow());
         var current = history
             .Where(row => row.EffectiveFrom <= today)
             .OrderByDescending(row => row.EffectiveFrom)

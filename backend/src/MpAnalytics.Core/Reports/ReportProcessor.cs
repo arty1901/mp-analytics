@@ -83,7 +83,12 @@ public sealed class ReportProcessor(
                 filters,
                 generatedAt,
                 await metricsService.GetSummaryAsync(
-                    new MetricsQuery(job.PeriodFrom, job.PeriodTo, job.Marketplace),
+                    new MetricsQuery(
+                        job.PeriodFrom,
+                        job.PeriodTo,
+                        job.Marketplace,
+                        job.Category,
+                        job.Sku),
                     cancellationToken),
                 null,
                 null,

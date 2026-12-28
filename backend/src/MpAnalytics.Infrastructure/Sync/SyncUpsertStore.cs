@@ -307,7 +307,16 @@ internal sealed class SyncUpsertStore(AppDbContext dbContext)
                         && dates.Contains(stat.StatDate)
                         && campaignIds.Contains(stat.CampaignExternalId))
                     .ToListAsync(cancellationToken);
-                var byKey = existing.ToDictionary(stat => (stat.StatDate, stat.CampaignExternalId, stat.ProductExternalId));
+                var byKey = new Dictionary<(DateOnly Date, string CampaignId, string ProductExternalId), AdStatDaily>();
+                var duplicates = new List<AdStatDaily>();
+                foreach (var stored in existing)
+                {
+                    var key = (stored.StatDate, stored.CampaignExternalId, stored.ProductExternalId ?? string.Empty);
+                    if (!byKey.TryAdd(key, stored))
+                    {
+                        duplicates.Add(stored);
+                    }
+                }
 
                 foreach (var (key, accumulator) in aggregated)
                 {
@@ -341,6 +350,19 @@ internal sealed class SyncUpsertStore(AppDbContext dbContext)
                             now);
                         dbContext.AdStats.Add(stored);
                         byKey[key] = stored;
+                    }
+                }
+
+                foreach (var duplicate in duplicates)
+                {
+                    dbContext.AdStats.Remove(duplicate);
+                }
+
+                foreach (var (key, stored) in byKey)
+                {
+                    if (!aggregated.ContainsKey(key))
+                    {
+                        dbContext.AdStats.Remove(stored);
                     }
                 }
             }

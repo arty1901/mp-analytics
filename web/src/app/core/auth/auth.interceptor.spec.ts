@@ -101,6 +101,34 @@ describe('authInterceptor', () => {
     expect(tokens.token()).toBe('new-token');
   });
 
+  it('ignores a stale 401 after another request already refreshed the session', () => {
+    setSession('old-token');
+    const results: unknown[] = [];
+
+    http.get('/api/v1/reports').subscribe((value) => results.push(value));
+    http.get('/api/v1/costs').subscribe((value) => results.push(value));
+
+    const first = httpMock.expectOne('/api/v1/reports');
+    const second = httpMock.expectOne('/api/v1/costs');
+    expect(first.request.headers.get('Authorization')).toBe('Bearer old-token');
+    expect(second.request.headers.get('Authorization')).toBe('Bearer old-token');
+
+    first.flush({ title: 'Unauthorized' }, { status: 401, statusText: 'Unauthorized' });
+    httpMock.expectOne('/api/v1/auth/telegram').flush(authPayload('new-token'));
+    const firstRetry = httpMock.expectOne('/api/v1/reports');
+    expect(firstRetry.request.headers.get('Authorization')).toBe('Bearer new-token');
+    firstRetry.flush({ items: [] });
+
+    second.flush({ title: 'Unauthorized' }, { status: 401, statusText: 'Unauthorized' });
+    httpMock.expectNone('/api/v1/auth/telegram');
+    const secondRetry = httpMock.expectOne('/api/v1/costs');
+    expect(secondRetry.request.headers.get('Authorization')).toBe('Bearer new-token');
+    secondRetry.flush([]);
+
+    expect(tokens.token()).toBe('new-token');
+    expect(results).toEqual([{ items: [] }, []]);
+  });
+
   it('does not loop when the retried request is rejected again', () => {
     setSession('old-token');
     let error: unknown;

@@ -47,7 +47,6 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
       ASPNETCORE_HTTP_PORTS: "8080"
-      ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
       ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=${POSTGRES_DB:-mp_analytics};Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgres}
       Telegram__BotToken: ${TELEGRAM_BOT_TOKEN:-000000000:dev-bot-token-not-for-production}
       Telegram__WebhookSecret: ${TELEGRAM_WEBHOOK_SECRET:-dev-webhook-secret-not-for-production}

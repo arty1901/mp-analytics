@@ -211,6 +211,26 @@ public sealed class AlertServiceTests
     }
 
     [Fact]
+    public async Task UpdateRuleAsync_DifferentType_RejectsAndKeepsOriginalRule()
+    {
+        var harness = AlertHarness.Create(Now, ProductA);
+        var created = await harness.Service.CreateRuleAsync(
+            Input(type: AlertRuleTypes.SalesDrop, threshold: 15m),
+            null,
+            CancellationToken.None);
+        var rule = created.Rule!;
+
+        var updated = await harness.Service.UpdateRuleAsync(
+            rule.Id,
+            Input(type: AlertRuleTypes.Oos, threshold: 2m),
+            CancellationToken.None);
+
+        Assert.Equal(AlertRuleSaveStatus.Invalid, updated.Status);
+        Assert.Equal(AlertRuleTypes.SalesDrop, rule.Type);
+        Assert.Equal(15m, rule.Threshold);
+    }
+
+    [Fact]
     public async Task AlertCheckRunner_RejectsOverlappingRunUntilReleased()
     {
         var harness = AlertHarness.Create(Now, ProductA);

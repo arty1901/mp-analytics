@@ -19,6 +19,7 @@ import type {
 } from '../../core/api/api.models';
 import { ReportsApi } from '../../core/api/reports-api.service';
 import { problemTitle } from '../../core/http/problem-details';
+import { TelegramService } from '../../core/telegram/telegram.service';
 import { AskAiButton } from '../../shared/ask-ai-button/ask-ai-button';
 import { MskDatePipe, MskDateTimePipe } from '../../shared/format/msk-date.pipe';
 import {
@@ -82,6 +83,7 @@ const TYPE_LABELS: Record<string, string> = {
 })
 export class ReportsPage {
   private readonly api = inject(ReportsApi);
+  private readonly telegram = inject(TelegramService);
   private readonly destroyRef = inject(DestroyRef);
   private pollTimer: ReturnType<typeof setTimeout> | null = null;
   private requestId = 0;
@@ -103,6 +105,7 @@ export class ReportsPage {
   protected readonly formError = signal<string | null>(null);
   protected readonly downloading = signal<string | null>(null);
   protected readonly downloadError = signal<string | null>(null);
+  protected readonly manualDownload = signal<{ url: string; fileName: string } | null>(null);
 
   constructor() {
     this.load();
@@ -270,6 +273,7 @@ export class ReportsPage {
 
     this.downloading.set(report.id);
     this.downloadError.set(null);
+    this.manualDownload.set(null);
     this.api
       .get(report.id)
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -281,7 +285,23 @@ export class ReportsPage {
             return;
           }
 
-          window.open(detail.downloadUrl, '_blank', 'noopener');
+          if (!isHttpUrl(detail.downloadUrl)) {
+            this.downloadError.set('Некорректная ссылка на файл');
+            return;
+          }
+
+          if (this.telegram.openExternalLink(detail.downloadUrl)) {
+            return;
+          }
+
+          const opened = window.open(detail.downloadUrl, '_blank', 'noopener,noreferrer');
+          if (!opened) {
+            this.manualDownload.set({
+              url: detail.downloadUrl,
+              fileName: detail.fileName ?? report.fileName ?? 'отчёт',
+            });
+            this.downloadError.set('Браузер заблокировал открытие файла. Откройте ссылку вручную.');
+          }
         },
         error: (failure: unknown) => {
           this.downloading.set(null);
@@ -345,5 +365,14 @@ export class ReportsPage {
       clearTimeout(this.pollTimer);
       this.pollTimer = null;
     }
+  }
+}
+
+function isHttpUrl(value: string): boolean {
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
   }
 }

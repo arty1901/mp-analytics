@@ -13,7 +13,11 @@ import { MatCardModule } from '@angular/material/card';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { Router } from '@angular/router';
 import { EMPTY, catchError, map, of, switchMap } from 'rxjs';
-import type { AssortmentResponse, MarketplaceValue } from '../../core/api/api.models';
+import type {
+  AssortmentResponse,
+  AssortmentSku,
+  MarketplaceValue,
+} from '../../core/api/api.models';
 import { DashboardsApi } from '../../core/api/dashboards-api.service';
 import { ReportsApi } from '../../core/api/reports-api.service';
 import { problemTitle } from '../../core/http/problem-details';
@@ -27,9 +31,32 @@ import { MoneyPipe } from '../../shared/format/money.pipe';
 import { PercentPipe } from '../../shared/format/percent.pipe';
 import { isPeriodRangeValid, periodForPreset, type PeriodRange } from '../../shared/format/period';
 import { PeriodSelector } from '../../shared/period-selector/period-selector';
+import {
+  ariaSortFor,
+  nextTableSort,
+  sortIndicatorFor,
+  sortTableRows,
+  type SortDirection,
+  type SortValue,
+  type TableSortState,
+} from '../../shared/format/table-sort';
 import { marketplaceLabel, reportMarketplace, shortDate, uniqueOptions } from './dashboard-helpers';
 
 type FilterChipKey = 'marketplace' | 'category' | 'sku';
+type AssortmentSortKey =
+  | 'marketplace'
+  | 'vendorCode'
+  | 'title'
+  | 'category'
+  | 'gmvBought'
+  | 'grossProfit'
+  | 'grossMarginPercent'
+  | 'abcRevenue'
+  | 'abcProfit'
+  | 'xyz'
+  | 'coefficientOfVariationPercent'
+  | 'latestStock'
+  | 'flags';
 
 interface FilterChip {
   key: FilterChipKey;
@@ -76,6 +103,29 @@ export class AssortmentPage {
   private readonly reloadTick = signal(0);
 
   protected readonly marketplaceLabel = marketplaceLabel;
+  protected readonly sort = signal<TableSortState<AssortmentSortKey> | null>(null);
+  private readonly sortAccessors: Record<AssortmentSortKey, (row: AssortmentSku) => SortValue> = {
+    marketplace: (row) => marketplaceLabel(row.marketplace),
+    vendorCode: (row) => row.vendorCode,
+    title: (row) => row.title,
+    category: (row) => row.category,
+    gmvBought: (row) => row.gmvBought,
+    grossProfit: (row) => row.grossProfit,
+    grossMarginPercent: (row) => row.grossMarginPercent,
+    abcRevenue: (row) => row.abcRevenue,
+    abcProfit: (row) => row.abcProfit,
+    xyz: (row) => row.xyz,
+    coefficientOfVariationPercent: (row) => row.coefficientOfVariationPercent,
+    latestStock: (row) => row.latestStock,
+    flags: (row) => (row.isNew ? 2 : 0) + (row.deadStock ? 1 : 0),
+  };
+  protected readonly sortedBySku = computed(() =>
+    sortTableRows(this.data()?.bySku ?? [], this.sort(), (row, key) =>
+      this.sortAccessors[key](row),
+    ),
+  );
+  protected readonly ariaSort = (key: AssortmentSortKey) => ariaSortFor(this.sort(), key);
+  protected readonly sortIndicator = (key: AssortmentSortKey) => sortIndicatorFor(this.sort(), key);
   private readonly requestState = computed(() => ({
     period: this.period(),
     marketplace: this.marketplace(),
@@ -168,6 +218,10 @@ export class AssortmentPage {
           this.error.set(error);
         }
       });
+  }
+
+  protected sortBy(key: AssortmentSortKey, initialDirection: SortDirection = 'desc'): void {
+    this.sort.set(nextTableSort(this.sort(), key, initialDirection));
   }
 
   protected onPeriodChange(period: PeriodRange): void {

@@ -45,6 +45,7 @@ public sealed partial class SyncBackgroundWorker(
                 catch (Exception exception)
                 {
                     LogUnhandledSyncError(logger, exception, item.Marketplace, item.RunId);
+                    await FailRunsAsync(item.Marketplace, [item.RunId]);
                 }
             }
         }

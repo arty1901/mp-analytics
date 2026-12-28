@@ -56,6 +56,16 @@ export class TelegramService {
     this.webApp?.BackButton?.hide();
   }
 
+  openExternalLink(url: string): boolean {
+    const webApp = this.webApp;
+    if (!this.isMiniApp() || typeof webApp?.openLink !== 'function') {
+      return false;
+    }
+
+    webApp.openLink(url);
+    return true;
+  }
+
   private initialColorScheme(): TelegramColorScheme {
     return this.webApp?.colorScheme === 'dark' ? 'dark' : 'light';
   }

@@ -116,6 +116,18 @@
       <p class="report-error" role="alert">{{ downloadError() }}</p>
     }
 
+    @if (manualDownload(); as manual) {
+      <a
+        mat-stroked-button
+        class="report-manual-download"
+        [href]="manual.url"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        Открыть «{{ manual.fileName }}» вручную
+      </a>
+    }
+
     @if (loading() && reports().length === 0) {
       <div class="reports-loading" aria-live="polite">
         <mat-spinner diameter="28" />

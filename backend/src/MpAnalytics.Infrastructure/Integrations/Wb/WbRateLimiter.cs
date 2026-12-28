@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Microsoft.Extensions.Options;
 using MpAnalytics.Core.Wb;
 
@@ -20,7 +21,7 @@ public sealed class WbRateLimiter(IOptions<WbOptions> options, TimeProvider time
         [WbRateLimitedMethod.Finance] = new SemaphoreSlim(1, 1),
         [WbRateLimitedMethod.Supplies] = new SemaphoreSlim(1, 1),
     };
-    private readonly Dictionary<WbRateLimitedMethod, DateTimeOffset> nextAllowedAt = [];
+    private readonly ConcurrentDictionary<WbRateLimitedMethod, DateTimeOffset> nextAllowedAt = new();
 
     public async Task WaitAsync(WbRateLimitedMethod method, CancellationToken cancellationToken)
     {

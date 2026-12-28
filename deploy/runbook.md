@@ -120,8 +120,10 @@ Webhook идёт по цепочке Caddy → web/nginx (`/telegram/webhook`) �
 - `scripts/backup-db.sh` — `pg_dump --format=custom --no-owner
   --no-privileges`, проверка `pg_restore --list`, атомарная запись, права
   600, SHA-256, retention `RETENTION_DAYS=14` дней;
-- `scripts/restore-db.sh <dump> --yes` — проверка checksum и восстановление
-  в целевую БД (`--clean --if-exists --exit-on-error`);
+- `scripts/restore-db.sh <dump> --yes [--force]` — проверка checksum,
+  safety-дамп текущей БД в `BACKUP_DIR`, отказ при запущенных `api`/`web`
+  (кроме явного `--force`) и атомарное восстановление в целевую БД
+  (`--clean --if-exists --single-transaction --exit-on-error`);
 - `scripts/verify-backup.sh [dump]` — восстановление последнего (или
   указанного) дампа во временную БД, проверка истории EF-миграций и
   ключевых таблиц, удаление временной БД.
@@ -166,7 +168,8 @@ export BACKUP_DIR=/var/backups/mp-analytics
 
 # 1. Остановить сервисы, работающие с БД (postgres остаётся запущен).
 docker compose -f "$COMPOSE_FILE" --env-file "$COMPOSE_ENV_FILE" stop api web caddy
-# 2. Восстановить выбранный дамп (проверяет SHA-256 и архив).
+# 2. Восстановить выбранный дамп (проверяет SHA-256, снимает safety-дамп
+#    в BACKUP_DIR и выполняет pg_restore одной транзакцией).
 ./scripts/restore-db.sh /var/backups/mp-analytics/mp_analytics_<UTC>.dump --yes
 # 3. Поднять стек; migrate повторно применит миграции (идемпотентно).
 docker compose -f "$COMPOSE_FILE" --env-file "$COMPOSE_ENV_FILE" up -d --wait

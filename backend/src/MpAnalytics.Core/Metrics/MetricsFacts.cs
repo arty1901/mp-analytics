@@ -10,7 +10,13 @@ public sealed record OrderLineFact(
     string OrderNumber,
     Marketplace Marketplace,
     Guid ProductId,
-    string? VendorCode);
+    string? VendorCode,
+    Guid? OrderId = null)
+{
+    public string DedupeKey => OrderId is { } id
+        ? $"order:{id}"
+        : $"number:{Marketplace}:{OrderNumber}";
+}
 
 public sealed record SaleLineFact(
     DateTimeOffset SoldAt,

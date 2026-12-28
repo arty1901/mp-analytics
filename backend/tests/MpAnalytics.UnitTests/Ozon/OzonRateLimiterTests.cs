@@ -46,6 +46,47 @@ public sealed class OzonRateLimiterTests
     }
 
     [Fact]
+    public async Task WaitAsync_ConcurrentDifferentMethods_IsThreadSafe()
+    {
+        var methods = Enum.GetValues<OzonRateLimitedMethod>();
+        for (var round = 0; round < 300; round++)
+        {
+            var limiter = new OzonRateLimiter(
+                Options.Create(new OzonOptions
+                {
+                    ProductsPerMinute = 60,
+                    ProductInfoPerMinute = 60,
+                    PricesPerMinute = 60,
+                    StocksPerMinute = 60,
+                    PostingsPerMinute = 60,
+                    AdsPerMinute = 60,
+                    FunnelPerMinute = 60,
+                    ReviewsPerMinute = 60,
+                    QuestionsPerMinute = 60,
+                    SearchPerMinute = 60,
+                    FinancePerMinute = 60,
+                    SuppliesPerMinute = 60,
+                    CompetitorsPerMinute = 60,
+                }),
+                TimeProvider.System);
+            using var barrier = new Barrier(methods.Length);
+            var tasks = methods
+                .Select(method => Task.Factory.StartNew(
+                    async () =>
+                    {
+                        barrier.SignalAndWait();
+                        await limiter.WaitAsync(method, CancellationToken.None);
+                    },
+                    CancellationToken.None,
+                    TaskCreationOptions.LongRunning,
+                    TaskScheduler.Default).Unwrap())
+                .ToArray();
+
+            await Task.WhenAll(tasks);
+        }
+    }
+
+    [Fact]
     public async Task WaitAsync_CancelledToken_Throws()
     {
         var limiter = new OzonRateLimiter(Options.Create(new OzonOptions()), TimeProvider.System);

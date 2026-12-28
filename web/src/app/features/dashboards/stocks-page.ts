@@ -26,9 +26,30 @@ import { MskDatePipe, MskDateTimePipe } from '../../shared/format/msk-date.pipe'
 import { MoneyPipe } from '../../shared/format/money.pipe';
 import { isPeriodRangeValid, periodForPreset, type PeriodRange } from '../../shared/format/period';
 import { PeriodSelector } from '../../shared/period-selector/period-selector';
+import {
+  ariaSortFor,
+  nextTableSort,
+  sortIndicatorFor,
+  sortTableRows,
+  type SortDirection,
+  type SortValue,
+  type TableSortState,
+} from '../../shared/format/table-sort';
 import { marketplaceLabel, reportMarketplace, shortDate, uniqueOptions } from './dashboard-helpers';
 
 type FilterChipKey = 'marketplace' | 'category' | 'sku' | 'warehouse';
+type StocksSortKey =
+  | 'marketplace'
+  | 'vendorCode'
+  | 'title'
+  | 'category'
+  | 'currentStock'
+  | 'daysOfCover'
+  | 'turnoverDays'
+  | 'oosDays'
+  | 'lostSalesUnits'
+  | 'lostSalesEstimate'
+  | 'warehouses';
 
 interface FilterChip {
   key: FilterChipKey;
@@ -76,6 +97,27 @@ export class StocksPage {
   private readonly reloadTick = signal(0);
 
   protected readonly marketplaceLabel = marketplaceLabel;
+  protected readonly sort = signal<TableSortState<StocksSortKey> | null>(null);
+  private readonly sortAccessors: Record<StocksSortKey, (row: StockSku) => SortValue> = {
+    marketplace: (row) => marketplaceLabel(row.marketplace),
+    vendorCode: (row) => row.vendorCode,
+    title: (row) => row.title,
+    category: (row) => row.category,
+    currentStock: (row) => (row.stockKnown ? row.currentStock : null),
+    daysOfCover: (row) => row.daysOfCover,
+    turnoverDays: (row) => row.turnoverDays,
+    oosDays: (row) => row.oosDays,
+    lostSalesUnits: (row) => row.lostSalesUnits,
+    lostSalesEstimate: (row) => row.lostSalesEstimate,
+    warehouses: (row) => this.warehousesLabel(row),
+  };
+  protected readonly sortedBySku = computed(() =>
+    sortTableRows(this.data()?.bySku ?? [], this.sort(), (row, key) =>
+      this.sortAccessors[key](row),
+    ),
+  );
+  protected readonly ariaSort = (key: StocksSortKey) => ariaSortFor(this.sort(), key);
+  protected readonly sortIndicator = (key: StocksSortKey) => sortIndicatorFor(this.sort(), key);
 
   private readonly requestState = computed(() => ({
     period: this.period(),
@@ -180,6 +222,10 @@ export class StocksPage {
           this.error.set(error);
         }
       });
+  }
+
+  protected sortBy(key: StocksSortKey, initialDirection: SortDirection = 'desc'): void {
+    this.sort.set(nextTableSort(this.sort(), key, initialDirection));
   }
 
   protected onPeriodChange(period: PeriodRange): void {

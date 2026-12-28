@@ -135,6 +135,15 @@ Production; CSP и `Permissions-Policy` в nginx, отключённый `inline
 заголовков `scripts/check-security-headers.sh`, CI security-job и CodeQL,
 отчёт приёмки [docs/acceptance.md](docs/acceptance.md) (ADR 0013).
 
+По итогам повторного ревью v1.0 (ADR 0014): зафиксирована семантика
+мультиаккаунтной агрегации и дедупликация заказов по `order_id`; закрыты
+зависания sync-ранов, фильтры summary-отчётов, МСК-даты COGS, fallback
+артикула, дубли рекламных строк, неизменяемость типа алерта, гонки rate
+limiter'ов, golden-числа AI-eval; ужесточены forwarded headers, восстановление
+БД и `.dockerignore`; в Mini App — контекстный `BackButton`, сортируемые
+таблицы с `aria-sort`, скачивание XLSX через Telegram `openLink`, защита от
+запоздавшего 401 и контрастные токены.
+
 ## Стек
 
 | Слой | Технологии |
@@ -802,6 +811,6 @@ docker compose build
 - [deploy/runbook.md](deploy/runbook.md) — production-деплой, бэкапы и эксплуатация;
 - [docs/metrics.md](docs/metrics.md) — реестр метрик, правила дашбордов, COGS и алертов;
 - [docs/ai.md](docs/ai.md) — ИИ-слой: инструменты, guardrails, конфиг и eval;
-- [docs/adr/](docs/adr/) — принятые архитектурные решения (0001–0013);
+- [docs/adr/](docs/adr/) — принятые архитектурные решения (0001–0014);
 - [AGENTS.md](AGENTS.md) — правила работы для AI-агентов;
 - [CHANGELOG.md](CHANGELOG.md) — история изменений.

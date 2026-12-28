@@ -309,31 +309,195 @@
                 </caption>
                 <thead>
                   <tr>
-                    <th scope="col">Маркетплейс</th>
-                    <th scope="col">SKU</th>
-                    <th scope="col">Название</th>
-                    <th scope="col">Выручка</th>
-                    <th scope="col">Комиссия</th>
-                    <th scope="col">Логистика</th>
-                    <th scope="col">Хранение</th>
-                    <th scope="col">Эквайринг</th>
-                    <th scope="col">Штрафы</th>
-                    <th scope="col">Удержания</th>
-                    <th scope="col">Прочие</th>
-                    <th scope="col">Итого удержаний</th>
-                    <th scope="col">Чистая выручка</th>
-                    <th scope="col">COGS</th>
-                    <th scope="col">Реклама</th>
-                    <th scope="col">Маржинальная прибыль</th>
-                    <th scope="col">Маржа</th>
-                    <th scope="col">Выкуплено, ед.</th>
-                    <th scope="col">Без COGS, ед.</th>
-                    <th scope="col">Маржа на ед.</th>
+                    <th scope="col" [attr.aria-sort]="ariaSort('marketplace')">
+                      <button
+                        type="button"
+                        class="sort-button"
+                        (click)="sortBy('marketplace', 'asc')"
+                      >
+                        Маркетплейс
+                        <span class="sort-indicator" aria-hidden="true">{{
+                          sortIndicator('marketplace')
+                        }}</span>
+                      </button>
+                    </th>
+                    <th scope="col" [attr.aria-sort]="ariaSort('vendorCode')">
+                      <button
+                        type="button"
+                        class="sort-button"
+                        (click)="sortBy('vendorCode', 'asc')"
+                      >
+                        SKU
+                        <span class="sort-indicator" aria-hidden="true">{{
+                          sortIndicator('vendorCode')
+                        }}</span>
+                      </button>
+                    </th>
+                    <th scope="col" [attr.aria-sort]="ariaSort('title')">
+                      <button type="button" class="sort-button" (click)="sortBy('title', 'asc')">
+                        Название
+                        <span class="sort-indicator" aria-hidden="true">{{
+                          sortIndicator('title')
+                        }}</span>
+                      </button>
+                    </th>
+                    <th scope="col" [attr.aria-sort]="ariaSort('revenue')">
+                      <button type="button" class="sort-button" (click)="sortBy('revenue')">
+                        Выручка
+                        <span class="sort-indicator" aria-hidden="true">{{
+                          sortIndicator('revenue')
+                        }}</span>
+                      </button>
+                    </th>
+                    <th scope="col" [attr.aria-sort]="ariaSort('commission')">
+                      <button type="button" class="sort-button" (click)="sortBy('commission')">
+                        Комиссия
+                        <span class="sort-indicator" aria-hidden="true">{{
+                          sortIndicator('commission')
+                        }}</span>
+                      </button>
+                    </th>
+                    <th scope="col" [attr.aria-sort]="ariaSort('logistics')">
+                      <button type="button" class="sort-button" (click)="sortBy('logistics')">
+                        Логистика
+                        <span class="sort-indicator" aria-hidden="true">{{
+                          sortIndicator('logistics')
+                        }}</span>
+                      </button>
+                    </th>
+                    <th scope="col" [attr.aria-sort]="ariaSort('storage')">
+                      <button type="button" class="sort-button" (click)="sortBy('storage')">
+                        Хранение
+                        <span class="sort-indicator" aria-hidden="true">{{
+                          sortIndicator('storage')
+                        }}</span>
+                      </button>
+                    </th>
+                    <th scope="col" [attr.aria-sort]="ariaSort('acquiring')">
+                      <button type="button" class="sort-button" (click)="sortBy('acquiring')">
+                        Эквайринг
+                        <span class="sort-indicator" aria-hidden="true">{{
+                          sortIndicator('acquiring')
+                        }}</span>
+                      </button>
+                    </th>
+                    <th scope="col" [attr.aria-sort]="ariaSort('penalties')">
+                      <button type="button" class="sort-button" (click)="sortBy('penalties')">
+                        Штрафы
+                        <span class="sort-indicator" aria-hidden="true">{{
+                          sortIndicator('penalties')
+                        }}</span>
+                      </button>
+                    </th>
+                    <th scope="col" [attr.aria-sort]="ariaSort('deductions')">
+                      <button type="button" class="sort-button" (click)="sortBy('deductions')">
+                        Удержания
+                        <span class="sort-indicator" aria-hidden="true">{{
+                          sortIndicator('deductions')
+                        }}</span>
+                      </button>
+                    </th>
+                    <th scope="col" [attr.aria-sort]="ariaSort('otherDeductions')">
+                      <button type="button" class="sort-button" (click)="sortBy('otherDeductions')">
+                        Прочие
+                        <span class="sort-indicator" aria-hidden="true">{{
+                          sortIndicator('otherDeductions')
+                        }}</span>
+                      </button>
+                    </th>
+                    <th scope="col" [attr.aria-sort]="ariaSort('totalDeductions')">
+                      <button type="button" class="sort-button" (click)="sortBy('totalDeductions')">
+                        Итого удержаний
+                        <span class="sort-indicator" aria-hidden="true">{{
+                          sortIndicator('totalDeductions')
+                        }}</span>
+                      </button>
+                    </th>
+                    <th scope="col" [attr.aria-sort]="ariaSort('netRevenue')">
+                      <button type="button" class="sort-button" (click)="sortBy('netRevenue')">
+                        Чистая выручка
+                        <span class="sort-indicator" aria-hidden="true">{{
+                          sortIndicator('netRevenue')
+                        }}</span>
+                      </button>
+                    </th>
+                    <th scope="col" [attr.aria-sort]="ariaSort('cogs')">
+                      <button type="button" class="sort-button" (click)="sortBy('cogs')">
+                        COGS
+                        <span class="sort-indicator" aria-hidden="true">{{
+                          sortIndicator('cogs')
+                        }}</span>
+                      </button>
+                    </th>
+                    <th scope="col" [attr.aria-sort]="ariaSort('ads')">
+                      <button type="button" class="sort-button" (click)="sortBy('ads')">
+                        Реклама
+                        <span class="sort-indicator" aria-hidden="true">{{
+                          sortIndicator('ads')
+                        }}</span>
+                      </button>
+                    </th>
+                    <th scope="col" [attr.aria-sort]="ariaSort('contributionMargin')">
+                      <button
+                        type="button"
+                        class="sort-button"
+                        (click)="sortBy('contributionMargin')"
+                      >
+                        Маржинальная прибыль
+                        <span class="sort-indicator" aria-hidden="true">{{
+                          sortIndicator('contributionMargin')
+                        }}</span>
+                      </button>
+                    </th>
+                    <th scope="col" [attr.aria-sort]="ariaSort('contributionMarginPercent')">
+                      <button
+                        type="button"
+                        class="sort-button"
+                        (click)="sortBy('contributionMarginPercent')"
+                      >
+                        Маржа
+                        <span class="sort-indicator" aria-hidden="true">{{
+                          sortIndicator('contributionMarginPercent')
+                        }}</span>
+                      </button>
+                    </th>
+                    <th scope="col" [attr.aria-sort]="ariaSort('unitsBought')">
+                      <button type="button" class="sort-button" (click)="sortBy('unitsBought')">
+                        Выкуплено, ед.
+                        <span class="sort-indicator" aria-hidden="true">{{
+                          sortIndicator('unitsBought')
+                        }}</span>
+                      </button>
+                    </th>
+                    <th scope="col" [attr.aria-sort]="ariaSort('unitsWithoutCost')">
+                      <button
+                        type="button"
+                        class="sort-button"
+                        (click)="sortBy('unitsWithoutCost')"
+                      >
+                        Без COGS, ед.
+                        <span class="sort-indicator" aria-hidden="true">{{
+                          sortIndicator('unitsWithoutCost')
+                        }}</span>
+                      </button>
+                    </th>
+                    <th scope="col" [attr.aria-sort]="ariaSort('contributionPerUnit')">
+                      <button
+                        type="button"
+                        class="sort-button"
+                        (click)="sortBy('contributionPerUnit')"
+                      >
+                        Маржа на ед.
+                        <span class="sort-indicator" aria-hidden="true">{{
+                          sortIndicator('contributionPerUnit')
+                        }}</span>
+                      </button>
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
                   @for (
-                    row of current.bySku;
+                    row of sortedBySku();
                     track row.marketplace +
                       ':' +
                       (row.productId ?? '') +

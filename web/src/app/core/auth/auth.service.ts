@@ -51,7 +51,17 @@ export class AuthService {
     return this.pending;
   }
 
-  reauthenticate(): Observable<string> {
+  reauthenticate(failedToken?: string | null): Observable<string> {
+    const currentToken = this.tokens.token();
+    if (
+      failedToken !== undefined &&
+      currentToken !== null &&
+      currentToken !== failedToken &&
+      this.tokens.hasValidSession()
+    ) {
+      return of(currentToken);
+    }
+
     this.tokens.clear();
     return this.signIn().pipe(map((response) => response.accessToken));
   }

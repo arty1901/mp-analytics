@@ -54,6 +54,110 @@ public sealed class QueueDispatcherTests
 
         Assert.False(dispatcher.TryEnqueue(update));
     }
+
+    [Fact]
+    public async Task SyncBackgroundWorker_WhenRunnerThrows_MarksRunFailed()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var run = SyncRun.Start(Guid.CreateVersion7(), SyncRunType.Full, SyncTrigger.Manual, now);
+        var repository = new RecordingSyncRunRepository(run);
+        var services = new ServiceCollection();
+        services.AddSingleton<ISyncRunRepository>(repository);
+        services.AddSingleton(TimeProvider.System);
+        services.AddSingleton<ISyncRunner>(new ThrowingSyncRunner());
+        await using var provider = services.BuildServiceProvider();
+        var dispatcher = new SyncRunDispatcher(capacityPerMarketplace: 1);
+        var worker = new SyncBackgroundWorker(
+            provider.GetRequiredService<IServiceScopeFactory>(),
+            dispatcher,
+            NullLogger<SyncBackgroundWorker>.Instance);
+
+        await worker.StartAsync(CancellationToken.None);
+        try
+        {
+            Assert.True(dispatcher.TryEnqueue(run.Id, Marketplace.Wb));
+            await repository.Failed.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        }
+        finally
+        {
+            await worker.StopAsync(CancellationToken.None);
+        }
+
+        Assert.Equal(SyncRunStatus.Failed, run.Status);
+        Assert.NotNull(run.FinishedAt);
+    }
+
+    private sealed class ThrowingSyncRunner : ISyncRunner
+    {
+        public Marketplace Marketplace => Marketplace.Wb;
+
+        public Task ExecuteAsync(Guid runId, CancellationToken cancellationToken)
+            => throw new InvalidOperationException("runner failure");
+
+        public Task<SyncStartResult> StartAsync(
+            SyncRunType type,
+            SyncTrigger trigger,
+            CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+
+        public Task<SyncStartResult> RunNowAsync(
+            SyncRunType type,
+            SyncTrigger trigger,
+            CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+    }
+
+    private sealed class RecordingSyncRunRepository(SyncRun run) : ISyncRunRepository
+    {
+        public TaskCompletionSource<SyncRun> Failed { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task<SyncRun?> GetAsync(Guid runId, CancellationToken cancellationToken)
+            => Task.FromResult<SyncRun?>(runId == run.Id ? run : null);
+
+        public Task SaveAsync(SyncRun savedRun, CancellationToken cancellationToken)
+        {
+            Failed.TrySetResult(savedRun);
+            return Task.CompletedTask;
+        }
+
+        public Task<SyncRun?> TryStartAsync(
+            Guid accountId,
+            SyncRunType type,
+            SyncTrigger trigger,
+            DateTimeOffset now,
+            CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+
+        public Task<SyncRun?> GetActiveAsync(Guid accountId, CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+
+        public Task<SyncRun?> GetLatestSuccessfulAsync(
+            Guid accountId,
+            SyncRunType? type,
+            CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<SyncRun>> GetRecentAsync(
+            Guid accountId,
+            int limit,
+            CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+
+        public Task<DateTimeOffset?> GetLastSuccessfulFinishedAtAsync(
+            Guid accountId,
+            CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+
+        public Task<int> FailAbandonedAsync(DateTimeOffset now, CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+
+        public Task<int> CountFailedSinceAsync(
+            Marketplace? marketplace,
+            DateTimeOffset since,
+            CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+    }
 }
 
 [Collection(ApiTestGroup.Name)]
