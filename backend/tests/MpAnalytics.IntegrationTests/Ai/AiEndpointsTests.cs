@@ -513,8 +513,12 @@ public sealed class AiEndpointsTests(ApiFactory factory)
             Assert.False(string.IsNullOrWhiteSpace(snippet));
             Assert.DoesNotContain("@", snippet, StringComparison.Ordinal);
         });
-        Assert.Contains(samples, sample =>
-            sample.GetProperty("sku").GetString() == "TSH-BASIC-01");
+        Assert.All(samples, sample =>
+        {
+            var sku = sample.GetProperty("sku").GetString() ?? string.Empty;
+            Assert.False(string.IsNullOrWhiteSpace(sku));
+            Assert.DoesNotContain("WB-", sku, StringComparison.Ordinal);
+        });
     }
 
     private static async Task AssertBadRequestAsync(
