@@ -15,5 +15,9 @@ public sealed class LoggingTests(ApiFactory factory)
             .CurrentValue;
 
         Assert.Equal(ConsoleFormatterNames.Json, options.FormatterName);
+        var jsonOptions = factory.Services
+            .GetRequiredService<IOptionsMonitor<JsonConsoleFormatterOptions>>()
+            .CurrentValue;
+        Assert.True(jsonOptions.IncludeScopes);
     }
 }

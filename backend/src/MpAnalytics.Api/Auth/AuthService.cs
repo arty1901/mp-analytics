@@ -1,5 +1,7 @@
 using Microsoft.Extensions.Options;
+using MpAnalytics.Api.Audit;
 using MpAnalytics.Contracts.Auth;
+using MpAnalytics.Core.Audit;
 using MpAnalytics.Core.Auth;
 
 namespace MpAnalytics.Api.Auth;
@@ -10,11 +12,13 @@ public sealed partial class AuthService(
     AllowlistService allowlistService,
     IAllowlistRepository allowlistRepository,
     JwtTokenService tokenService,
+    AuditLogger auditLogger,
     TimeProvider timeProvider,
     ILogger<AuthService> logger)
 {
     public async Task<IResult> SignInWithTelegramAsync(
         TelegramAuthRequest? request,
+        HttpContext httpContext,
         CancellationToken cancellationToken)
     {
         if (request is null || string.IsNullOrWhiteSpace(request.InitData))
@@ -34,6 +38,12 @@ public sealed partial class AuthService(
         if (!validation.IsValid || validation.User is null)
         {
             LogTelegramAuthRejected(logger, validation.Error);
+            await auditLogger.RecordAsync(
+                actorUserId: null,
+                AuditActions.AuthTelegramRejected,
+                httpContext,
+                details: $"error={validation.Error}",
+                cancellationToken: cancellationToken);
             return Results.Problem(
                 statusCode: StatusCodes.Status401Unauthorized,
                 title: "Не удалось проверить данные Telegram");
@@ -43,6 +53,12 @@ public sealed partial class AuthService(
         if (!decision.IsAllowed || decision.User is null)
         {
             LogTelegramAuthDenied(logger, decision.DenyReason);
+            await auditLogger.RecordAsync(
+                actorUserId: null,
+                AuditActions.AuthTelegramDenied,
+                httpContext,
+                details: $"reason={decision.DenyReason}",
+                cancellationToken: cancellationToken);
             return Results.Problem(
                 statusCode: StatusCodes.Status403Forbidden,
                 title: "Доступ запрещён");
@@ -50,11 +66,20 @@ public sealed partial class AuthService(
 
         var issuedToken = tokenService.CreateToken(decision.User);
         LogTelegramAuthAllowed(logger, decision.User.Id);
+        await auditLogger.RecordAsync(
+            decision.User.Id,
+            AuditActions.AuthTelegramSucceeded,
+            httpContext,
+            entityType: "allowed_user",
+            entityId: decision.User.Id.ToString(),
+            cancellationToken: cancellationToken);
 
         return Results.Ok(ToResponse(issuedToken, decision.User));
     }
 
-    public async Task<IResult> SignInAsDevAsync(CancellationToken cancellationToken)
+    public async Task<IResult> SignInAsDevAsync(
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
     {
         var username = TelegramUsername.Normalize(devOptions.Value.AllowlistUsername);
         if (username is null)
@@ -70,6 +95,13 @@ public sealed partial class AuthService(
             cancellationToken);
         var issuedToken = tokenService.CreateToken(allowedUser);
         LogDevAuthIssued(logger, allowedUser.Id);
+        await auditLogger.RecordAsync(
+            allowedUser.Id,
+            AuditActions.AuthDevSucceeded,
+            httpContext,
+            entityType: "allowed_user",
+            entityId: allowedUser.Id.ToString(),
+            cancellationToken: cancellationToken);
 
         return Results.Ok(ToResponse(issuedToken, allowedUser));
     }

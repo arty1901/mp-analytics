@@ -1,5 +1,9 @@
+using System.Security.Claims;
+using MpAnalytics.Api.Audit;
 using MpAnalytics.Contracts.Wb;
 using MpAnalytics.Core.Accounts;
+using MpAnalytics.Core.Audit;
+using MpAnalytics.Core.Auth;
 using MpAnalytics.Core.Wb;
 
 namespace MpAnalytics.Api.Wb;
@@ -36,7 +40,10 @@ public static partial class WbSettingsEndpoints
 
     private static async Task<IResult> UpdateTokenAsync(
         WbTokenRequest? request,
+        ClaimsPrincipal principal,
+        HttpContext httpContext,
         WbTokenService tokenService,
+        AuditLogger auditLogger,
         ILogger<WbSettingsLogCategory> logger,
         CancellationToken cancellationToken)
     {
@@ -47,6 +54,13 @@ public static partial class WbSettingsEndpoints
             {
                 case WbTokenUpdateStatus.Updated:
                     LogTokenUpdated(logger);
+                    await auditLogger.RecordAsync(
+                        GetActorUserId(principal),
+                        AuditActions.WbTokenUpdated,
+                        httpContext,
+                        entityType: "marketplace",
+                        entityId: "wb",
+                        cancellationToken: cancellationToken);
                     return Results.Ok(new WbTokenStatusResponse(
                         Configured: true,
                         result.IsActive,
@@ -72,13 +86,29 @@ public static partial class WbSettingsEndpoints
     }
 
     private static async Task<IResult> DeleteTokenAsync(
+        ClaimsPrincipal principal,
+        HttpContext httpContext,
         WbTokenService tokenService,
+        AuditLogger auditLogger,
         ILogger<WbSettingsLogCategory> logger,
         CancellationToken cancellationToken)
     {
         await tokenService.RemoveTokenAsync(cancellationToken);
         LogTokenRemoved(logger);
+        await auditLogger.RecordAsync(
+            GetActorUserId(principal),
+            AuditActions.WbTokenRemoved,
+            httpContext,
+            entityType: "marketplace",
+            entityId: "wb",
+            cancellationToken: cancellationToken);
         return Results.NoContent();
+    }
+
+    private static Guid? GetActorUserId(ClaimsPrincipal principal)
+    {
+        var subject = principal.FindFirst(JwtClaimNames.Subject)?.Value;
+        return Guid.TryParse(subject, out var userId) && userId != Guid.Empty ? userId : null;
     }
 
     [LoggerMessage(EventId = 2001, Level = LogLevel.Information,

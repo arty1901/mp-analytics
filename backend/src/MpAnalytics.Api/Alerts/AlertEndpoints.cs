@@ -1,8 +1,10 @@
 using System.Security.Claims;
+using MpAnalytics.Api.Audit;
 using MpAnalytics.Api.Sync;
 using MpAnalytics.Contracts.Alerts;
 using MpAnalytics.Core.Accounts;
 using MpAnalytics.Core.Alerts;
+using MpAnalytics.Core.Audit;
 using MpAnalytics.Core.Auth;
 
 namespace MpAnalytics.Api.Alerts;
@@ -46,7 +48,9 @@ public static partial class AlertEndpoints
     private static async Task<IResult> CreateRuleAsync(
         SaveAlertRuleRequest? request,
         ClaimsPrincipal principal,
+        HttpContext httpContext,
         AlertService alertService,
+        AuditLogger auditLogger,
         ILogger<AlertLogCategory> logger,
         CancellationToken cancellationToken)
     {
@@ -56,9 +60,10 @@ public static partial class AlertEndpoints
             return BadRequest(inputError!);
         }
 
+        var actorUserId = GetActorUserId(principal);
         var result = await alertService.CreateRuleAsync(
             input,
-            GetActorUserId(principal),
+            actorUserId,
             cancellationToken);
         if (result.Status == AlertRuleSaveStatus.Invalid)
         {
@@ -67,6 +72,14 @@ public static partial class AlertEndpoints
 
         var rule = result.Rule!;
         LogRuleCreated(logger, rule.Id, rule.Type);
+        await auditLogger.RecordAsync(
+            actorUserId,
+            AuditActions.AlertRuleCreated,
+            httpContext,
+            entityType: "alert_rule",
+            entityId: rule.Id.ToString(),
+            details: $"type={rule.Type}",
+            cancellationToken: cancellationToken);
         return Results.Created(
             $"/api/v1/alerts/rules/{rule.Id}",
             AlertResponseMapper.ToResponse(rule));
@@ -75,7 +88,10 @@ public static partial class AlertEndpoints
     private static async Task<IResult> UpdateRuleAsync(
         Guid id,
         SaveAlertRuleRequest? request,
+        ClaimsPrincipal principal,
+        HttpContext httpContext,
         AlertService alertService,
+        AuditLogger auditLogger,
         ILogger<AlertLogCategory> logger,
         CancellationToken cancellationToken)
     {
@@ -91,6 +107,14 @@ public static partial class AlertEndpoints
             case AlertRuleSaveStatus.Updated:
                 var rule = result.Rule!;
                 LogRuleUpdated(logger, rule.Id, rule.Type);
+                await auditLogger.RecordAsync(
+                    GetActorUserId(principal),
+                    AuditActions.AlertRuleUpdated,
+                    httpContext,
+                    entityType: "alert_rule",
+                    entityId: rule.Id.ToString(),
+                    details: $"type={rule.Type}",
+                    cancellationToken: cancellationToken);
                 return Results.Ok(AlertResponseMapper.ToResponse(rule));
             case AlertRuleSaveStatus.NotFound:
                 return NotFound();
@@ -101,7 +125,10 @@ public static partial class AlertEndpoints
 
     private static async Task<IResult> DeleteRuleAsync(
         Guid id,
+        ClaimsPrincipal principal,
+        HttpContext httpContext,
         AlertService alertService,
+        AuditLogger auditLogger,
         ILogger<AlertLogCategory> logger,
         CancellationToken cancellationToken)
     {
@@ -112,6 +139,13 @@ public static partial class AlertEndpoints
         }
 
         LogRuleDeleted(logger, id);
+        await auditLogger.RecordAsync(
+            GetActorUserId(principal),
+            AuditActions.AlertRuleDeleted,
+            httpContext,
+            entityType: "alert_rule",
+            entityId: id.ToString(),
+            cancellationToken: cancellationToken);
         return Results.NoContent();
     }
 

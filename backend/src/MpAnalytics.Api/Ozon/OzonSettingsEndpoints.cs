@@ -1,4 +1,8 @@
+using System.Security.Claims;
+using MpAnalytics.Api.Audit;
 using MpAnalytics.Contracts.Ozon;
+using MpAnalytics.Core.Audit;
+using MpAnalytics.Core.Auth;
 using MpAnalytics.Core.Ozon;
 
 namespace MpAnalytics.Api.Ozon;
@@ -36,7 +40,10 @@ public static partial class OzonSettingsEndpoints
 
     private static async Task<IResult> UpdateCredentialsAsync(
         OzonCredentialsRequest? request,
+        ClaimsPrincipal principal,
+        HttpContext httpContext,
         OzonCredentialsService credentialsService,
+        AuditLogger auditLogger,
         ILogger<OzonSettingsLogCategory> logger,
         CancellationToken cancellationToken)
     {
@@ -51,6 +58,13 @@ public static partial class OzonSettingsEndpoints
             {
                 case OzonCredentialsUpdateStatus.Updated:
                     LogCredentialsUpdated(logger);
+                    await auditLogger.RecordAsync(
+                        GetActorUserId(principal),
+                        AuditActions.OzonCredentialsUpdated,
+                        httpContext,
+                        entityType: "marketplace",
+                        entityId: "ozon",
+                        cancellationToken: cancellationToken);
                     return Results.Ok(new OzonCredentialsStatusResponse(
                         Configured: true,
                         result.IsActive,
@@ -77,13 +91,29 @@ public static partial class OzonSettingsEndpoints
     }
 
     private static async Task<IResult> DeleteCredentialsAsync(
+        ClaimsPrincipal principal,
+        HttpContext httpContext,
         OzonCredentialsService credentialsService,
+        AuditLogger auditLogger,
         ILogger<OzonSettingsLogCategory> logger,
         CancellationToken cancellationToken)
     {
         await credentialsService.RemoveCredentialsAsync(cancellationToken);
         LogCredentialsRemoved(logger);
+        await auditLogger.RecordAsync(
+            GetActorUserId(principal),
+            AuditActions.OzonCredentialsRemoved,
+            httpContext,
+            entityType: "marketplace",
+            entityId: "ozon",
+            cancellationToken: cancellationToken);
         return Results.NoContent();
+    }
+
+    private static Guid? GetActorUserId(ClaimsPrincipal principal)
+    {
+        var subject = principal.FindFirst(JwtClaimNames.Subject)?.Value;
+        return Guid.TryParse(subject, out var userId) && userId != Guid.Empty ? userId : null;
     }
 
     [LoggerMessage(EventId = 2050, Level = LogLevel.Information,

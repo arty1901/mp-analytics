@@ -1,5 +1,7 @@
 using System.Security.Claims;
+using MpAnalytics.Api.Audit;
 using MpAnalytics.Contracts.Catalog;
+using MpAnalytics.Core.Audit;
 using MpAnalytics.Core.Auth;
 using MpAnalytics.Core.Catalog;
 
@@ -87,7 +89,9 @@ public static partial class CatalogEndpoints
     private static async Task<IResult> CreateLinkAsync(
         CreateCatalogLinkRequest? request,
         ClaimsPrincipal principal,
+        HttpContext httpContext,
         ProductCatalogService catalog,
+        AuditLogger auditLogger,
         ILogger<CatalogLogCategory> logger,
         CancellationToken cancellationToken)
     {
@@ -110,6 +114,14 @@ public static partial class CatalogEndpoints
                     link.WbProduct.Id,
                     link.OzonProduct.Id,
                     actorUserId);
+                await auditLogger.RecordAsync(
+                    actorUserId,
+                    AuditActions.CatalogLinkCreated,
+                    httpContext,
+                    entityType: "product_link",
+                    entityId: link.Id.ToString(),
+                    details: $"wb={link.WbProduct.Id};ozon={link.OzonProduct.Id}",
+                    cancellationToken: cancellationToken);
                 return Results.Created(
                     $"/api/v1/catalog/links/{link.Id}",
                     CatalogResponseMapper.ToResponse(link));
@@ -131,7 +143,9 @@ public static partial class CatalogEndpoints
     private static async Task<IResult> ConfirmLinkAsync(
         Guid linkId,
         ClaimsPrincipal principal,
+        HttpContext httpContext,
         ProductCatalogService catalog,
+        AuditLogger auditLogger,
         ILogger<CatalogLogCategory> logger,
         CancellationToken cancellationToken)
     {
@@ -141,6 +155,13 @@ public static partial class CatalogEndpoints
         {
             case ProductLinkOperationStatus.Success:
                 LogLinkConfirmed(logger, linkId, actorUserId);
+                await auditLogger.RecordAsync(
+                    actorUserId,
+                    AuditActions.CatalogLinkConfirmed,
+                    httpContext,
+                    entityType: "product_link",
+                    entityId: linkId.ToString(),
+                    cancellationToken: cancellationToken);
                 return Results.Ok(CatalogResponseMapper.ToResponse(result.Link!));
             case ProductLinkOperationStatus.NotFound:
                 return Results.Problem(
@@ -156,7 +177,9 @@ public static partial class CatalogEndpoints
     private static async Task<IResult> UnlinkAsync(
         Guid linkId,
         ClaimsPrincipal principal,
+        HttpContext httpContext,
         ProductCatalogService catalog,
+        AuditLogger auditLogger,
         ILogger<CatalogLogCategory> logger,
         CancellationToken cancellationToken)
     {
@@ -170,11 +193,21 @@ public static partial class CatalogEndpoints
         }
 
         LogLinkUnlinked(logger, linkId, actorUserId);
+        await auditLogger.RecordAsync(
+            actorUserId,
+            AuditActions.CatalogLinkUnlinked,
+            httpContext,
+            entityType: "product_link",
+            entityId: linkId.ToString(),
+            cancellationToken: cancellationToken);
         return Results.NoContent();
     }
 
     private static async Task<IResult> AutoMatchAsync(
+        ClaimsPrincipal principal,
+        HttpContext httpContext,
         ProductCatalogService catalog,
+        AuditLogger auditLogger,
         ILogger<CatalogLogCategory> logger,
         CancellationToken cancellationToken)
     {
@@ -184,6 +217,13 @@ public static partial class CatalogEndpoints
             result.Suggested,
             result.AmbiguousSkipped,
             result.DismissedSkipped);
+        await auditLogger.RecordAsync(
+            GetActorUserId(principal),
+            AuditActions.CatalogAutoMatched,
+            httpContext,
+            entityType: "catalog",
+            details: $"suggested={result.Suggested};ambiguous={result.AmbiguousSkipped};dismissed={result.DismissedSkipped}",
+            cancellationToken: cancellationToken);
         return Results.Ok(new AutoMatchResponse(
             result.Suggested,
             result.AmbiguousSkipped,

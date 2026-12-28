@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Security.Claims;
+using MpAnalytics.Api.Audit;
 using MpAnalytics.Contracts.Costs;
+using MpAnalytics.Core.Audit;
 using MpAnalytics.Core.Auth;
 using MpAnalytics.Core.Costs;
 
@@ -41,7 +43,9 @@ public static partial class CostEndpoints
     private static async Task<IResult> ImportCostsAsync(
         ImportCostsRequest? request,
         ClaimsPrincipal principal,
+        HttpContext httpContext,
         CostImportService importService,
+        AuditLogger auditLogger,
         ILogger<CostLogCategory> logger,
         CancellationToken cancellationToken)
     {
@@ -85,6 +89,14 @@ public static partial class CostEndpoints
             import.CreatedCount,
             import.UpdatedCount,
             import.FailedCount);
+        await auditLogger.RecordAsync(
+            GetActorUserId(principal),
+            AuditActions.CostsImported,
+            httpContext,
+            entityType: "cost_import",
+            entityId: import.Id.ToString(),
+            details: $"rows={import.TotalRows};created={import.CreatedCount};updated={import.UpdatedCount};failed={import.FailedCount}",
+            cancellationToken: cancellationToken);
         return Results.Ok(CostImportResponseMapper.ToResponse(import));
     }
 
@@ -153,7 +165,9 @@ public static partial class CostEndpoints
         string sku,
         SetCostRequest? request,
         ClaimsPrincipal principal,
+        HttpContext httpContext,
         CostHistoryService costService,
+        AuditLogger auditLogger,
         ILogger<CostLogCategory> logger,
         CancellationToken cancellationToken)
     {
@@ -179,6 +193,13 @@ public static partial class CostEndpoints
             case CostUpdateStatus.Updated:
                 var cost = result.Cost!;
                 LogCostUpdated(logger, cost.Sku, cost.EffectiveFrom);
+                await auditLogger.RecordAsync(
+                    actorUserId,
+                    AuditActions.CostUpdated,
+                    httpContext,
+                    entityType: "sku",
+                    entityId: cost.Sku,
+                    cancellationToken: cancellationToken);
                 return Results.Ok(CostResponseMapper.ToResponse(cost));
             case CostUpdateStatus.EmptySku:
                 return Results.Problem(

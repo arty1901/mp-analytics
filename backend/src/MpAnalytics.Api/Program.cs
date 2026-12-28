@@ -4,6 +4,7 @@ using Microsoft.Extensions.Options;
 using MpAnalytics.Ai;
 using MpAnalytics.Api.Ai;
 using MpAnalytics.Api.Alerts;
+using MpAnalytics.Api.Audit;
 using MpAnalytics.Api.Auth;
 using MpAnalytics.Api.Bot;
 using MpAnalytics.Api.Catalog;
@@ -26,7 +27,7 @@ using MpAnalytics.Jobs.Sync;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Logging.ClearProviders();
-builder.Logging.AddJsonConsole();
+builder.Logging.AddJsonConsole(options => options.IncludeScopes = true);
 
 var configuredBodyLimit = builder.Configuration
     .GetSection(RateLimitingOptions.SectionName)
@@ -38,6 +39,7 @@ builder.WebHost.ConfigureKestrel(options =>
 builder.Services.AddOpenApi();
 builder.Services.AddApiRateLimiting();
 builder.Services.AddAppAuth(builder.Configuration, builder.Environment.IsDevelopment());
+builder.Services.AddScoped<AuditLogger>();
 builder.Services.AddIntegrations(builder.Configuration);
 builder.Services.AddStorage(builder.Configuration);
 builder.Services.AddReporting(builder.Configuration);
@@ -78,6 +80,7 @@ await app.RecoverAbandonedWorkAsync();
 
 var rateLimitingOptions = app.Services.GetRequiredService<IOptions<RateLimitingOptions>>().Value;
 rateLimitingOptions.Validate();
+app.UseMiddleware<RequestContextMiddleware>();
 app.UseApiRequestSizeLimit(rateLimitingOptions);
 app.UseAuthentication();
 app.UseRateLimiter();
@@ -90,6 +93,7 @@ app.MapGet("/health", GetHealthAsync)
 
 var api = app.MapGroup("/api/v1");
 api.MapAuthEndpoints(app.Environment.IsDevelopment());
+api.MapAuditEndpoints();
 api.MapMeEndpoints();
 api.MapWbSettingsEndpoints();
 api.MapOzonSettingsEndpoints();

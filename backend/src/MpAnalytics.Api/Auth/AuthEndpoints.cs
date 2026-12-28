@@ -28,12 +28,14 @@ public static class AuthEndpoints
 
     private static Task<IResult> SignInWithTelegramAsync(
         TelegramAuthRequest? request,
+        HttpContext httpContext,
         AuthService authService,
         CancellationToken cancellationToken)
-        => authService.SignInWithTelegramAsync(request, cancellationToken);
+        => authService.SignInWithTelegramAsync(request, httpContext, cancellationToken);
 
     private static Task<IResult> SignInAsDevAsync(
+        HttpContext httpContext,
         AuthService authService,
         CancellationToken cancellationToken)
-        => authService.SignInAsDevAsync(cancellationToken);
+        => authService.SignInAsDevAsync(httpContext, cancellationToken);
 }

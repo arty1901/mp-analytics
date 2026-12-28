@@ -1,7 +1,9 @@
 using System.Security.Claims;
+using MpAnalytics.Api.Audit;
 using MpAnalytics.Api.Sync;
 using MpAnalytics.Contracts.Reports;
 using MpAnalytics.Core.Accounts;
+using MpAnalytics.Core.Audit;
 using MpAnalytics.Core.Auth;
 using MpAnalytics.Core.Metrics;
 using MpAnalytics.Core.Reports;
@@ -32,7 +34,9 @@ public static partial class ReportEndpoints
     private static async Task<IResult> CreateReportAsync(
         CreateReportRequest? request,
         ClaimsPrincipal principal,
+        HttpContext httpContext,
         ReportService reportService,
+        AuditLogger auditLogger,
         TimeProvider timeProvider,
         ILogger<ReportLogCategory> logger,
         CancellationToken cancellationToken)
@@ -105,6 +109,14 @@ public static partial class ReportEndpoints
                     job.PeriodFrom,
                     job.PeriodTo,
                     marketplaceValue);
+                await auditLogger.RecordAsync(
+                    actorUserId,
+                    AuditActions.ReportCreated,
+                    httpContext,
+                    entityType: "report",
+                    entityId: job.Id.ToString(),
+                    details: $"type={job.Type}",
+                    cancellationToken: cancellationToken);
                 return Results.Accepted(
                     $"/api/v1/reports/{job.Id}",
                     ReportResponseMapper.ToResponse(job, reportService.GetDownloadUrl(job)));

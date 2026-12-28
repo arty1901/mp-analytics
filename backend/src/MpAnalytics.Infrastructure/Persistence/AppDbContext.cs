@@ -4,6 +4,7 @@ using MpAnalytics.Core.Ads;
 using MpAnalytics.Core.Ai;
 using MpAnalytics.Core.Alerts;
 using MpAnalytics.Core.Analytics;
+using MpAnalytics.Core.Audit;
 using MpAnalytics.Core.Auth;
 using MpAnalytics.Core.Catalog;
 using MpAnalytics.Core.Costs;
@@ -70,6 +71,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<AlertEvent> Alerts => Set<AlertEvent>();
 
     public DbSet<CostImport> CostImports => Set<CostImport>();
+
+    public DbSet<AuditLogEntry> AuditLogEntries => Set<AuditLogEntry>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

@@ -5,6 +5,7 @@ using MpAnalytics.Core.Accounts;
 using MpAnalytics.Core.Ai;
 using MpAnalytics.Core.Alerts;
 using MpAnalytics.Core.Analytics;
+using MpAnalytics.Core.Audit;
 using MpAnalytics.Core.Catalog;
 using MpAnalytics.Core.Costs;
 using MpAnalytics.Core.Metrics;
@@ -120,6 +121,7 @@ public static class IntegrationsServiceCollectionExtensions
         services.AddSingleton<AlertCheckGate>();
         services.AddScoped<AlertCheckRunner>();
         services.AddScoped<IReviewInsightsRepository, ReviewInsightsRepository>();
+        services.AddScoped<IAuditLogRepository, AuditLogRepository>();
         services.AddScoped<SyncUpsertStore>();
 
         services.AddWbIntegration(configuration);
