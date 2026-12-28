@@ -7,20 +7,29 @@
     }
   </header>
 
+  <nav class="shell-nav shell-nav-desktop" aria-label="Основная навигация">
+    @for (item of navItems; track item.link) {
+      <a
+        [routerLink]="item.link"
+        [class.active]="isActive(item)"
+        [attr.aria-current]="isActive(item) ? 'page' : null"
+        >{{ item.label }}</a
+      >
+    }
+  </nav>
+
   <main id="main-content" class="shell-content" tabindex="-1">
     <router-outlet />
   </main>
 
-  <nav class="shell-nav" aria-label="Основная навигация">
-    <a routerLink="/summary" routerLinkActive="active" ariaCurrentWhenActive="page">Сводка</a>
-    <a
-      routerLink="/dashboards"
-      [class.active]="isDashboardSection()"
-      [attr.aria-current]="isDashboardSection() ? 'page' : null"
-      >Дашборды</a
-    >
-    <a routerLink="/reports" routerLinkActive="active" ariaCurrentWhenActive="page">Отчёты</a>
-    <a routerLink="/settings" routerLinkActive="active" ariaCurrentWhenActive="page">Настройки</a>
-    <a routerLink="/ai" routerLinkActive="active" ariaCurrentWhenActive="page">ИИ</a>
+  <nav class="shell-nav shell-nav-mobile" aria-label="Основная навигация">
+    @for (item of navItems; track item.link) {
+      <a
+        [routerLink]="item.link"
+        [class.active]="isActive(item)"
+        [attr.aria-current]="isActive(item) ? 'page' : null"
+        >{{ item.label }}</a
+      >
+    }
   </nav>
 </div>

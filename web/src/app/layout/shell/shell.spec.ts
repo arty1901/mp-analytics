@@ -87,7 +87,12 @@ describe('Shell', () => {
     expect(element.querySelector('.shell-brand')?.textContent).toContain('MP Analytics');
     expect(element.querySelector('.shell-user')?.textContent).toContain('dev');
     expect(
-      Array.from(element.querySelectorAll('.shell-nav a')).map((a) => a.textContent?.trim()),
+      Array.from(element.querySelectorAll('.shell-nav-mobile a')).map((a) => a.textContent?.trim()),
+    ).toEqual(['Сводка', 'Дашборды', 'Отчёты', 'Настройки', 'ИИ']);
+    expect(
+      Array.from(element.querySelectorAll('.shell-nav-desktop a')).map((a) =>
+        a.textContent?.trim(),
+      ),
     ).toEqual(['Сводка', 'Дашборды', 'Отчёты', 'Настройки', 'ИИ']);
     expect(backButton.hide).toHaveBeenCalled();
 
@@ -105,8 +110,13 @@ describe('Shell', () => {
     await router.navigateByUrl('/stocks');
     fixture.detectChanges();
     expect(backButton.show).toHaveBeenCalledTimes(2);
-    const navLinks = Array.from(element.querySelectorAll<HTMLAnchorElement>('.shell-nav a'));
+    const navLinks = Array.from(element.querySelectorAll<HTMLAnchorElement>('.shell-nav-mobile a'));
     expect(navLinks[1]?.classList.contains('active')).toBe(true);
+    const desktopNavLinks = Array.from(
+      element.querySelectorAll<HTMLAnchorElement>('.shell-nav-desktop a'),
+    );
+    expect(desktopNavLinks[1]?.classList.contains('active')).toBe(true);
+    expect(desktopNavLinks[1]?.getAttribute('aria-current')).toBe('page');
     await pressBack(backButton, fixture);
     expect(router.url).toBe('/dashboards');
 
@@ -116,6 +126,27 @@ describe('Shell', () => {
     await pressBack(backButton, fixture);
     expect(router.url).toBe('/dashboards');
 
+    fixture.destroy();
+  });
+
+  it('keeps desktop navigation before main and mobile navigation after it', async () => {
+    installTelegram();
+    configure();
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/summary');
+    const fixture = TestBed.createComponent(Shell);
+    fixture.detectChanges();
+    const shell = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('.shell')!;
+    const children = Array.from(shell.children);
+    const desktopIndex = children.findIndex((child) =>
+      child.classList.contains('shell-nav-desktop'),
+    );
+    const mainIndex = children.findIndex((child) => child.tagName === 'MAIN');
+    const mobileIndex = children.findIndex((child) => child.classList.contains('shell-nav-mobile'));
+
+    expect(desktopIndex).toBeGreaterThanOrEqual(0);
+    expect(desktopIndex).toBeLessThan(mainIndex);
+    expect(mobileIndex).toBeGreaterThan(mainIndex);
     fixture.destroy();
   });
 

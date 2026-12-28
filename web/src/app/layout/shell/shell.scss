@@ -59,6 +59,10 @@
   background: var(--app-bottom-bar-bg);
 }
 
+.shell-nav-desktop {
+  display: none;
+}
+
 .shell-nav a {
   display: flex;
   min-height: 44px;
@@ -93,4 +97,86 @@
 .shell-nav a.active {
   background: var(--app-nav-active-bg);
   color: var(--app-nav-active-text);
+}
+
+@media (min-width: 1024px) {
+  :host {
+    --shell-header-height: calc(56px + env(safe-area-inset-top, 0px));
+  }
+
+  .shell {
+    display: grid;
+    grid-template-columns: 240px minmax(0, 1fr);
+    grid-template-rows: var(--shell-header-height) minmax(0, 1fr);
+    grid-template-areas:
+      'header header'
+      'nav main';
+    min-height: 100dvh;
+  }
+
+  .shell-header {
+    grid-area: header;
+    height: var(--shell-header-height);
+    padding: env(safe-area-inset-top, 0px) 28px 0;
+    box-sizing: border-box;
+  }
+
+  .shell-brand {
+    font: var(--mat-sys-title-large);
+    font-weight: 700;
+  }
+
+  .shell-user {
+    font: var(--mat-sys-body-medium);
+  }
+
+  .shell-nav-mobile {
+    display: none;
+  }
+
+  .shell-nav-desktop {
+    grid-area: nav;
+    position: sticky;
+    top: var(--shell-header-height);
+    bottom: auto;
+    align-self: start;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    height: calc(100dvh - var(--shell-header-height));
+    padding: 16px 12px calc(16px + env(safe-area-inset-bottom, 0px));
+    box-sizing: border-box;
+    overflow-y: auto;
+    border-top: 0;
+    border-right: 1px solid var(--app-border);
+    background: var(--app-card-bg);
+  }
+
+  .shell-nav-desktop a {
+    justify-content: flex-start;
+    min-height: 48px;
+    padding: 0 14px;
+    border-radius: 10px;
+    color: var(--app-hint);
+    font: var(--mat-sys-label-large);
+    text-align: left;
+    white-space: normal;
+  }
+
+  .shell-nav-desktop a:not(.active):hover {
+    background: color-mix(in srgb, var(--app-accent) 8%, transparent);
+    color: var(--app-text);
+  }
+
+  .shell-nav-desktop a.active {
+    font-weight: 600;
+  }
+
+  .shell-content {
+    grid-area: main;
+    min-width: 0;
+    width: 100%;
+    max-width: 1440px;
+    padding: 24px clamp(24px, 3vw, 48px) 48px;
+  }
 }

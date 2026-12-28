@@ -7,7 +7,7 @@ import {
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
 import { TokenStore } from '../../core/auth/token-store';
 import { TelegramService } from '../../core/telegram/telegram.service';
@@ -44,9 +44,23 @@ const DASHBOARD_PATHS = new Set([
   '/dashboards/prices',
 ]);
 
+interface NavItem {
+  readonly label: string;
+  readonly link: string;
+  readonly section?: 'dashboards';
+}
+
+const NAV_ITEMS: readonly NavItem[] = [
+  { label: 'Сводка', link: '/summary' },
+  { label: 'Дашборды', link: '/dashboards', section: 'dashboards' },
+  { label: 'Отчёты', link: '/reports' },
+  { label: 'Настройки', link: '/settings' },
+  { label: 'ИИ', link: '/ai' },
+];
+
 @Component({
   selector: 'app-shell',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive],
+  imports: [RouterOutlet, RouterLink],
   templateUrl: './shell.html',
   styleUrl: './shell.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -58,12 +72,21 @@ export class Shell {
   private readonly tokens = inject(TokenStore);
 
   protected readonly username = computed(() => this.tokens.user()?.username ?? '');
+  protected readonly navItems = NAV_ITEMS;
   private readonly navigationStack: string[] = [];
   private readonly currentPath = signal(pathOf(this.router.url));
   protected readonly isDashboardSection = computed(() => {
     const path = this.currentPath();
     return path === '/dashboards' || DASHBOARD_PATHS.has(path);
   });
+
+  protected isActive(item: NavItem): boolean {
+    if (item.section === 'dashboards') {
+      return this.isDashboardSection();
+    }
+
+    return this.currentPath() === item.link;
+  }
 
   constructor() {
     const initialPath = pathOf(this.router.url);

@@ -119,3 +119,24 @@ h2 {
 .settings-footnote {
   padding-bottom: 8px;
 }
+
+@media (min-width: 1200px) {
+  .settings {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 16px;
+  }
+
+  .settings-header,
+  .settings > h2,
+  .alerts-card,
+  .settings-footnote {
+    grid-column: 1 / -1;
+  }
+
+  .alerts-form-card,
+  .alerts-events-card {
+    grid-column: auto;
+  }
+}

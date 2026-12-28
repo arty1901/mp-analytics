@@ -500,6 +500,16 @@
 
 ### Changed
 
+- Широкоэкранная адаптивная компоновка Mini App (ADR 0017): с 1024px —
+  верхняя шапка, боковая навигация 240px и контент до 1440px, горизонтальные
+  фильтры и селектор периода, двухколоночная форма отчётов, ограничение
+  ширины AI-чата и таблиц; с 1200px — двухколоночные «Настройки» и
+  «Себестоимость». Мобильная/планшетная раскладка (< 1024px), `BackButton` и
+  safe area не изменены; desktop- и mobile-навигации разделены в DOM для
+  совпадения визуального и клавиатурного порядка, KPI-значения не
+  разрываются на desktop, поля дат не перекрываются, таблица себестоимости
+  помещается на 1440px. Обновлены `docs/PLAN.md` (FR-11.4, история 1.7) и
+  индекс ADR; frontend — 238 тестов.
 - В development-сборке Angular вне Telegram автоматически открывается полный
   интерфейс: `App`/`authGuard` не требуют `isMiniApp`, `AuthService` и
   `authInterceptor` входят и переавторизуются через Development-only
@@ -517,7 +527,7 @@
   актуализированы README, `deploy/runbook.md`, `docs/ai.md` и
   `docs/acceptance.md`; dev/prod Compose разделены по именам проектов и
   томам; nginx кэширует хешированные ассеты как `immutable`; backend-тесты —
-  570 unit + 271 integration, frontend — 237 тестов.
+  570 unit + 271 integration, frontend — 238 тестов.
 - По итогам ревью (ADR 0008): `GET /api/v1/reports` больше не возвращает
   presigned-ссылки; `SyncStatusService` отдаёт лёгкий `SyncAccount` без кредов;
   `PeriodSelector` и `SummaryPage` используют строгую валидацию периода;

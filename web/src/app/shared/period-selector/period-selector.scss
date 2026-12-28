@@ -41,6 +41,7 @@
 .period-date input {
   min-height: 44px;
   padding: 6px 10px;
+  box-sizing: border-box;
   border: 1px solid var(--app-border);
   border-radius: 10px;
   background: var(--app-card-bg);
@@ -53,4 +54,21 @@
   margin: 0;
   color: var(--app-error);
   font: var(--mat-sys-body-small);
+}
+
+@media (min-width: 1024px) {
+  .period-selector {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 12px 16px;
+  }
+
+  .period-dates {
+    grid-template-columns: repeat(2, minmax(150px, 1fr));
+  }
+
+  .period-date input {
+    width: 100%;
+  }
 }
