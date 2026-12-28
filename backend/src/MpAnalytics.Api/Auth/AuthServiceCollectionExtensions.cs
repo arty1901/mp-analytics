@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using MpAnalytics.Core.Auth;
+using MpAnalytics.Core.Security;
 using MpAnalytics.Infrastructure.Persistence;
 
 namespace MpAnalytics.Api.Auth;
@@ -21,11 +22,17 @@ public static class AuthServiceCollectionExtensions
                 options => !string.IsNullOrWhiteSpace(options.BotToken),
                 "Telegram:BotToken is required.")
             .Validate(
+                options => isDevelopment || !SecretPlaceholderGuard.IsPlaceholder(options.BotToken),
+                "Telegram:BotToken must not be a development placeholder in Production.")
+            .Validate(
                 options => options.InitDataMaxAge > TimeSpan.Zero,
                 "Telegram:InitDataMaxAge must be positive.")
             .Validate(
                 options => isDevelopment || !string.IsNullOrWhiteSpace(options.WebhookSecret),
                 "Telegram:WebhookSecret is required.")
+            .Validate(
+                options => isDevelopment || !SecretPlaceholderGuard.IsPlaceholder(options.WebhookSecret),
+                "Telegram:WebhookSecret must not be a development placeholder in Production.")
             .Validate(
                 options => string.IsNullOrWhiteSpace(options.ApiBaseUrl)
                     || Uri.TryCreate(options.ApiBaseUrl, UriKind.Absolute, out var uri)
@@ -44,6 +51,9 @@ public static class AuthServiceCollectionExtensions
             .Validate(
                 options => Encoding.UTF8.GetByteCount(options.SigningKey) >= 32,
                 "Jwt:SigningKey must be at least 32 bytes.")
+            .Validate(
+                options => isDevelopment || !SecretPlaceholderGuard.IsPlaceholder(options.SigningKey),
+                "Jwt:SigningKey must not be a development placeholder in Production.")
             .Validate(
                 options => options.Lifetime > TimeSpan.Zero,
                 "Jwt:Lifetime must be positive.")

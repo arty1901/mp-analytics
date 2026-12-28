@@ -18,6 +18,9 @@ graphify-out/
 .env
 .env.*
 !.env.example
+deploy/env/*.env
+!deploy/env/production.env.example
+backups/
 appsettings.*.local.json
 
 # .NET
@@ -44,3 +47,7 @@ pnpm-debug.log*
 
 # Local runtime data
 data/
+
+# Python
+__pycache__/
+*.pyc

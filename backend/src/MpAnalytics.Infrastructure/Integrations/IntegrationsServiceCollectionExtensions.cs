@@ -10,6 +10,7 @@ using MpAnalytics.Core.Catalog;
 using MpAnalytics.Core.Costs;
 using MpAnalytics.Core.Metrics;
 using MpAnalytics.Core.Raw;
+using MpAnalytics.Core.Security;
 using MpAnalytics.Core.Sync;
 using MpAnalytics.Infrastructure.Costs;
 using MpAnalytics.Infrastructure.Integrations.Ozon;
@@ -24,13 +25,17 @@ public static class IntegrationsServiceCollectionExtensions
 {
     public static IServiceCollection AddIntegrations(
         this IServiceCollection services,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        bool isProduction = false)
     {
         services.AddOptions<SecurityOptions>()
             .Bind(configuration.GetSection(SecurityOptions.SectionName))
             .Validate(
                 options => AesGcmSecretProtector.IsValidKey(options.TokenEncryptionKey),
                 "Security:TokenEncryptionKey must be a base64-encoded 32-byte key.")
+            .Validate(
+                options => !isProduction || !SecretPlaceholderGuard.IsPlaceholder(options.TokenEncryptionKey),
+                "Security:TokenEncryptionKey must not be a development placeholder in Production.")
             .ValidateOnStart();
 
         services.AddOptions<SyncOptions>()

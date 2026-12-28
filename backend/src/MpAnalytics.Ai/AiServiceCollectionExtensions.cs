@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using MpAnalytics.Ai.Tools;
 using MpAnalytics.Core.Ai;
+using MpAnalytics.Core.Security;
 using OpenAI;
 
 namespace MpAnalytics.Ai;
@@ -14,7 +15,8 @@ public static class AiServiceCollectionExtensions
 {
     public static IServiceCollection AddAi(
         this IServiceCollection services,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        bool isProduction = false)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
@@ -48,6 +50,12 @@ public static class AiServiceCollectionExtensions
                     || !options.IsLive
                     || !string.IsNullOrWhiteSpace(options.ApiKey),
                 "Ai:ApiKey must be configured when Ai:Enabled=true and Ai:Mode=Live.")
+            .Validate(
+                options => !isProduction
+                    || !options.Enabled
+                    || !options.IsLive
+                    || !SecretPlaceholderGuard.IsPlaceholder(options.ApiKey),
+                "Ai:ApiKey must not be a development placeholder in Production.")
             .ValidateOnStart();
 
         services.TryAddSingleton<TimeProvider>(TimeProvider.System);

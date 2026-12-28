@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using MpAnalytics.Core.Security;
 using MpAnalytics.Core.Storage;
 
 namespace MpAnalytics.Infrastructure.Storage;
@@ -8,7 +9,8 @@ public static class StorageServiceCollectionExtensions
 {
     public static IServiceCollection AddStorage(
         this IServiceCollection services,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        bool isProduction = false)
     {
         services.AddOptions<StorageOptions>()
             .Bind(configuration.GetSection(StorageOptions.SectionName))
@@ -31,6 +33,9 @@ public static class StorageServiceCollectionExtensions
             .Validate(
                 options => !string.IsNullOrWhiteSpace(options.SecretKey),
                 "Storage:SecretKey is required.")
+            .Validate(
+                options => !isProduction || !SecretPlaceholderGuard.IsPlaceholder(options.SecretKey),
+                "Storage:SecretKey must not be a development placeholder in Production.")
             .Validate(
                 options => !string.IsNullOrWhiteSpace(options.Region),
                 "Storage:Region is required.")

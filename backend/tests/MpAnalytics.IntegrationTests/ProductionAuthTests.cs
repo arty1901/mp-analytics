@@ -16,4 +16,15 @@ public sealed class ProductionAuthTests(ApiFactory factory)
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
+
+    [Fact]
+    public async Task OpenApi_IsNotMappedInProduction()
+    {
+        using var productionFactory = factory.WithWebHostBuilder(builder =>
+            builder.UseEnvironment("Production"));
+        using var client = productionFactory.CreateClient();
+        using var response = await client.GetAsync("/openapi/v1.json");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
 }

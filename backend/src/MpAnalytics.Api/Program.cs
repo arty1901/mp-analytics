@@ -40,10 +40,10 @@ builder.Services.AddOpenApi();
 builder.Services.AddApiRateLimiting();
 builder.Services.AddAppAuth(builder.Configuration, builder.Environment.IsDevelopment());
 builder.Services.AddScoped<AuditLogger>();
-builder.Services.AddIntegrations(builder.Configuration);
-builder.Services.AddStorage(builder.Configuration);
+builder.Services.AddIntegrations(builder.Configuration, builder.Environment.IsProduction());
+builder.Services.AddStorage(builder.Configuration, builder.Environment.IsProduction());
 builder.Services.AddReporting(builder.Configuration);
-builder.Services.AddAi(builder.Configuration);
+builder.Services.AddAi(builder.Configuration, builder.Environment.IsProduction());
 builder.Services.AddTelegramBot();
 builder.Services.AddSingleton<SyncRunDispatcher>();
 builder.Services.AddHostedService<SyncBackgroundWorker>();
@@ -71,6 +71,12 @@ builder.Services.AddHealthChecks()
 
 var app = builder.Build();
 
+if (StartupCommand.TryParse(args, out var startupCommand))
+{
+    await StartupCommand.ExecuteAsync(app.Services, startupCommand, CancellationToken.None);
+    return;
+}
+
 if (app.Environment.IsDevelopment())
 {
     await app.InitializeDevelopmentDataAsync();
@@ -86,7 +92,11 @@ app.UseAuthentication();
 app.UseRateLimiter();
 app.UseAuthorization();
 
-app.MapOpenApi();
+if (!app.Environment.IsProduction())
+{
+    app.MapOpenApi();
+}
+
 app.MapGet("/health", GetHealthAsync)
     .WithName("GetHealth")
     .WithTags("System");

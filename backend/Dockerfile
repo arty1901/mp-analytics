@@ -30,7 +30,7 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0-alpine AS runtime
 WORKDIR /app
 ENV ASPNETCORE_HTTP_PORTS=8080 \
     DOTNET_EnableDiagnostics=0
-RUN apk add --no-cache tzdata icu-libs
+RUN apk add --no-cache tzdata icu-libs krb5-libs
 
 COPY --from=build /app/publish ./
 USER $APP_UID
