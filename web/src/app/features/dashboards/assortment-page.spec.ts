@@ -202,6 +202,7 @@ describe('AssortmentPage', () => {
     fixture.detectChanges();
     await fixture.whenStable();
 
+    expect(element.querySelector('.filter-chips')?.getAttribute('role')).toBe('group');
     const chipsText = Array.from(element.querySelectorAll('.filter-chip')).map((chip) =>
       chip.textContent?.trim(),
     );
@@ -219,6 +220,22 @@ describe('AssortmentPage', () => {
     expect(resetRequest.request.params.has('category')).toBe(false);
     expect(resetRequest.request.params.has('sku')).toBe(false);
     resetRequest.flush(createAssortment());
+  });
+
+  it('renders section card titles as level-2 headings', async () => {
+    const fixture = await createPage();
+    expectRequest().flush(createAssortment());
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const element = fixture.nativeElement as HTMLElement;
+
+    const headings = Array.from(element.querySelectorAll('h2')).map((heading) =>
+      heading.textContent?.trim(),
+    );
+    expect(headings).toEqual(
+      expect.arrayContaining(['GMV и валовая прибыль по дням', 'Ассортимент по SKU']),
+    );
+    expect(element.querySelectorAll('mat-card-title')).toHaveLength(0);
   });
 
   it('drills down into a SKU when clicking a table row SKU', async () => {

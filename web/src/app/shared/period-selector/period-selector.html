@@ -22,6 +22,7 @@
         [value]="period().from"
         [attr.max]="maxDate()"
         [attr.aria-invalid]="!valid()"
+        [attr.aria-describedby]="validationError() ? 'period-error' : null"
         (focus)="refreshMaxDate()"
         (change)="onFromChange($event)"
       />
@@ -33,6 +34,7 @@
         [value]="period().to"
         [attr.max]="maxDate()"
         [attr.aria-invalid]="!valid()"
+        [attr.aria-describedby]="validationError() ? 'period-error' : null"
         (focus)="refreshMaxDate()"
         (change)="onToChange($event)"
       />
@@ -40,6 +42,6 @@
   </div>
 
   @if (validationError(); as error) {
-    <p class="period-error" role="alert">{{ error }}</p>
+    <p id="period-error" class="period-error" role="alert">{{ error }}</p>
   }
 </div>

@@ -411,6 +411,20 @@
 
 ### Fixed
 
+- По итогам UI/UX-аудита Mini App: заголовки секций карточек на «Сводке» и
+  девяти дашбордах переведены в `h2`; ошибка периода связана с полями через
+  `aria-describedby`; подтверждение и отмена удаления правила алерта
+  управляют фокусом; загрузка настроек объявляется через `role="status"`,
+  чипы активных фильтров получили `role="group"`, декоративные спиннеры —
+  `aria-hidden="true"`; цвета для canvas-графика нормализуются в `rgb`,
+  тёмные токены применяются и при системной тёмной теме вне Telegram,
+  исправлен контраст оранжевой серии и `--app-success` на тёмном фоне;
+  добавлены единый видимый `:focus-visible`, `scroll-padding` под липкие
+  шапку/навигацию, `touch-action: manipulation` и минимальный размер
+  ссылок-кнопок.
+- Development-сборка Angular использует `outputHashing: all`, чтобы после
+  пересборки контейнера `web` браузер не получал старые `main.js`/`styles.css`
+  из кэша nginx.
 - По итогам устранения Medium/Low-ревью (ADR 0015): атомарный аудит мутаций
   (`AuditTransactionMiddleware`) и централизованная запись `report.created`
   в `ReportService`; сохранение события/cooldown алерта до доставки и
@@ -503,7 +517,7 @@
   актуализированы README, `deploy/runbook.md`, `docs/ai.md` и
   `docs/acceptance.md`; dev/prod Compose разделены по именам проектов и
   томам; nginx кэширует хешированные ассеты как `immutable`; backend-тесты —
-  570 unit + 271 integration, frontend — 233 теста.
+  570 unit + 271 integration, frontend — 237 тестов.
 - По итогам ревью (ADR 0008): `GET /api/v1/reports` больше не возвращает
   presigned-ссылки; `SyncStatusService` отдаёт лёгкий `SyncAccount` без кредов;
   `PeriodSelector` и `SummaryPage` используют строгую валидацию периода;

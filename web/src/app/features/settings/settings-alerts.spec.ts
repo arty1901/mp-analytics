@@ -338,6 +338,30 @@ describe('SettingsPage alerts', () => {
     expect(element.querySelector('.alert-rule')).toBeNull();
   });
 
+  it('moves focus to delete confirmation and restores it on cancel', async () => {
+    const fixture = TestBed.createComponent(SettingsPage);
+    fixture.detectChanges();
+    flushInitial([alertRule()], []);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const element = fixture.nativeElement as HTMLElement;
+    const actionButton = (label: string) =>
+      Array.from(element.querySelectorAll<HTMLButtonElement>('.alert-rule-actions button')).find(
+        (button) => button.textContent?.trim() === label,
+      );
+
+    actionButton('Удалить')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const confirmButton = actionButton('Подтвердить')!;
+    expect(document.activeElement).toBe(confirmButton);
+
+    actionButton('Отмена')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(actionButton('Удалить'));
+  });
+
   it('ignores stale alert rules and events responses', async () => {
     const fixture = TestBed.createComponent(SettingsPage);
     fixture.detectChanges();

@@ -8,7 +8,7 @@ import {
   type LineChartConfig,
   type LineChartDatasetInput,
 } from './chart-factory';
-import { LineChart, resolveSeriesColor } from './line-chart';
+import { LineChart, normalizeCssColor, resolveSeriesColor } from './line-chart';
 
 @Component({
   imports: [LineChart],
@@ -212,6 +212,14 @@ describe('LineChart', () => {
     expect(rows).toHaveLength(366);
     expect(create).toHaveBeenCalledTimes(1);
     expect(create.mock.calls[0]?.[1].labels).toHaveLength(366);
+  });
+
+  it('normalizes computed CSS colors for canvas drawing', () => {
+    expect(normalizeCssColor(' #f5f5f5 ')).toBe('#f5f5f5');
+    expect(normalizeCssColor('rgb(10, 20, 30)')).toBe('rgb(10, 20, 30)');
+    expect(normalizeCssColor('color(srgb 0.5 0.25 1)')).toBe('rgb(128, 64, 255)');
+    expect(normalizeCssColor('color(srgb 0.5 0.25 1 / 0.5)')).toBe('rgba(128, 64, 255, 0.5)');
+    expect(normalizeCssColor('light-dark(#1c1c1e, #f5f5f5)')).toBeNull();
   });
 
   it('maps default series colors through theme CSS variables when available', () => {

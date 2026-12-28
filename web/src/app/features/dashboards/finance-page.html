@@ -38,7 +38,7 @@
 
   @if (loading()) {
     <div class="dashboard-loading" aria-live="polite">
-      <mat-spinner diameter="28" />
+      <mat-spinner diameter="28" aria-hidden="true" />
       <span>Загружаем финансы…</span>
     </div>
   }
@@ -141,7 +141,7 @@
     } @else {
       <mat-card appearance="outlined" class="dashboard-section">
         <mat-card-header>
-          <mat-card-title>Выручка, чистая выручка и маржинальная прибыль по дням</mat-card-title>
+          <h2 mat-card-title>Выручка, чистая выручка и маржинальная прибыль по дням</h2>
         </mat-card-header>
         <mat-card-content>
           <app-line-chart
@@ -154,7 +154,7 @@
 
       <mat-card appearance="outlined" class="dashboard-section">
         <mat-card-header>
-          <mat-card-title>Сверка с продажами</mat-card-title>
+          <h2 mat-card-title>Сверка с продажами</h2>
         </mat-card-header>
         <mat-card-content>
           <p class="dashboard-table-hint">Прокрутите таблицу вбок, чтобы увидеть все колонки.</p>
@@ -257,7 +257,7 @@
       @if (current.byOperationType.length > 0) {
         <mat-card appearance="outlined" class="dashboard-section">
           <mat-card-header>
-            <mat-card-title>Операции по типам</mat-card-title>
+            <h2 mat-card-title>Операции по типам</h2>
           </mat-card-header>
           <mat-card-content>
             <div
@@ -295,7 +295,7 @@
       @if (current.bySku.length > 0) {
         <mat-card appearance="outlined" class="dashboard-section">
           <mat-card-header>
-            <mat-card-title>Юнит-экономика по SKU</mat-card-title>
+            <h2 mat-card-title>Юнит-экономика по SKU</h2>
           </mat-card-header>
           <mat-card-content>
             <p class="dashboard-table-hint">Прокрутите таблицу вбок, чтобы увидеть все колонки.</p>
@@ -560,7 +560,7 @@
       @if (current.operations.length > 0) {
         <mat-card appearance="outlined" class="dashboard-section">
           <mat-card-header>
-            <mat-card-title>Операции</mat-card-title>
+            <h2 mat-card-title>Операции</h2>
           </mat-card-header>
           <mat-card-content>
             <p class="dashboard-table-hint">Прокрутите таблицу вбок, чтобы увидеть все колонки.</p>

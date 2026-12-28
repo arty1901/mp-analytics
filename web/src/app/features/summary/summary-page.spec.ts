@@ -523,6 +523,28 @@ describe('SummaryPage', () => {
     expect(element.querySelectorAll('.cell-ellipsis')).toHaveLength(2);
     expect(element.querySelectorAll('.cell-wrap').length).toBeGreaterThan(0);
   });
+
+  it('renders section card titles as level-2 headings', async () => {
+    const fixture = await createPage();
+    expectSummaryRequest().flush(createSummary());
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const element = fixture.nativeElement as HTMLElement;
+
+    const headings = Array.from(element.querySelectorAll('h2')).map((heading) =>
+      heading.textContent?.trim(),
+    );
+    expect(headings).toEqual(
+      expect.arrayContaining([
+        'Динамика по дням',
+        'По маркетплейсам',
+        'Топ SKU',
+        'По категориям',
+        'Недоступные метрики',
+      ]),
+    );
+    expect(element.querySelectorAll('mat-card-title')).toHaveLength(0);
+  });
 });
 
 function togglesClick(element: HTMLElement, index: number): void {

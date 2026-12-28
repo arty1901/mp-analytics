@@ -215,3 +215,9 @@ h1 {
     columns: 1;
   }
 }
+
+@media (max-width: 340px) {
+  .kpi-grid {
+    grid-template-columns: 1fr;
+  }
+}

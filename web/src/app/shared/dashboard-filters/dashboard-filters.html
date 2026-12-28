@@ -57,7 +57,7 @@
   }
 
   @if (filterChips().length > 0) {
-    <div class="filter-chips" aria-label="Активные фильтры">
+    <div class="filter-chips" role="group" aria-label="Активные фильтры">
       @for (chip of filterChips(); track chip.key) {
         <button
           type="button"

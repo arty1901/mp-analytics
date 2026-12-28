@@ -767,12 +767,14 @@ export class SettingsPage {
       });
   }
 
-  protected requestDeleteAlertRule(ruleId: string): void {
-    this.deletingRuleId.set(ruleId);
+  protected requestDeleteAlertRule(rule: AlertRule): void {
+    this.deletingRuleId.set(rule.id);
+    this.focusAlertRuleAction(rule.id, '.alert-confirm-delete');
   }
 
-  protected cancelDeleteAlertRule(): void {
+  protected cancelDeleteAlertRule(rule: AlertRule): void {
     this.deletingRuleId.set(null);
+    this.focusAlertRuleAction(rule.id, '.alert-delete-trigger');
   }
 
   protected deleteAlertRule(rule: AlertRule): void {
@@ -880,6 +882,20 @@ export class SettingsPage {
     afterNextRender(
       () => {
         const element = this.host.nativeElement.querySelector<HTMLElement>(FOCUS_SELECTORS[target]);
+        element?.scrollIntoView?.({ block: 'center' });
+        element?.focus();
+      },
+      { injector: this.injector },
+    );
+  }
+
+  private focusAlertRuleAction(ruleId: string, actionSelector: string): void {
+    afterNextRender(
+      () => {
+        const ruleElement = Array.from(
+          this.host.nativeElement.querySelectorAll<HTMLElement>('.alert-rule'),
+        ).find((element) => element.getAttribute('data-rule-id') === ruleId);
+        const element = ruleElement?.querySelector<HTMLElement>(actionSelector) ?? null;
         element?.scrollIntoView?.({ block: 'center' });
         element?.focus();
       },

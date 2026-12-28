@@ -240,7 +240,7 @@
         <button mat-stroked-button type="button" (click)="loadCurrent()">Повторить</button>
       } @else if (costsLoading() && costs().length === 0) {
         <div class="dashboard-loading" aria-live="polite">
-          <mat-spinner diameter="28" />
+          <mat-spinner diameter="28" aria-hidden="true" />
           <span>Загружаем себестоимости…</span>
         </div>
       } @else if (costs().length === 0) {
@@ -319,7 +319,7 @@
       <mat-card-content>
         @if (historyLoading()) {
           <div class="dashboard-loading" aria-live="polite">
-            <mat-spinner diameter="28" />
+            <mat-spinner diameter="28" aria-hidden="true" />
             <span>Загружаем историю…</span>
           </div>
         } @else if (historyError()) {
@@ -384,7 +384,7 @@
         <button mat-stroked-button type="button" (click)="loadImports()">Повторить</button>
       } @else if (importsLoading() && imports().length === 0) {
         <div class="dashboard-loading" aria-live="polite">
-          <mat-spinner diameter="28" />
+          <mat-spinner diameter="28" aria-hidden="true" />
           <span>Загружаем журнал импортов…</span>
         </div>
       } @else if (imports().length === 0) {

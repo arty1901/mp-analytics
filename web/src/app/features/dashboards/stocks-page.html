@@ -58,7 +58,7 @@
     </div>
 
     @if (filterChips().length > 0) {
-      <div class="filter-chips" aria-label="Активные фильтры">
+      <div class="filter-chips" role="group" aria-label="Активные фильтры">
         @for (chip of filterChips(); track chip.key) {
           <button
             type="button"
@@ -89,7 +89,7 @@
 
   @if (loading()) {
     <div class="dashboard-loading" aria-live="polite">
-      <mat-spinner diameter="28" />
+      <mat-spinner diameter="28" aria-hidden="true" />
       <span>Загружаем остатки…</span>
     </div>
   }
@@ -159,7 +159,7 @@
 
     <mat-card appearance="outlined" class="dashboard-section">
       <mat-card-header>
-        <mat-card-title>Остатки и SKU с нулевым остатком по дням</mat-card-title>
+        <h2 mat-card-title>Остатки и SKU с нулевым остатком по дням</h2>
       </mat-card-header>
       <mat-card-content>
         <app-line-chart
@@ -173,7 +173,7 @@
     @if (current.byWarehouse.length > 0) {
       <mat-card appearance="outlined" class="dashboard-section">
         <mat-card-header>
-          <mat-card-title>По складам</mat-card-title>
+          <h2 mat-card-title>По складам</h2>
         </mat-card-header>
         <mat-card-content>
           <p class="dashboard-table-hint">Прокрутите таблицу вбок, чтобы увидеть все колонки.</p>
@@ -217,7 +217,7 @@
 
     <mat-card appearance="outlined" class="dashboard-section">
       <mat-card-header>
-        <mat-card-title>Остатки по SKU</mat-card-title>
+        <h2 mat-card-title>Остатки по SKU</h2>
       </mat-card-header>
       <mat-card-content>
         @if (current.bySku.length === 0) {

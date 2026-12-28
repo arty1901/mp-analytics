@@ -38,7 +38,7 @@
 
   @if (loading()) {
     <div class="dashboard-loading" aria-live="polite">
-      <mat-spinner diameter="28" />
+      <mat-spinner diameter="28" aria-hidden="true" />
       <span>Загружаем поиск…</span>
     </div>
   }
@@ -126,7 +126,7 @@
     } @else {
       <mat-card appearance="outlined" class="dashboard-section">
         <mat-card-header>
-          <mat-card-title>Показы, клики и заказы по дням</mat-card-title>
+          <h2 mat-card-title>Показы, клики и заказы по дням</h2>
         </mat-card-header>
         <mat-card-content>
           <app-line-chart
@@ -140,7 +140,7 @@
       @if (current.topQueries.length > 0) {
         <mat-card appearance="outlined" class="dashboard-section">
           <mat-card-header>
-            <mat-card-title>Топ-запросы</mat-card-title>
+            <h2 mat-card-title>Топ-запросы</h2>
           </mat-card-header>
           <mat-card-content>
             <p class="dashboard-table-hint">Прокрутите таблицу вбок, чтобы увидеть все колонки.</p>
@@ -195,7 +195,7 @@
       @if (current.bySku.length > 0) {
         <mat-card appearance="outlined" class="dashboard-section">
           <mat-card-header>
-            <mat-card-title>Поиск по SKU</mat-card-title>
+            <h2 mat-card-title>Поиск по SKU</h2>
           </mat-card-header>
           <mat-card-content>
             <p class="dashboard-table-hint">Прокрутите таблицу вбок, чтобы увидеть все колонки.</p>

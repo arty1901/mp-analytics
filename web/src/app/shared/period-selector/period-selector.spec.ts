@@ -71,11 +71,18 @@ describe('PeriodSelector', () => {
     toInput.dispatchEvent(new Event('change'));
     fixture.detectChanges();
     expect(element.textContent).toContain('Дата начала должна быть не позже даты окончания');
+    const error = element.querySelector<HTMLElement>('.period-error');
+    expect(error?.id).toBe('period-error');
+    expect(error?.getAttribute('role')).toBe('alert');
+    expect(fromInput.getAttribute('aria-describedby')).toBe('period-error');
+    expect(toInput.getAttribute('aria-describedby')).toBe('period-error');
 
     toInput.value = '2026-12-28';
     toInput.dispatchEvent(new Event('change'));
     fixture.detectChanges();
     expect(element.textContent).not.toContain('Дата начала должна быть не позже даты окончания');
+    expect(fromInput.getAttribute('aria-describedby')).toBeNull();
+    expect(toInput.getAttribute('aria-describedby')).toBeNull();
     expect(fixture.componentInstance.period().to).toBe('2026-12-28');
 
     toInput.value = '2026-12-31';

@@ -36,7 +36,7 @@
 
   @if (loading()) {
     <div class="summary-loading" aria-live="polite">
-      <mat-spinner diameter="28" />
+      <mat-spinner diameter="28" aria-hidden="true" />
       <span>Загружаем сводку…</span>
     </div>
   }
@@ -139,7 +139,7 @@
 
     <mat-card appearance="outlined" class="summary-section">
       <mat-card-header>
-        <mat-card-title>Динамика по дням</mat-card-title>
+        <h2 mat-card-title>Динамика по дням</h2>
       </mat-card-header>
       <mat-card-content>
         <app-line-chart
@@ -153,7 +153,7 @@
     @if (data.byMarketplace.length > 0) {
       <mat-card appearance="outlined" class="summary-section">
         <mat-card-header>
-          <mat-card-title>По маркетплейсам</mat-card-title>
+          <h2 mat-card-title>По маркетплейсам</h2>
         </mat-card-header>
         <mat-card-content>
           <p class="table-scroll-hint">Прокрутите таблицу вбок, чтобы увидеть все колонки.</p>
@@ -202,7 +202,7 @@
     @if (topSkus().length > 0) {
       <mat-card appearance="outlined" class="summary-section">
         <mat-card-header>
-          <mat-card-title>Топ SKU</mat-card-title>
+          <h2 mat-card-title>Топ SKU</h2>
         </mat-card-header>
         <mat-card-content>
           <p class="summary-sort-note">
@@ -269,7 +269,7 @@
     @if (data.byCategory.length > 0) {
       <mat-card appearance="outlined" class="summary-section">
         <mat-card-header>
-          <mat-card-title>По категориям</mat-card-title>
+          <h2 mat-card-title>По категориям</h2>
         </mat-card-header>
         <mat-card-content>
           <p class="table-scroll-hint">Прокрутите таблицу вбок, чтобы увидеть все колонки.</p>
@@ -313,7 +313,7 @@
     @if (data.notAvailable.length > 0) {
       <mat-card appearance="outlined" class="summary-section summary-unavailable">
         <mat-card-header>
-          <mat-card-title>Недоступные метрики</mat-card-title>
+          <h2 mat-card-title>Недоступные метрики</h2>
         </mat-card-header>
         <mat-card-content>
           <p>Комиссия, логистика, хранение и эквайринг не синхронизированы — нет данных.</p>

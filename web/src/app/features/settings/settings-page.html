@@ -26,7 +26,7 @@
             · обновлён {{ status.updatedAt | appMskDateTime }}
           }
         } @else if (wbLoading()) {
-          Загружаем…
+          <span role="status">Загружаем…</span>
         }
       </p>
       <p class="settings-hint">
@@ -113,7 +113,7 @@
             · обновлён {{ status.updatedAt | appMskDateTime }}
           }
         } @else if (ozonLoading()) {
-          Загружаем…
+          <span role="status">Загружаем…</span>
         }
       </p>
       <p class="settings-hint">
@@ -289,7 +289,7 @@
             {{ status.freshness.competitorPricesSyncedAt | appMskDateTime }}
           </p>
         } @else if (card.state.loading) {
-          <p class="settings-hint">Загружаем статус…</p>
+          <p class="settings-hint" role="status">Загружаем статус…</p>
         }
         @if (card.state.error) {
           <p class="settings-error" role="alert">{{ card.state.error }}</p>
@@ -338,7 +338,7 @@
           <button mat-stroked-button type="button" (click)="loadAlerts()">Повторить</button>
         </div>
       } @else if (alertsLoading() && alertRules().length === 0) {
-        <p class="settings-hint">Загружаем правила…</p>
+        <p class="settings-hint" role="status">Загружаем правила…</p>
       } @else if (alertRules().length === 0) {
         <p class="settings-hint">Правил пока нет. Создайте первое правило ниже.</p>
       } @else {
@@ -388,7 +388,7 @@
                   <button
                     mat-flat-button
                     type="button"
-                    class="destructive-button"
+                    class="destructive-button alert-confirm-delete"
                     [disabled]="alertsBusy() !== null"
                     (click)="deleteAlertRule(rule)"
                   >
@@ -398,7 +398,7 @@
                     mat-stroked-button
                     type="button"
                     [disabled]="alertsBusy() !== null"
-                    (click)="cancelDeleteAlertRule()"
+                    (click)="cancelDeleteAlertRule(rule)"
                   >
                     Отмена
                   </button>
@@ -406,9 +406,9 @@
                   <button
                     mat-stroked-button
                     type="button"
-                    class="destructive-button"
+                    class="destructive-button alert-delete-trigger"
                     [disabled]="alertsBusy() !== null"
-                    (click)="requestDeleteAlertRule(rule.id)"
+                    (click)="requestDeleteAlertRule(rule)"
                   >
                     Удалить
                   </button>
@@ -622,7 +622,7 @@
           <button mat-stroked-button type="button" (click)="loadAlertEvents()">Повторить</button>
         </div>
       } @else if (eventsLoading() && alertEvents().length === 0) {
-        <p class="settings-hint">Загружаем журнал…</p>
+        <p class="settings-hint" role="status">Загружаем журнал…</p>
       } @else if (alertEvents().length === 0) {
         <p class="settings-hint">Срабатываний ещё не было</p>
       } @else {

@@ -42,7 +42,37 @@ export function resolveSeriesColor(
     return color;
   }
 
-  return readVariable(variable) ?? color;
+  const value = readVariable(variable);
+  if (!value) {
+    return color;
+  }
+
+  return normalizeCssColor(value) ?? value;
+}
+
+export function normalizeCssColor(value: string): string | null {
+  const trimmed = value.trim();
+  if (/^#[0-9a-f]{3,8}$/i.test(trimmed) || /^rgba?\(/i.test(trimmed)) {
+    return trimmed;
+  }
+
+  const srgb = trimmed.match(
+    /^color\(\s*srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)(?:\s*\/\s*([\d.]+))?\s*\)$/i,
+  );
+  if (!srgb) {
+    return null;
+  }
+
+  const byte = (raw: string): number => Math.max(0, Math.min(255, Math.round(Number(raw) * 255)));
+  const red = byte(srgb[1]!);
+  const green = byte(srgb[2]!);
+  const blue = byte(srgb[3]!);
+  if (srgb[4] === undefined) {
+    return `rgb(${red}, ${green}, ${blue})`;
+  }
+
+  const alpha = Math.max(0, Math.min(1, Number(srgb[4])));
+  return `rgba(${red}, ${green}, ${blue}, ${alpha})`;
 }
 
 @Component({
@@ -114,16 +144,42 @@ function resolveChartTheme(
 ): ChartTheme {
   const fallback = scheme === 'dark' ? DARK_CHART_THEME : LIGHT_CHART_THEME;
   return {
-    textColor: readCssVariable('--app-text') ?? params['text_color'] ?? fallback.textColor,
-    mutedColor: readCssVariable('--app-hint') ?? params['hint_color'] ?? fallback.mutedColor,
-    gridColor: readCssVariable('--app-chart-grid') ?? fallback.gridColor,
+    textColor: readCanvasColor('--app-text') ?? params['text_color'] ?? fallback.textColor,
+    mutedColor: readCanvasColor('--app-hint') ?? params['hint_color'] ?? fallback.mutedColor,
+    gridColor: readCanvasColor('--app-chart-grid') ?? fallback.gridColor,
     tooltipBackground:
-      readCssVariable('--app-chart-tooltip-bg') ??
+      readCanvasColor('--app-chart-tooltip-bg') ??
       params['secondary_bg_color'] ??
       fallback.tooltipBackground,
     tooltipText:
-      readCssVariable('--app-chart-tooltip-text') ?? params['text_color'] ?? fallback.tooltipText,
+      readCanvasColor('--app-chart-tooltip-text') ?? params['text_color'] ?? fallback.tooltipText,
   };
+}
+
+function readCanvasColor(name: string): string | null {
+  const value = readCssVariable(name);
+  if (!value) {
+    return null;
+  }
+
+  const direct = normalizeCssColor(value);
+  if (direct) {
+    return direct;
+  }
+
+  if (typeof document === 'undefined' || !document.body) {
+    return null;
+  }
+
+  const probe = document.createElement('span');
+  probe.style.position = 'absolute';
+  probe.style.visibility = 'hidden';
+  probe.style.pointerEvents = 'none';
+  probe.style.color = `var(${name})`;
+  document.body.appendChild(probe);
+  const resolved = getComputedStyle(probe).color;
+  probe.remove();
+  return normalizeCssColor(resolved);
 }
 
 function readCssVariable(name: string): string | null {
