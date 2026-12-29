@@ -1,8 +1,12 @@
 # OS and editors
 .DS_Store
+Thumbs.db
 .idea/
 .vs/
 .vscode/
+.fleet/
+*.swp
+*~
 *.user
 *.suo
 *.DotSettings.user
@@ -10,6 +14,7 @@
 # Agent / worktree scratch
 .superpowers/
 .worktrees/
+.claude/settings.local.json
 
 # Graphify artifacts
 graphify-out/
@@ -22,6 +27,10 @@ deploy/env/*.env
 !deploy/env/production.env.example
 backups/
 appsettings.*.local.json
+*.pem
+*.key
+*.p12
+*.pfx
 
 # .NET
 **/bin/
@@ -44,10 +53,19 @@ yarn-error.log*
 pnpm-debug.log*
 .eslintcache
 *.tsbuildinfo
+playwright-report/
+test-results/
+blob-report/
 
 # Local runtime data
 data/
+*.log
 
 # Python
 __pycache__/
-*.pyc
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
