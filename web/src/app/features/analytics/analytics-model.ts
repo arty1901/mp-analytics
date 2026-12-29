@@ -56,7 +56,7 @@ export const ANALYTICS_METRICS: readonly AnalyticsMetricOption[] = [
   { key: 'cancellations', label: 'Отмены, шт.', shortLabel: 'Отмены', format: 'count' },
   { key: 'returns', label: 'Возвраты, шт.', shortLabel: 'Возвраты', format: 'count' },
   { key: 'averageCheck', label: 'Средний чек, ₽', shortLabel: 'Средний чек', format: 'money' },
-  { key: 'cogs', label: 'COGS, ₽', shortLabel: 'COGS', format: 'money' },
+  { key: 'cogs', label: 'Себестоимость (COGS), ₽', shortLabel: 'Себестоимость', format: 'money' },
 ];
 
 export const ANALYTICS_GROUPS: readonly AnalyticsOption<AnalyticsGroupBy>[] = [
@@ -70,7 +70,7 @@ export const ANALYTICS_GROUPS: readonly AnalyticsOption<AnalyticsGroupBy>[] = [
 
 export const ANALYTICS_CHART_TYPES: readonly AnalyticsOption<AnalyticsChartType>[] = [
   { key: 'line', label: 'Линейный' },
-  { key: 'area', label: 'С площадью' },
+  { key: 'area', label: 'С областями' },
   { key: 'bar', label: 'Столбчатый' },
   { key: 'horizontalBar', label: 'Горизонтальный' },
   { key: 'stackedBar', label: 'С накоплением' },

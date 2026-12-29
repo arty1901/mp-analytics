@@ -4,8 +4,8 @@
   </div>
 
   <p class="dashboard-lead">
-    Загрузите файл XLSX, CSV или 1С (до 2 МБ и 5000 строк) либо внесите себестоимость вручную.
-    Валидные строки импортируются, ошибки показываются в отчёте.
+    Загрузите XLSX, CSV или выгрузку из 1С (до 2 МБ и 5000 строк) либо укажите себестоимость
+    вручную. Корректные строки импортируются, а строки с ошибками попадут в отчёт.
   </p>
 
   <mat-card appearance="outlined" class="dashboard-section costs-import-card">
@@ -113,14 +113,14 @@
         [disabled]="importing() || selectedFile() === null"
         (click)="importSelectedFile(fileInput)"
       >
-        {{ importing() ? 'Загружаем…' : 'Загрузить файл' }}
+        {{ importing() ? 'Загружаем файл…' : 'Загрузить файл' }}
       </button>
     </mat-card-actions>
   </mat-card>
 
   <mat-card #costFormCard appearance="outlined" class="dashboard-section costs-manual-card">
     <mat-card-header>
-      <h2 mat-card-title>Ручная себестоимость</h2>
+      <h2 mat-card-title>Ввод вручную</h2>
     </mat-card-header>
     <mat-card-content>
       <div class="dashboard-filter-grid">
@@ -214,7 +214,7 @@
           }
         </div>
         <div class="filter-field">
-          <label for="cost-note">Заметка</label>
+          <label for="cost-note">Комментарий</label>
           <input
             id="cost-note"
             name="costNote"
@@ -249,7 +249,7 @@
 
   <mat-card appearance="outlined" class="dashboard-section">
     <mat-card-header>
-      <h2 mat-card-title>Текущие себестоимости</h2>
+      <h2 mat-card-title>Текущая себестоимость</h2>
     </mat-card-header>
     <mat-card-content>
       @if (costsError()) {
@@ -258,11 +258,11 @@
       } @else if (costsLoading() && costs().length === 0) {
         <div class="dashboard-loading" aria-live="polite">
           <mat-spinner diameter="28" aria-hidden="true" />
-          <span>Загружаем себестоимости…</span>
+          <span>Загружаем данные о себестоимости…</span>
         </div>
       } @else if (costs().length === 0) {
         <p class="dashboard-empty">
-          Себестоимости ещё не заданы. Загрузите файл или добавьте запись вручную.
+          Себестоимость ещё не заполнена. Загрузите файл или добавьте запись вручную.
         </p>
       } @else {
         <p class="dashboard-kpi-sub">Записей: {{ costsCount() | appCount }}</p>
@@ -276,17 +276,17 @@
         >
           <table class="dashboard-table">
             <caption class="visually-hidden">
-              Текущие себестоимости по SKU
+              Текущая себестоимость по SKU
             </caption>
             <thead>
               <tr>
                 <th scope="col">SKU</th>
-                <th scope="col">Себестоимость</th>
-                <th scope="col">Упаковка</th>
-                <th scope="col">Прочие</th>
-                <th scope="col">Итого за ед.</th>
+                <th scope="col">Себестоимость, ₽</th>
+                <th scope="col">Упаковка, ₽</th>
+                <th scope="col">Прочие расходы, ₽</th>
+                <th scope="col">Итого за ед., ₽</th>
                 <th scope="col">Действует с</th>
-                <th scope="col">Заметка</th>
+                <th scope="col">Комментарий</th>
                 <th scope="col">Обновлено</th>
                 <th scope="col">Действия</th>
               </tr>
@@ -361,11 +361,11 @@
               <thead>
                 <tr>
                   <th scope="col">Действует с</th>
-                  <th scope="col">Себестоимость</th>
-                  <th scope="col">Упаковка</th>
-                  <th scope="col">Прочие</th>
-                  <th scope="col">Итого за ед.</th>
-                  <th scope="col">Заметка</th>
+                  <th scope="col">Себестоимость, ₽</th>
+                  <th scope="col">Упаковка, ₽</th>
+                  <th scope="col">Прочие расходы, ₽</th>
+                  <th scope="col">Итого за ед., ₽</th>
+                  <th scope="col">Комментарий</th>
                   <th scope="col">Обновлено</th>
                 </tr>
               </thead>

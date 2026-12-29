@@ -48,6 +48,11 @@ describe('SavedViewDialog', () => {
     const nameInput = dialog.querySelector<HTMLInputElement>('.saved-view-name')!;
     const description = dialog.querySelector<HTMLTextAreaElement>('.saved-view-description')!;
     const favorite = dialog.querySelector<HTMLInputElement>('.saved-view-favorite')!;
+    expect(
+      Array.from(dialog.querySelectorAll<HTMLOptionElement>('.saved-view-period-mode option')).map(
+        (option) => option.textContent?.trim(),
+      ),
+    ).toEqual(['Относительный (пересчитывается при открытии)', 'Фиксированные даты']);
     expect(nameInput.value).toBe('GMV');
     expect(description.value).toBe('Описание');
     expect(favorite.checked).toBe(true);

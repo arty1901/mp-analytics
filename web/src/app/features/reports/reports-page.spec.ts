@@ -98,7 +98,12 @@ describe('ReportsPage', () => {
     expect(text).toContain('2,0 КБ');
     expect(text).toContain('Доставлен в чат');
     expect(text).toContain('Ошибка формирования: Не удалось сформировать отчёт.');
-    expect(text).toContain('В чат Telegram отчёты,');
+    expect(text).toContain('В чат Telegram отправляются только отчёты');
+    expect(
+      Array.from(element.querySelectorAll<HTMLOptionElement>('.report-type-select option')).map(
+        (option) => option.textContent?.trim(),
+      ),
+    ).toContain('Обзор');
     expect(text).toContain('Ссылка на файл действует до 26.01.2027');
     expect(element.querySelector('.report-list')?.getAttribute('aria-live')).toBe('polite');
 

@@ -87,7 +87,7 @@
           <span class="dashboard-kpi-value">{{
             current.totals.averagePriceIndexPercent | appPercent
           }}</span>
-          <span class="dashboard-kpi-sub">наша цена к средней конкурентной</span>
+          <span class="dashboard-kpi-sub">отношение нашей цены к средней цене конкурентов</span>
         </mat-card-content>
       </mat-card>
 
@@ -111,8 +111,8 @@
       <mat-card appearance="outlined" class="dashboard-empty-card">
         <mat-card-content>
           <p>
-            Данных о ценах за период нет. Запустите полную синхронизацию; для Ozon данные
-            конкурентов загружаются в рамках полного синка.
+            Данных о ценах за период нет. Запустите полную синхронизацию; данные конкурентов Ozon
+            загружаются только при полной синхронизации.
           </p>
           <p class="dashboard-kpi-sub"><a routerLink="/settings">Перейти в настройки</a></p>
         </mat-card-content>
@@ -158,10 +158,10 @@
                     <th scope="col">Своя цена</th>
                     <th scope="col">Цена до скидки</th>
                     <th scope="col">Скидка</th>
-                    <th scope="col">Мин. конкурент</th>
-                    <th scope="col">Ср. конкурент</th>
-                    <th scope="col">Макс. конкурент</th>
-                    <th scope="col">Лучший конкурент</th>
+                    <th scope="col">Мин. цена конкурента</th>
+                    <th scope="col">Ср. цена конкурента</th>
+                    <th scope="col">Макс. цена конкурента</th>
+                    <th scope="col">Продавец с мин. ценой</th>
                     <th scope="col">Индекс цен</th>
                     <th scope="col">Статус</th>
                     <th scope="col">Конкурентов</th>

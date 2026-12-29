@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { vi } from 'vitest';
+import { PreferencesService } from '../../core/preferences/preferences.service';
 import { SavedViewsService, type SavedViewInput } from '../../core/saved-views/saved-views.service';
 import { SavedViewsPage } from './saved-views-page';
 
@@ -64,12 +65,12 @@ describe('SavedViewsPage', () => {
       name: 'Реклама Ozon',
       section: 'analytics',
       route: '/analytics',
-      queryParams: { metric: 'grossProfit', groupBy: 'category', chartType: 'bar' },
+      queryParams: { metric: 'grossProfit', groupBy: 'category', chartType: 'area' },
       periodMode: 'relative',
     });
     vi.setSystemTime(new Date('2026-12-27T12:00:00Z'));
     createView(service, {
-      name: 'SKU проводник',
+      name: 'SKU таблицы',
       section: 'explorer',
       route: '/explorer',
       dataset: 'sku',
@@ -81,18 +82,42 @@ describe('SavedViewsPage', () => {
     const element = fixture.nativeElement as HTMLElement;
 
     expect(element.querySelector('h1')?.textContent?.trim()).toBe('Сохранённые представления');
-    expect(cardNames(element)).toEqual(['SKU проводник', 'Реклама Ozon', 'Продажи WB']);
+    expect(cardNames(element)).toEqual(['SKU таблицы', 'Реклама Ozon', 'Продажи WB']);
     const salesCard = cardByName(element, 'Продажи WB');
     expect(salesCard.textContent).toContain('Основные KPI');
     expect(salesCard.querySelector('.saved-view-section')?.textContent).toContain('Обзор');
-    expect(salesCard.querySelector('.saved-view-chips')?.textContent).toContain('маркетплейс: WB');
+    expect(salesCard.querySelector('.saved-view-chips')?.textContent).toContain(
+      'Период: 01.12.2026 – 15.12.2026',
+    );
+    expect(salesCard.querySelector('.saved-view-chips')?.textContent).toContain('Маркетплейс: WB');
     expect(salesCard.textContent).toContain('Фиксированные даты');
     expect(salesCard.querySelector('.saved-view-meta')?.textContent).toContain('Обновлено');
+    expect(salesCard.querySelector('.saved-view-rename')?.textContent).toContain('Изменить');
     expect(
       salesCard
         .querySelector<HTMLButtonElement>('.saved-view-favorite')
         ?.getAttribute('aria-pressed'),
     ).toBe('true');
+
+    const adsCard = cardByName(element, 'Реклама Ozon');
+    expect(adsCard.querySelector('.saved-view-section')?.textContent).toContain('Аналитика');
+    expect(adsCard.querySelector('.saved-view-chips')?.textContent).toContain(
+      'Показатель: Валовая прибыль',
+    );
+    expect(adsCard.querySelector('.saved-view-chips')?.textContent).toContain(
+      'График: с областями',
+    );
+    expect(adsCard.querySelector('.saved-view-meta')?.textContent).toContain(
+      'Период пересчитывается при открытии',
+    );
+
+    const explorerCard = cardByName(element, 'SKU таблицы');
+    expect(explorerCard.querySelector('.saved-view-section')?.textContent).toContain(
+      'Таблицы данных',
+    );
+    expect(explorerCard.querySelector('.saved-view-chips')?.textContent).toContain(
+      'Набор данных: Продажи и прибыль по SKU',
+    );
 
     const search = element.querySelector<HTMLInputElement>('.saved-views-search')!;
     search.value = 'ozon';
@@ -113,12 +138,12 @@ describe('SavedViewsPage', () => {
     fixture.detectChanges();
     expect(cardNames(element)).toEqual(['Реклама Ozon']);
     expect(element.querySelector('.saved-view-chips')?.textContent).toContain(
-      'группировка: по категориям',
+      'Группировка: по категориям',
     );
     sectionSelect.value = 'explorer';
     sectionSelect.dispatchEvent(new Event('change'));
     fixture.detectChanges();
-    expect(cardNames(element)).toEqual(['SKU проводник']);
+    expect(cardNames(element)).toEqual(['SKU таблицы']);
     sectionSelect.value = 'all';
     sectionSelect.dispatchEvent(new Event('change'));
     fixture.detectChanges();
@@ -137,7 +162,7 @@ describe('SavedViewsPage', () => {
     sortSelect.value = 'name';
     sortSelect.dispatchEvent(new Event('change'));
     fixture.detectChanges();
-    expect(cardNames(element)).toEqual(['Продажи WB', 'Реклама Ozon', 'SKU проводник']);
+    expect(cardNames(element)).toEqual(['Продажи WB', 'Реклама Ozon', 'SKU таблицы']);
 
     const adsFavorite = cardByName(element, 'Реклама Ozon').querySelector<HTMLButtonElement>(
       '.saved-view-favorite',
@@ -180,6 +205,9 @@ describe('SavedViewsPage', () => {
     original.querySelector<HTMLButtonElement>('.saved-view-rename')!.click();
     fixture.detectChanges();
     await fixture.whenStable();
+    expect(element.querySelector('[role="dialog"] h2')?.textContent).toContain(
+      'Изменить представление',
+    );
     const nameInput = element.querySelector<HTMLInputElement>('.saved-view-name')!;
     expect(nameInput.value).toBe('Исходное');
     nameInput.value = 'Новое имя';
@@ -227,6 +255,10 @@ describe('SavedViewsPage', () => {
     const fixture = TestBed.createComponent(SavedViewsPage);
     fixture.detectChanges();
     const element = fixture.nativeElement as HTMLElement;
+    const text = element.textContent ?? '';
+
+    expect(text).toContain('Период: последние 30 дней');
+    expect(text).toContain('Период пересчитывается при открытии');
 
     element.querySelector<HTMLButtonElement>('.saved-view-open')!.click();
 
@@ -239,6 +271,38 @@ describe('SavedViewsPage', () => {
     });
   });
 
+  it('formats saved query parameters in readable Russian with date preferences', () => {
+    const service = TestBed.inject(SavedViewsService);
+    TestBed.inject(PreferencesService).update({ dateFormat: 'yyyy-MM-dd' });
+    createView(service, {
+      name: 'Стоки WB',
+      section: 'explorer',
+      route: '/explorer',
+      dataset: 'stocks',
+      queryParams: {
+        dataset: 'stocks',
+        from: '2026-12-01',
+        to: '2026-12-15',
+        marketplace: 'wb',
+        density: 'compact',
+        sort: 'lostSalesUnits:desc,category:asc',
+        hidden: 'cogs,warehouses',
+      },
+      periodMode: 'fixed',
+    });
+    const fixture = TestBed.createComponent(SavedViewsPage);
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    const text = element.textContent ?? '';
+
+    expect(text).toContain('Таблицы данных');
+    expect(text).toContain('Период: 2026-12-01 – 2026-12-15');
+    expect(text).toContain('Набор данных: Стоки и OOS');
+    expect(text).toContain('Плотность: компактная');
+    expect(text).toContain('Сортировка: Упущенные продажи ↓, Категория ↑');
+    expect(text).toContain('Скрытые колонки: Себестоимость, Склады');
+  });
+
   it('shows an empty state with section links and a no-results reset state', () => {
     const service = TestBed.inject(SavedViewsService);
     const fixture = TestBed.createComponent(SavedViewsPage);
@@ -247,6 +311,7 @@ describe('SavedViewsPage', () => {
 
     const empty = element.querySelector('.saved-views-empty');
     expect(empty?.textContent).toContain('Сохранённых представлений пока нет');
+    expect(empty?.textContent).toContain('Таблицы данных');
     expect(empty?.querySelector<HTMLAnchorElement>('a[href="/overview"]')).not.toBeNull();
     expect(empty?.querySelector<HTMLAnchorElement>('a[href="/analytics"]')).not.toBeNull();
     expect(empty?.querySelector<HTMLAnchorElement>('a[href="/explorer"]')).not.toBeNull();

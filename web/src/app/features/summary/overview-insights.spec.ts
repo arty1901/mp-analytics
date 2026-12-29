@@ -122,7 +122,7 @@ describe('overview insights', () => {
       'Валовая прибыль, ₽',
       'Заказы, шт.',
       'Средний чек, ₽',
-      'COGS, ₽',
+      'Себестоимость, ₽',
     ]);
 
     const [gmvOrdered, gmvBought, grossProfit, orders, averageCheck, cogs] = cards;

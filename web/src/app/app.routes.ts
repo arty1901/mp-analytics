@@ -99,7 +99,7 @@ export const routes: Routes = [
       { path: 'dashboards/prices', pathMatch: 'full', redirectTo: 'analytics/prices' },
       {
         path: 'explorer',
-        title: 'Проводник данных — MP Analytics',
+        title: 'Таблицы данных — MP Analytics',
         loadComponent: () =>
           import('./features/explorer/explorer-page').then((component) => component.ExplorerPage),
       },
@@ -125,7 +125,7 @@ export const routes: Routes = [
       },
       {
         path: 'ai',
-        title: 'ИИ — MP Analytics',
+        title: 'ИИ-ассистент — MP Analytics',
         loadComponent: () =>
           import('./features/ai/ai-chat-page').then((component) => component.AiChatPage),
       },

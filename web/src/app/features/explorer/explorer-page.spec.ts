@@ -349,7 +349,10 @@ describe('ExplorerPage', () => {
     await fixture.whenStable();
     const element = fixture.nativeElement as HTMLElement;
 
-    expect(element.querySelector('h1')?.textContent?.trim()).toBe('Проводник данных');
+    expect(element.querySelector('h1')?.textContent?.trim()).toBe('Таблицы данных');
+    expect(element.querySelector('.page-description')?.textContent).toContain(
+      'поиском, фильтрами, сортировкой и экспортом CSV',
+    );
     expect(element.querySelector<HTMLSelectElement>('.explorer-dataset')?.value).toBe('sku');
     expect(headerLabels(element)).toEqual(
       expect.arrayContaining(['SKU', 'Название', 'Категория', 'GMV выкупленный, ₽']),
@@ -395,6 +398,9 @@ describe('ExplorerPage', () => {
     expect(
       drawer.querySelector<HTMLAnchorElement>('.explorer-analytics-link')?.getAttribute('href'),
     ).toContain('/analytics');
+    expect(drawer.querySelector('.explorer-analytics-link')?.textContent).toContain(
+      'Открыть в аналитике',
+    );
     drawer.querySelector<HTMLButtonElement>('.drawer-close')!.click();
     fixture.detectChanges();
     expect(element.querySelector('[role="dialog"]')).toBeNull();
@@ -705,7 +711,7 @@ describe('ExplorerPage', () => {
     expect(element.querySelector<HTMLSelectElement>('.explorer-group')?.value).toBe('category');
     expect(element.querySelector<HTMLSelectElement>('.explorer-density')?.value).toBe('compact');
     expect(element.querySelector('.explorer-scroll')?.getAttribute('data-density')).toBe('compact');
-    expect(headerLabels(element).some((label) => label.startsWith('COGS, ₽'))).toBe(false);
+    expect(headerLabels(element).some((label) => label.startsWith('Себестоимость, ₽'))).toBe(false);
     const sortButton = findSortButton(element, 'GMV выкупленный, ₽');
     expect(sortButton.closest('.explorer-header-cell')?.getAttribute('aria-sort')).toBe(
       'descending',
@@ -728,6 +734,20 @@ describe('ExplorerPage', () => {
     expect(element.querySelector('.explorer-category')).toBeNull();
     expect(element.querySelector('.explorer-chips')).toBeNull();
     expect(element.querySelector('.explorer-row')?.textContent).toContain('COST-SKU');
+  });
+
+  it('shows a costs-specific empty state without period wording', async () => {
+    configurePage({ dataset: 'costs' });
+    const fixture = await createPage();
+    http.expectOne((request) => request.url === '/api/v1/costs').flush([]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const element = fixture.nativeElement as HTMLElement;
+    const empty = element.querySelector('.explorer-empty');
+
+    expect(empty?.textContent).toContain('Себестоимость ещё не заполнена');
+    expect(empty?.textContent).not.toContain('За выбранный период');
+    expect(empty?.querySelector<HTMLAnchorElement>('a')?.getAttribute('href')).toBe('/costs');
   });
 
   it('rehydrates dataset and filters when route query params change on the same route', async () => {

@@ -123,7 +123,7 @@ describe('Shell', () => {
     const desktopNav = element.querySelector('.shell-nav-desktop')!;
     expect(desktopNav.textContent).toContain('Обзор');
     expect(desktopNav.textContent).toContain('Аналитика');
-    expect(desktopNav.textContent).toContain('Проводник данных');
+    expect(desktopNav.textContent).toContain('Таблицы данных');
     expect(desktopNav.textContent).toContain('Отчёты');
     expect(desktopNav.textContent).toContain('Себестоимость');
     expect(desktopNav.textContent).toContain('Сохранённые представления');
@@ -134,7 +134,7 @@ describe('Shell', () => {
     const mobileLinks = Array.from(
       element.querySelectorAll<HTMLElement>('.shell-nav-mobile a, .shell-nav-mobile button'),
     ).map((item) => item.textContent?.trim());
-    expect(mobileLinks).toEqual(['Обзор', 'Аналитика', 'Проводник', 'Отчёты', 'Ещё']);
+    expect(mobileLinks).toEqual(['Обзор', 'Аналитика', 'Таблицы', 'Отчёты', 'Ещё']);
     expect(element.querySelector('.topbar-search')).not.toBeNull();
     expect(element.querySelector('.workspace-button')).not.toBeNull();
     expect(element.querySelector('.notifications-button')).not.toBeNull();
@@ -413,7 +413,7 @@ describe('Shell', () => {
       .flush([]);
     fixture.detectChanges();
     expect(element.querySelector('app-notifications-panel')?.textContent).toContain(
-      'Событий пока нет',
+      'Уведомлений пока нет',
     );
     element.querySelector<HTMLButtonElement>('.notifications-button')!.click();
     fixture.detectChanges();

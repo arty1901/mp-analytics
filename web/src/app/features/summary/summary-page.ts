@@ -301,7 +301,7 @@ export class SummaryPage {
       case 'critical':
         return 'Критично';
       case 'warning':
-        return 'Внимание';
+        return 'Предупреждение';
       default:
         return 'Инфо';
     }

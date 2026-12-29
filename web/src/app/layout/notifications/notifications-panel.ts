@@ -30,7 +30,7 @@ import { MskDateTimePipe } from '../../shared/format/msk-date.pipe';
           <button type="button" class="notifications-retry" (click)="load()">Повторить</button>
         </div>
       } @else if (events().length === 0) {
-        <p class="notifications-state notifications-empty">Событий пока нет</p>
+        <p class="notifications-state notifications-empty">Уведомлений пока нет</p>
       } @else {
         <ul class="notifications-list">
           @for (event of events(); track event.id) {
@@ -51,7 +51,7 @@ import { MskDateTimePipe } from '../../shared/format/msk-date.pipe';
           routerLink="/settings"
           [queryParams]="{ section: 'alerts' }"
           (click)="closed.emit()"
-          >Все алерты в настройках</a
+          >Настроить алерты</a
         >
       </footer>
     </section>

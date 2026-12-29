@@ -24,6 +24,7 @@ import { MskDatePipe } from '../../shared/format/msk-date.pipe';
 import { MoneyPipe } from '../../shared/format/money.pipe';
 import { PercentPipe } from '../../shared/format/percent.pipe';
 import { isPeriodRangeValid, type PeriodRange } from '../../shared/format/period';
+import { pluralizeRu } from '../../shared/format/plural';
 import { DetailDrawer } from '../../shared/layout/detail-drawer';
 import { PeriodSelector } from '../../shared/period-selector/period-selector';
 import { SaveViewButton } from '../../shared/saved-views/save-view-button';
@@ -244,6 +245,9 @@ export class ExplorerPage {
     const start = (page.page - 1) * page.pageSize + 1;
     return { start, end: Math.min(page.total, page.page * page.pageSize) };
   });
+  protected rowsLabel(count: number): string {
+    return `${count} ${pluralizeRu(count, 'строка', 'строки', 'строк')}`;
+  }
   protected readonly selectedTitle = computed(() => {
     const row = this.selectedRow();
     if (!row) {
@@ -252,7 +256,7 @@ export class ExplorerPage {
     const firstColumn = this.definition().columns[0];
     return firstColumn ? this.asText(firstColumn.getValue(row)) : 'Запись';
   });
-  protected readonly selectedSubtitle = computed(() => `Набор: ${this.definition().label}`);
+  protected readonly selectedSubtitle = computed(() => `Набор данных: ${this.definition().label}`);
   protected readonly analyticsLinkParams = computed<Record<string, string>>(() => {
     const params: Record<string, string> = {
       metric: 'gmvBought',

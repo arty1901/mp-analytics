@@ -153,7 +153,8 @@
 
     @if (current.stockUnitsWithoutCost > 0) {
       <p class="dashboard-warning" role="alert">
-        COGS неполная — {{ current.stockUnitsWithoutCost }} ед. без себестоимости
+        Себестоимость указана не для всех SKU: {{ current.stockUnitsWithoutCost }} ед. без
+        себестоимости
       </p>
     }
 

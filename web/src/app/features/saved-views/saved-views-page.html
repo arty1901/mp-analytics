@@ -7,7 +7,7 @@
       </p>
     </div>
     <div class="page-actions">
-      <a mat-stroked-button routerLink="/overview">Создать из Обзора</a>
+      <a mat-stroked-button routerLink="/overview">Создать в Обзоре</a>
     </div>
   </header>
 
@@ -20,13 +20,13 @@
       <mat-card-content>
         <h2>Сохранённых представлений пока нет</h2>
         <p>
-          Настройте показатели, фильтры или макет в Обзоре, Аналитике или Проводнике данных и
-          нажмите «Сохранить представление», чтобы вернуться к ним позже.
+          Настройте показатели, фильтры или макет в разделах «Обзор», «Аналитика» и «Таблицы данных»
+          и нажмите «Сохранить представление», чтобы вернуться к ним позже.
         </p>
         <div class="saved-views-empty-actions">
           <a mat-stroked-button routerLink="/overview">Перейти в Обзор</a>
           <a mat-stroked-button routerLink="/analytics">Открыть Аналитику</a>
-          <a mat-stroked-button routerLink="/explorer">Открыть Проводник</a>
+          <a mat-stroked-button routerLink="/explorer">Открыть Таблицы данных</a>
         </div>
       </mat-card-content>
     </mat-card>
@@ -137,7 +137,7 @@
               }
               <p class="saved-view-meta">
                 @if (view.periodMode === 'relative') {
-                  Относительный период
+                  Период пересчитывается при открытии
                 } @else {
                   Фиксированные даты
                 }
@@ -194,7 +194,7 @@
                 class="saved-view-rename"
                 (click)="openRename(view)"
               >
-                Переименовать
+                Изменить
               </button>
               <button
                 mat-button
@@ -213,7 +213,7 @@
 
   <app-saved-view-dialog
     [open]="dialogOpen()"
-    title="Редактировать представление"
+    title="Изменить представление"
     [initialName]="editingView()?.name ?? ''"
     [initialDescription]="editingView()?.description ?? ''"
     [initialFavorite]="editingView()?.favorites ?? false"

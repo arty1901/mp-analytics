@@ -38,9 +38,9 @@ export function aiContextLabel(context: string | null): string | null {
 
   switch (base.toLowerCase()) {
     case 'summary':
-      return 'Сводка';
+      return 'Обзор';
     case 'dashboards':
-      return 'Дашборды';
+      return 'Аналитика';
     case 'dashboards/assortment':
     case 'assortment':
       return 'Ассортимент';
@@ -52,13 +52,13 @@ export function aiContextLabel(context: string | null): string | null {
       return 'Реклама';
     case 'dashboards/funnel':
     case 'funnel':
-      return 'Воронка';
+      return 'Воронка продаж';
     case 'dashboards/reviews':
     case 'reviews':
       return 'Отзывы и вопросы';
     case 'dashboards/search':
     case 'search':
-      return 'Поисковые запросы';
+      return 'Поиск и позиции';
     case 'dashboards/finance':
     case 'finance':
       return 'Финансы';
@@ -94,10 +94,10 @@ export class AiChatPage {
   private lastFailedQuestion: string | null = null;
 
   protected readonly suggestions = [
-    'Почему упала выручка?',
+    'Почему изменилась выручка?',
     'Топ-10 SKU по марже',
-    'Что с OOS?',
-    'Оцени рекламу',
+    'Что с остатками и OOS?',
+    'Оцените эффективность рекламы',
   ];
   protected readonly messages = signal<ChatMessage[]>([]);
   protected readonly draft = signal('');

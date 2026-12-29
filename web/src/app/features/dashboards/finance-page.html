@@ -81,7 +81,7 @@
 
       <mat-card appearance="outlined" class="dashboard-kpi-card">
         <mat-card-content>
-          <span class="dashboard-kpi-label">Себестоимость (COGS)</span>
+          <span class="dashboard-kpi-label">Себестоимость</span>
           <span class="dashboard-kpi-value">{{ current.current.cogs | appMoney }}</span>
           <span class="dashboard-kpi-sub">
             без себестоимости: {{ current.current.unitsWithoutCost | appCount }} ед.
@@ -123,8 +123,8 @@
 
     @if (current.current.unitsWithoutCost > 0) {
       <p class="dashboard-warning" role="alert">
-        COGS неполная — {{ current.current.unitsWithoutCost | appCount }} ед. без себестоимости.
-        Маржинальная прибыль и маржа рассчитаны по доступным данным.
+        Себестоимость указана не для всех SKU: {{ current.current.unitsWithoutCost | appCount }} ед.
+        без себестоимости. Маржинальная прибыль и маржа рассчитаны по доступным данным.
       </p>
     }
 
@@ -142,8 +142,8 @@
             </p>
           } @else {
             <p>
-              Финансовых операций за период нет. Запустите полную синхронизацию, а себестоимость
-              загрузите в разделе управления себестоимостью.
+              Финансовых операций за период нет. Запустите полную синхронизацию и загрузите
+              себестоимость в разделе «Себестоимость».
             </p>
             <p class="dashboard-kpi-sub"><a routerLink="/settings">Перейти в настройки</a></p>
           }
@@ -416,7 +416,7 @@
                     </th>
                     <th scope="col" [attr.aria-sort]="ariaSort('otherDeductions')">
                       <button type="button" class="sort-button" (click)="sortBy('otherDeductions')">
-                        Прочие
+                        Прочие удержания
                         <span class="sort-indicator" aria-hidden="true">{{
                           sortIndicator('otherDeductions')
                         }}</span>
@@ -440,7 +440,7 @@
                     </th>
                     <th scope="col" [attr.aria-sort]="ariaSort('cogs')">
                       <button type="button" class="sort-button" (click)="sortBy('cogs')">
-                        COGS
+                        Себестоимость
                         <span class="sort-indicator" aria-hidden="true">{{
                           sortIndicator('cogs')
                         }}</span>
@@ -492,7 +492,7 @@
                         class="sort-button"
                         (click)="sortBy('unitsWithoutCost')"
                       >
-                        Без COGS, ед.
+                        Без себестоимости, ед.
                         <span class="sort-indicator" aria-hidden="true">{{
                           sortIndicator('unitsWithoutCost')
                         }}</span>

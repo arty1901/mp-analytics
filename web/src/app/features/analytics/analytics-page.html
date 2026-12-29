@@ -230,8 +230,9 @@
 
         @if (cogsPartial()) {
           <p class="analytics-partial" role="alert">
-            COGS неполная — {{ data.current.unitsWithoutCost | appCount }} ед. без себестоимости.
-            Валовая прибыль и маржа могут быть завышены.
+            Себестоимость указана не для всех SKU:
+            {{ data.current.unitsWithoutCost | appCount }} ед. без себестоимости. Валовая прибыль и
+            маржа могут быть завышены.
           </p>
         }
 
@@ -456,7 +457,7 @@
           routerLink="/explorer"
           [queryParams]="explorerLinkParams()"
         >
-          Открыть в Проводнике
+          Открыть в таблице данных
         </a>
       </div>
     }

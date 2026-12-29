@@ -973,11 +973,11 @@ export class SettingsPage {
       return 'Ozon';
     }
 
-    return 'Все МП';
+    return 'Все маркетплейсы';
   }
 
   protected eventSeverityLabel(severity: string): string {
-    return severity === 'critical' ? 'Критично' : 'Внимание';
+    return severity === 'critical' ? 'Критично' : 'Предупреждение';
   }
 
   private resetAlertForm(): void {

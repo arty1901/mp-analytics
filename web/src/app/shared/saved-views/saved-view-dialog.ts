@@ -75,7 +75,7 @@ export interface SavedViewFormValue {
                   (change)="onPeriodModeChange($event)"
                 >
                   <option value="relative" [selected]="periodModeDraft() === 'relative'">
-                    Относительный (последние N дней)
+                    Относительный (пересчитывается при открытии)
                   </option>
                   <option value="fixed" [selected]="periodModeDraft() === 'fixed'">
                     Фиксированные даты

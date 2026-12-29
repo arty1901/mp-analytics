@@ -282,7 +282,8 @@ export class CostsPage {
       errors.sku = 'Укажите SKU';
     }
 
-    const amountError = 'Суммы должны быть неотрицательными, не более 2 знаков после запятой';
+    const amountError =
+      'Суммы не могут быть отрицательными. Укажите не более двух знаков после запятой.';
     const cost = parseAmount(this.formCost(), false);
     const packagingCost = parseAmount(this.formPackaging(), true);
     const otherCosts = parseAmount(this.formOther(), true);

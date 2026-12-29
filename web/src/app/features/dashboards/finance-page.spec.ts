@@ -44,7 +44,7 @@ describe('FinancePage', () => {
     expect(text).toContain('32,90\u00A0%');
     expect(text).toContain('Расхождение');
     expect(text).toContain('Сходится');
-    expect(text).toContain('COGS неполная');
+    expect(text).toContain('Себестоимость указана не для всех SKU');
     expect(text).toContain('TSH-BASIC-01');
     expect(text).toContain('Продажа');
     expect(text).toContain('Комиссия');

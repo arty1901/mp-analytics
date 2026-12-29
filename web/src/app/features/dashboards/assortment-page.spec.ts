@@ -135,7 +135,7 @@ describe('AssortmentPage', () => {
     expect(text).toContain('маржа 67,60\u00A0%');
     expect(text).toContain('A 1 · B 0 · C 0');
     expect(text).toContain('X 0 · Y 1 · Z 0');
-    expect(text).toContain('COGS неполная — 2 ед. без себестоимости');
+    expect(text).toContain('Себестоимость указана не для всех SKU: 2 ед. без себестоимости');
     expect(text).toContain('TSH-BASIC-01');
     expect(text).toContain('Футболка');
     expect(text).toContain('новинка');

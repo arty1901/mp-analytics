@@ -155,9 +155,9 @@ describe('SettingsPage', () => {
     expect(text).toContain('Подключён');
     expect(text).toContain('27.12.2026 13:00');
     expect(text).toContain('27.12.2026 14:00');
-    expect(text).toContain('Performance-ключ добавлен');
+    expect(text).toContain('Performance API-Key добавлен');
     expect(text).toContain('Пустое поле Performance API-Key удалит');
-    expect(text).toContain('Последний запуск: полная · успешно');
+    expect(text).toContain('Последняя синхронизация: полная · успешно');
     expect(text).toContain('запуск по расписанию');
     expect(text).toContain('длительность 1 мин');
     expect(text).toContain('Свежесть продаж:');
@@ -403,7 +403,7 @@ describe('SettingsPage', () => {
     flushInitial({ syncWb: runningStatus });
     fixture.detectChanges();
     const element = fixture.nativeElement as HTMLElement;
-    expect(element.textContent).toContain('Выполняется: полная');
+    expect(element.textContent).toContain('Выполняется синхронизация: полная');
 
     await vi.advanceTimersByTimeAsync(1500);
     http
@@ -504,7 +504,7 @@ describe('SettingsPage', () => {
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
     expect(text).toContain('Сервис недоступен');
     expect(text).toContain('Ozon');
-    expect(text).toContain('Последний запуск');
+    expect(text).toContain('Последняя синхронизация');
   });
 
   it('shows not configured account status and disables sync without active credentials', () => {

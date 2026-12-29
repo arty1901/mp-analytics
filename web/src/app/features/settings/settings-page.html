@@ -176,7 +176,7 @@
                     · обновлён {{ status.updatedAt | appMskDateTime }}
                   }
                 } @else if (wbLoading()) {
-                  <span role="status">Загружаем…</span>
+                  <span role="status">Загружаем статус…</span>
                 }
               </p>
               <p class="settings-hint">
@@ -269,13 +269,13 @@
                 @if (ozonStatus(); as status) {
                   <strong>{{ connectStatus(status.configured, status.isActive) }}</strong>
                   @if (status.hasPerformanceKey) {
-                    · Performance-ключ добавлен
+                    · Performance API-Key добавлен
                   }
                   @if (status.updatedAt) {
                     · обновлён {{ status.updatedAt | appMskDateTime }}
                   }
                 } @else if (ozonLoading()) {
-                  <span role="status">Загружаем…</span>
+                  <span role="status">Загружаем статус…</span>
                 }
               </p>
               <p class="settings-hint">
@@ -313,7 +313,7 @@
                   name="ozonPerformanceKey"
                   type="password"
                   autocomplete="new-password"
-                  placeholder="Ключ Performance"
+                  placeholder="Performance API-Key"
                 />
               </label>
               @if (ozonInputError(); as message) {
@@ -402,16 +402,16 @@
                 </p>
                 @if (status.activeRun; as run) {
                   <p class="sync-run">
-                    Выполняется: {{ runTypeLabel(run.type) }} · запуск
-                    {{ triggerLabel(run.trigger) }} · начат {{ run.startedAt | appMskDateTime }}
+                    Выполняется синхронизация: {{ runTypeLabel(run.type) }} · запуск
+                    {{ triggerLabel(run.trigger) }} · начата {{ run.startedAt | appMskDateTime }}
                   </p>
                 } @else if (status.latestRun; as run) {
                   <p class="sync-run">
-                    Последний запуск: {{ runTypeLabel(run.type) }} ·
-                    {{ runStatusLabel(run.status) }} ·
+                    Последняя синхронизация: {{ runTypeLabel(run.type) }} ·
+                    {{ runStatusLabel(run.status) }} · начата
                     {{ run.startedAt | appMskDateTime }}
                     @if (run.finishedAt) {
-                      · завершён {{ run.finishedAt | appMskDateTime }}
+                      · завершена {{ run.finishedAt | appMskDateTime }}
                     }
                     · запуск {{ triggerLabel(run.trigger) }} · длительность
                     {{ durationLabel(run.durationMs) }}
@@ -502,8 +502,8 @@
           </mat-card-header>
           <mat-card-content>
             <p class="settings-hint">
-              Правила проверяются по расписанию. Получатели — chat ID правила или активные
-              пользователи allowlist с Telegram ID.
+              Правила проверяются по расписанию. Получатели — чат из правила или активные
+              пользователи из списка разрешённых с Telegram ID.
             </p>
             @if (alertsError()) {
               <p class="settings-error" role="alert">{{ alertsError() }}</p>
@@ -676,7 +676,7 @@
               </div>
               <div class="field">
                 <label for="alert-threshold"
-                  >{{ alertTypeMeta().thresholdLabel }}, {{ alertTypeMeta().unit }}</label
+                  >Порог ({{ alertTypeMeta().unit }}): {{ alertTypeMeta().thresholdLabel }}</label
                 >
                 <input
                   id="alert-threshold"
@@ -761,8 +761,8 @@
               </div>
             </div>
             <p class="settings-hint">
-              {{ alertTypeMeta().hint }}. Если ID чата не указан, алерты получат активные
-              пользователи allowlist с Telegram ID.
+              {{ alertTypeMeta().hint }}. Если ID чата не указан, уведомления получат активные
+              пользователи из списка разрешённых с Telegram ID.
             </p>
             @if (alertFormError()) {
               <p class="settings-error" role="alert">{{ alertFormError() }}</p>

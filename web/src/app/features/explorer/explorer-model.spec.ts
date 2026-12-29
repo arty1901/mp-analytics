@@ -481,4 +481,25 @@ describe('explorer model', () => {
       density: 'standard',
     });
   });
+
+  it('uses consistent user-facing labels for stock and cost columns', () => {
+    const stocks = explorerDatasetDefinition('stocks');
+    const costs = explorerDatasetDefinition('costs');
+
+    expect(stocks.description).toContain('упущенные продажи');
+    expect(stocks.columns.find((column) => column.key === 'lostSalesUnits')?.label).toBe(
+      'Упущенные продажи, шт.',
+    );
+    expect(stocks.columns.find((column) => column.key === 'cogsComplete')?.label).toBe(
+      'Себестоимость указана',
+    );
+    expect(stocks.columns.find((column) => column.key === 'cogs')?.label).toBe('Себестоимость, ₽');
+    expect(costs.columns.find((column) => column.key === 'otherCosts')?.label).toBe(
+      'Прочие расходы, ₽',
+    );
+    expect(costs.columns.find((column) => column.key === 'totalUnitCost')?.label).toBe(
+      'Итого за ед., ₽',
+    );
+    expect(costs.columns.find((column) => column.key === 'note')?.label).toBe('Комментарий');
+  });
 });

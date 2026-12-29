@@ -86,8 +86,8 @@ const KPI_DEFINITIONS: readonly KpiDefinition[] = [
   },
   {
     key: 'cogs',
-    label: 'COGS, ₽',
-    shortLabel: 'COGS',
+    label: 'Себестоимость, ₽',
+    shortLabel: 'Себестоимость',
     format: 'money',
     formula: 'Себестоимость выкупленных единиц',
     inverse: true,
@@ -144,7 +144,7 @@ export function detectImportantChanges(summary: SummaryResponse): ImportantChang
       id: 'cogs-incomplete',
       kind: 'cogs-incomplete',
       severity: 'warning',
-      title: 'COGS неполная',
+      title: 'Неполная себестоимость',
       description: `Без себестоимости: ${current.unitsWithoutCost} ед. Валовая прибыль и маржа могут быть завышены.`,
       link: '/costs',
     });
@@ -186,7 +186,7 @@ export function detectImportantChanges(summary: SummaryResponse): ImportantChang
       id: `not-available:${metric.code}`,
       kind: 'not-available',
       severity: 'info',
-      title: `Недоступна метрика: ${metric.title}`,
+      title: `Метрика недоступна: ${metric.title}`,
       description: metric.note ?? 'Данные не синхронизированы.',
       link: '/settings',
       queryParams: { section: 'workspace' },

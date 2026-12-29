@@ -35,7 +35,7 @@ export const ALERT_TYPE_OPTIONS: readonly AlertTypeMeta[] = [
   {
     value: 'revenue_drop',
     label: 'Падение выручки',
-    thresholdLabel: 'Падение GMV выкупа ≥',
+    thresholdLabel: 'Падение GMV выкупленного ≥',
     unit: '%',
     defaultThreshold: 20,
     windowDays: 7,

@@ -79,6 +79,9 @@ describe('NotificationsPanel', () => {
     expect(element.querySelector('.notifications-settings-link')?.getAttribute('href')).toContain(
       '/settings?section=alerts',
     );
+    expect(element.querySelector('.notifications-settings-link')?.textContent).toContain(
+      'Настроить алерты',
+    );
 
     element.querySelector<HTMLButtonElement>('.notifications-close')!.click();
     expect(fixture.componentInstance.closed()).toBe(true);
@@ -89,7 +92,7 @@ describe('NotificationsPanel', () => {
     expectEvents().flush([]);
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.textContent).toContain('Событий пока нет');
+    expect(fixture.nativeElement.textContent).toContain('Уведомлений пока нет');
   });
 
   it('shows an error with retry', () => {
@@ -105,6 +108,6 @@ describe('NotificationsPanel', () => {
       .click();
     expectEvents().flush([]);
     fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('Событий пока нет');
+    expect(fixture.nativeElement.textContent).toContain('Уведомлений пока нет');
   });
 });

@@ -281,7 +281,7 @@ describe('CostsPage', () => {
     ).click();
     fixture.detectChanges();
     expect(element.textContent).toContain(
-      'Суммы должны быть неотрицательными, не более 2 знаков после запятой',
+      'Суммы не могут быть отрицательными. Укажите не более двух знаков после запятой.',
     );
 
     (
@@ -451,7 +451,7 @@ describe('CostsPage', () => {
     retryButtons[1]!.click();
     expectImports().flush([]);
     fixture.detectChanges();
-    expect(element.textContent).toContain('Себестоимости ещё не заданы');
+    expect(element.textContent).toContain('Себестоимость ещё не заполнена');
     expect(element.textContent).toContain('Импортов ещё не было');
   });
 });

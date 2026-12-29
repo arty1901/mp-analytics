@@ -267,16 +267,14 @@ describe('SummaryPage', () => {
     expect(text).toContain('выкупы 8 · отмены 1 · возвраты 1');
     expect(text).toContain('125\u00A0000,00\u00A0₽');
     expect(text).toContain('Валовая прибыль = GMV выкупленный − COGS');
-    expect(text).toContain('COGS неполная — 2 ед. без себестоимости');
-    expect(text).toContain('себестоимость не указана (учтена как 0 ₽)');
+    expect(text).toContain('Себестоимость указана не для всех SKU: 2 ед. без себестоимости');
+    expect(text).toContain('себестоимость учтена как 0 ₽');
     expect(text).toContain('SKU отсортированы по GMV выкупленному');
     expect(text).toContain('TSH-BASIC-01');
     expect(text).toContain('Футболка');
     expect(text).toContain('Одежда');
     expect(text).toContain('Комиссия МП');
-    expect(text).toContain(
-      'Комиссия, логистика, хранение и эквайринг не синхронизированы — нет данных.',
-    );
+    expect(text).toContain('Комиссия, логистика, хранение и эквайринг ещё не синхронизированы.');
     expect(createChart).toHaveBeenCalledTimes(1);
     const config = createChart.mock.calls[0]?.[1];
     expect(config?.labels).toEqual(['27.12', '28.12']);
@@ -417,7 +415,7 @@ describe('SummaryPage', () => {
     const text = element.textContent ?? '';
     expect(text).toContain('0,00\u00A0₽');
     expect(text).toContain('Нет данных за период');
-    expect(text).not.toContain('COGS неполная');
+    expect(text).not.toContain('Неполная себестоимость');
     expect(element.querySelector('.summary-empty-card a')?.getAttribute('href')).toBe('/settings');
   });
 
@@ -608,14 +606,14 @@ describe('SummaryPage', () => {
     expect(gmvBought?.textContent).toContain(`+25,0${'\u00A0'}% к прошлому периоду`);
     expect(gmvBought?.querySelector('.kpi-delta.positive')).not.toBeNull();
     expect(element.querySelector('.kpi-card[data-kpi="cogs"] .kpi-badge')?.textContent).toContain(
-      'COGS неполная',
+      'Неполная себестоимость',
     );
     expect(element.querySelector('.filter-chips')?.textContent).toContain('Период');
     expect(element.querySelector('.filter-reset')?.textContent).toContain('Сбросить');
 
     const insights = element.querySelector('.overview-insights');
     expect(insights?.textContent).toContain('Важные изменения');
-    expect(insights?.textContent).toContain('COGS неполная');
+    expect(insights?.textContent).toContain('Неполная себестоимость');
     expect(insights?.textContent).toContain('Рост: GMV выкупленный');
     expect(insights?.textContent).toContain('+25,0');
 

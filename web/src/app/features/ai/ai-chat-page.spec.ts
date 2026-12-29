@@ -91,10 +91,10 @@ describe('AiChatPage', () => {
       element.querySelectorAll<HTMLButtonElement>('.ai-suggestion'),
     ).map((button) => button.textContent?.trim());
     expect(suggestions).toEqual([
-      'Почему упала выручка?',
+      'Почему изменилась выручка?',
       'Топ-10 SKU по марже',
-      'Что с OOS?',
-      'Оцени рекламу',
+      'Что с остатками и OOS?',
+      'Оцените эффективность рекламы',
     ]);
 
     element.querySelector<HTMLButtonElement>('.ai-suggestion')!.click();
@@ -103,7 +103,7 @@ describe('AiChatPage', () => {
     const request = http.expectOne('/api/v1/ai/ask');
     expect(request.request.method).toBe('POST');
     expect(request.request.body).toEqual({
-      question: 'Почему упала выручка?',
+      question: 'Почему изменилась выручка?',
       context: 'dashboards/assortment',
       from: '2026-12-01',
       to: '2026-12-07',
@@ -117,7 +117,7 @@ describe('AiChatPage', () => {
     harness.detectChanges();
 
     expect(element.querySelector('.ai-message-user')?.textContent).toContain(
-      'Почему упала выручка?',
+      'Почему изменилась выручка?',
     );
     expect(element.querySelector('.ai-message-assistant')?.textContent).toContain(
       'Выручка снизилась на 12%.',
@@ -177,7 +177,7 @@ describe('AiChatPage', () => {
 
   it('shows a ProblemDetails error and retries the same question without duplicating it', async () => {
     const { harness, element } = await openPage();
-    typeQuestion(harness, element, 'Почему упала выручка?');
+    typeQuestion(harness, element, 'Почему изменилась выручка?');
     submitForm(harness, element);
 
     http
@@ -197,7 +197,7 @@ describe('AiChatPage', () => {
     harness.detectChanges();
 
     const retry = http.expectOne('/api/v1/ai/ask');
-    expect(retry.request.body).toEqual({ question: 'Почему упала выручка?' });
+    expect(retry.request.body).toEqual({ question: 'Почему изменилась выручка?' });
     expect(element.querySelectorAll('.ai-message-user')).toHaveLength(1);
     retry.flush(createAnswer());
     harness.detectChanges();
@@ -212,7 +212,7 @@ describe('AiChatPage', () => {
 
   it('ignores a second submit while a request is in flight', async () => {
     const { harness, element } = await openPage();
-    typeQuestion(harness, element, 'Что с OOS?');
+    typeQuestion(harness, element, 'Что с остатками и OOS?');
     submitForm(harness, element);
 
     const request = http.expectOne('/api/v1/ai/ask');
@@ -235,15 +235,15 @@ describe('AiChatPage', () => {
 
   it('keeps the session message history for consecutive questions', async () => {
     const { harness, element } = await openPage();
-    typeQuestion(harness, element, 'Почему упала выручка?');
+    typeQuestion(harness, element, 'Почему изменилась выручка?');
     submitForm(harness, element);
     http.expectOne('/api/v1/ai/ask').flush(createAnswer({ answer: 'Первый ответ', table: null }));
     harness.detectChanges();
 
-    typeQuestion(harness, element, 'Что с OOS?');
+    typeQuestion(harness, element, 'Что с остатками и OOS?');
     submitForm(harness, element);
     const second = http.expectOne('/api/v1/ai/ask');
-    expect(second.request.body).toEqual({ question: 'Что с OOS?' });
+    expect(second.request.body).toEqual({ question: 'Что с остатками и OOS?' });
     second.flush(createAnswer({ answer: 'Второй ответ', table: null, tools: [] }));
     harness.detectChanges();
 
@@ -256,7 +256,7 @@ describe('AiChatPage', () => {
 
   it('cancels an in-flight request when the page is destroyed', async () => {
     const { harness, element } = await openPage();
-    typeQuestion(harness, element, 'Оцени рекламу');
+    typeQuestion(harness, element, 'Оцените эффективность рекламы');
     submitForm(harness, element);
 
     const request = http.expectOne('/api/v1/ai/ask');
@@ -285,13 +285,14 @@ describe('AiChatPage', () => {
   });
 
   it('maps screen contexts to readable labels', () => {
-    expect(aiContextLabel('summary')).toBe('Сводка');
+    expect(aiContextLabel('summary')).toBe('Обзор');
+    expect(aiContextLabel('dashboards')).toBe('Аналитика');
     expect(aiContextLabel('dashboards/assortment')).toBe('Ассортимент');
     expect(aiContextLabel('dashboards/stocks')).toBe('Стоки и OOS');
     expect(aiContextLabel('dashboards/ads')).toBe('Реклама');
-    expect(aiContextLabel('dashboards/funnel')).toBe('Воронка');
+    expect(aiContextLabel('dashboards/funnel')).toBe('Воронка продаж');
     expect(aiContextLabel('dashboards/reviews')).toBe('Отзывы и вопросы');
-    expect(aiContextLabel('dashboards/search')).toBe('Поисковые запросы');
+    expect(aiContextLabel('dashboards/search')).toBe('Поиск и позиции');
     expect(aiContextLabel('dashboards/finance')).toBe('Финансы');
     expect(aiContextLabel('dashboards/supplies')).toBe('Поставки');
     expect(aiContextLabel('dashboards/prices')).toBe('Цены и конкуренты');

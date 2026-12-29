@@ -88,7 +88,7 @@
   @if (loading()) {
     <div class="summary-loading" role="status" aria-live="polite">
       <mat-spinner diameter="28" aria-hidden="true" />
-      <span>Загружаем сводку…</span>
+      <span>Загружаем показатели…</span>
     </div>
     <div class="kpi-grid kpi-grid-skeleton" aria-hidden="true">
       @for (placeholder of skeletonCards; track placeholder) {
@@ -176,7 +176,7 @@
                 </span>
               }
               @if (card.partial) {
-                <span class="kpi-badge">COGS неполная</span>
+                <span class="kpi-badge">Неполная себестоимость</span>
               }
             </div>
           </mat-card-content>
@@ -191,9 +191,9 @@
 
     @if (data.current.unitsWithoutCost > 0) {
       <p class="summary-warning" role="alert">
-        COGS неполная — {{ data.current.unitsWithoutCost | appCount }} ед. без себестоимости. Для
-        этих единиц себестоимость не указана (учтена как 0 ₽), поэтому валовая прибыль и маржа могут
-        быть завышены. Загрузите себестоимость в разделе «Себестоимость».
+        Себестоимость указана не для всех SKU: {{ data.current.unitsWithoutCost | appCount }} ед.
+        без себестоимости. Для них себестоимость учтена как 0 ₽, поэтому валовая прибыль и маржа
+        могут быть завышены. Загрузите себестоимость в разделе «Себестоимость».
       </p>
     }
 
@@ -231,7 +231,7 @@
         </mat-card-header>
         <mat-card-content>
           @if (importantChanges().length === 0) {
-            <p class="insights-empty">Существенных изменений не обнаружено.</p>
+            <p class="insights-empty">Существенных изменений нет.</p>
           } @else {
             <ul class="insights-list">
               @for (change of importantChanges(); track change.id) {
@@ -314,7 +314,7 @@
                   <th scope="col">GMV выкупленный, ₽</th>
                   <th scope="col">Заказы, шт.</th>
                   <th scope="col">Выкупы, шт.</th>
-                  <th scope="col">COGS, ₽</th>
+                  <th scope="col">Себестоимость, ₽</th>
                   <th scope="col">Валовая прибыль, ₽</th>
                   <th scope="col">Маржа</th>
                 </tr>
@@ -376,7 +376,7 @@
                   <th scope="col">Заказано, ед.</th>
                   <th scope="col">Выкуплено, ед.</th>
                   <th scope="col">GMV выкупленный, ₽</th>
-                  <th scope="col">COGS, ₽</th>
+                  <th scope="col">Себестоимость, ₽</th>
                   <th scope="col">Валовая прибыль, ₽</th>
                   <th scope="col">Маржа</th>
                 </tr>
@@ -444,7 +444,7 @@
                   <th scope="col">GMV выкупленный, ₽</th>
                   <th scope="col">Заказы, шт.</th>
                   <th scope="col">Выкупы, шт.</th>
-                  <th scope="col">COGS, ₽</th>
+                  <th scope="col">Себестоимость, ₽</th>
                   <th scope="col">Валовая прибыль, ₽</th>
                   <th scope="col">Маржа</th>
                 </tr>
@@ -475,7 +475,7 @@
           <h2 mat-card-title>Недоступные метрики</h2>
         </mat-card-header>
         <mat-card-content>
-          <p>Комиссия, логистика, хранение и эквайринг не синхронизированы — нет данных.</p>
+          <p>Комиссия, логистика, хранение и эквайринг ещё не синхронизированы.</p>
           <ul>
             @for (metric of data.notAvailable; track metric.code) {
               <li>{{ metric.title }}</li>

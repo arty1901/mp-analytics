@@ -100,12 +100,12 @@ const SKU_COLUMNS: ExplorerColumn[] = [
   col('returns', 'Возвраты, шт.', 'integer'),
   col('gmvOrdered', 'GMV заказанный, ₽', 'money'),
   col('gmvBought', 'GMV выкупленный, ₽', 'money'),
-  col('cogs', 'COGS, ₽', 'money'),
+  col('cogs', 'Себестоимость, ₽', 'money'),
   col('grossProfit', 'Валовая прибыль, ₽', 'money'),
   col('grossMarginPercent', 'Маржа', 'percent'),
   col('averageCheck', 'Средний чек, ₽', 'money'),
   col('unitsWithoutCost', 'Ед. без себестоимости', 'integer'),
-  col('cogsComplete', 'COGS полная', 'boolean'),
+  col('cogsComplete', 'Себестоимость указана', 'boolean'),
 ];
 
 const ASSORTMENT_COLUMNS: ExplorerColumn[] = [
@@ -117,7 +117,7 @@ const ASSORTMENT_COLUMNS: ExplorerColumn[] = [
   col('abcProfit', 'ABC (прибыль)', 'text'),
   col('xyz', 'XYZ', 'text'),
   col('gmvBought', 'GMV выкупленный, ₽', 'money'),
-  col('cogs', 'COGS, ₽', 'money'),
+  col('cogs', 'Себестоимость, ₽', 'money'),
   col('grossProfit', 'Валовая прибыль, ₽', 'money'),
   col('grossMarginPercent', 'Маржа', 'percent'),
   col('unitsBought', 'Выкуплено, ед.', 'integer'),
@@ -127,7 +127,7 @@ const ASSORTMENT_COLUMNS: ExplorerColumn[] = [
   col('latestStock', 'Остаток, шт.', 'integer'),
   col('deadStock', 'Неликвид', 'boolean'),
   col('isNew', 'Новинка', 'boolean'),
-  col('cogsComplete', 'COGS полная', 'boolean'),
+  col('cogsComplete', 'Себестоимость указана', 'boolean'),
 ];
 
 const STOCK_COLUMNS: ExplorerColumn[] = [
@@ -141,14 +141,14 @@ const STOCK_COLUMNS: ExplorerColumn[] = [
   col('avgDailySales', 'Продажи в день', 'decimal'),
   col('oosDays', 'OOS, дн.', 'integer'),
   col('observedDays', 'Наблюдений, дн.', 'integer'),
-  col('lostSalesUnits', 'Потерянные продажи, шт.', 'integer'),
-  col('lostSalesEstimate', 'Оценка потерь, ₽', 'money'),
+  col('lostSalesUnits', 'Упущенные продажи, шт.', 'integer'),
+  col('lostSalesEstimate', 'Оценка упущенных продаж, ₽', 'money'),
   col('stockValue', 'Стоимость остатка, ₽', 'money'),
   col('gmvBought', 'GMV выкупленный, ₽', 'money'),
-  col('cogs', 'COGS, ₽', 'money'),
+  col('cogs', 'Себестоимость, ₽', 'money'),
   col('stockKnown', 'Остаток известен', 'boolean'),
   col('warehouses', 'Склады', 'text'),
-  col('cogsComplete', 'COGS полная', 'boolean'),
+  col('cogsComplete', 'Себестоимость указана', 'boolean'),
 ];
 
 const FINANCE_OPERATION_COLUMNS: ExplorerColumn[] = [
@@ -164,8 +164,8 @@ const COST_COLUMNS: ExplorerColumn[] = [
   col('sku', 'SKU', 'text'),
   col('cost', 'Себестоимость, ₽', 'money'),
   col('packagingCost', 'Упаковка, ₽', 'money'),
-  col('otherCosts', 'Прочие затраты, ₽', 'money'),
-  col('totalUnitCost', 'Итого за единицу, ₽', 'money'),
+  col('otherCosts', 'Прочие расходы, ₽', 'money'),
+  col('totalUnitCost', 'Итого за ед., ₽', 'money'),
   col('effectiveFrom', 'Действует с', 'date'),
   col('note', 'Комментарий', 'text'),
   col('createdBy', 'Автор', 'text'),
@@ -187,7 +187,7 @@ export const EXPLORER_DATASETS: readonly ExplorerDatasetDefinition[] = [
   {
     id: 'stocks',
     label: 'Стоки и OOS',
-    description: 'Остатки, покрытие, OOS-дни и потерянные продажи по SKU',
+    description: 'Остатки, покрытие, OOS-дни и упущенные продажи по SKU',
     columns: STOCK_COLUMNS,
   },
   {

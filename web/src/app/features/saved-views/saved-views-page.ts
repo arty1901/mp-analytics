@@ -7,7 +7,9 @@ import {
   type SavedView,
   type SavedViewSection,
 } from '../../core/saved-views/saved-views.service';
-import { MskDateTimePipe } from '../../shared/format/msk-date.pipe';
+import { PreferencesService } from '../../core/preferences/preferences.service';
+import { formatMskDate, MskDateTimePipe } from '../../shared/format/msk-date.pipe';
+import { pluralizeRu } from '../../shared/format/plural';
 import {
   SavedViewDialog,
   type SavedViewFormValue,
@@ -19,31 +21,103 @@ type SortOrder = 'updated' | 'name';
 const SECTION_LABELS: Record<SavedViewSection, string> = {
   overview: 'Обзор',
   analytics: 'Аналитика',
-  explorer: 'Проводник данных',
+  explorer: 'Таблицы данных',
 };
 
 const SECTION_OPTIONS: readonly { value: SectionFilter; label: string }[] = [
   { value: 'all', label: 'Все разделы' },
   { value: 'overview', label: 'Обзор' },
   { value: 'analytics', label: 'Аналитика' },
-  { value: 'explorer', label: 'Проводник данных' },
+  { value: 'explorer', label: 'Таблицы данных' },
 ];
 
 const PARAM_LABELS: Record<string, string> = {
-  from: 'с',
-  to: 'по',
-  marketplace: 'маркетплейс',
-  metric: 'показатель',
-  secondary: 'второй показатель',
-  groupBy: 'группировка',
-  chartType: 'график',
-  compare: 'сравнение',
-  dataset: 'набор',
-  search: 'поиск',
-  category: 'категория',
-  sort: 'сортировка',
-  hidden: 'скрытые колонки',
-  density: 'плотность',
+  from: 'Период с',
+  to: 'Период по',
+  marketplace: 'Маркетплейс',
+  metric: 'Показатель',
+  secondary: 'Второй показатель',
+  groupBy: 'Группировка',
+  chartType: 'График',
+  compare: 'Сравнение',
+  dataset: 'Набор данных',
+  search: 'Поиск',
+  category: 'Категория',
+  sort: 'Сортировка',
+  hidden: 'Скрытые колонки',
+  density: 'Плотность',
+};
+
+const DATASET_LABELS: Record<string, string> = {
+  sku: 'Продажи и прибыль по SKU',
+  assortment: 'Ассортимент ABC/XYZ',
+  stocks: 'Стоки и OOS',
+  'finance-operations': 'Финансовые операции',
+  costs: 'Себестоимость',
+};
+
+const METRIC_LABELS: Record<string, string> = {
+  gmvOrdered: 'GMV заказанный',
+  gmvBought: 'GMV выкупленный',
+  grossProfit: 'Валовая прибыль',
+  grossMarginPercent: 'Маржа',
+  orders: 'Заказы',
+  buyouts: 'Выкупы',
+  cancellations: 'Отмены',
+  returns: 'Возвраты',
+  averageCheck: 'Средний чек',
+  cogs: 'Себестоимость',
+};
+
+const COLUMN_LABELS: Record<string, string> = {
+  sku: 'SKU',
+  title: 'Название',
+  category: 'Категория',
+  marketplace: 'Маркетплейс',
+  orders: 'Заказы',
+  buyouts: 'Выкупы',
+  cancellations: 'Отмены',
+  returns: 'Возвраты',
+  gmvOrdered: 'GMV заказанный',
+  gmvBought: 'GMV выкупленный',
+  cogs: 'Себестоимость',
+  grossProfit: 'Валовая прибыль',
+  grossMarginPercent: 'Маржа',
+  averageCheck: 'Средний чек',
+  unitsWithoutCost: 'Ед. без себестоимости',
+  cogsComplete: 'Себестоимость указана',
+  abcRevenue: 'ABC (выручка)',
+  abcProfit: 'ABC (прибыль)',
+  xyz: 'XYZ',
+  unitsBought: 'Выкуплено',
+  gmvSharePercent: 'Доля GMV',
+  grossProfitSharePercent: 'Доля прибыли',
+  coefficientOfVariationPercent: 'CV',
+  latestStock: 'Остаток',
+  deadStock: 'Неликвид',
+  isNew: 'Новинка',
+  currentStock: 'Остаток',
+  daysOfCover: 'Покрытие',
+  turnoverDays: 'Оборот',
+  avgDailySales: 'Продажи в день',
+  oosDays: 'OOS-дни',
+  observedDays: 'Наблюдений',
+  lostSalesUnits: 'Упущенные продажи',
+  lostSalesEstimate: 'Оценка упущенных продаж',
+  stockValue: 'Стоимость остатка',
+  stockKnown: 'Остаток известен',
+  warehouses: 'Склады',
+  operationDate: 'Дата',
+  operationTypeLabel: 'Тип операции',
+  orderNumber: 'Заказ',
+  amount: 'Сумма',
+  cost: 'Себестоимость',
+  packagingCost: 'Упаковка',
+  otherCosts: 'Прочие расходы',
+  totalUnitCost: 'Итого за ед.',
+  effectiveFrom: 'Действует с',
+  note: 'Комментарий',
+  createdBy: 'Автор',
 };
 
 const GROUP_LABELS: Record<string, string> = {
@@ -57,7 +131,7 @@ const GROUP_LABELS: Record<string, string> = {
 
 const CHART_LABELS: Record<string, string> = {
   line: 'линейный',
-  area: 'с площадью',
+  area: 'с областями',
   bar: 'столбчатый',
   horizontalBar: 'горизонтальный',
   stackedBar: 'с накоплением',
@@ -72,6 +146,7 @@ const CHART_LABELS: Record<string, string> = {
 })
 export class SavedViewsPage {
   private readonly router = inject(Router);
+  private readonly preferences = inject(PreferencesService);
   protected readonly savedViews = inject(SavedViewsService);
 
   protected readonly sectionOptions = SECTION_OPTIONS;
@@ -215,15 +290,47 @@ export class SavedViewsPage {
   }
 
   protected paramEntries(view: SavedView): { key: string; text: string }[] {
-    return Object.entries(view.queryParams).map(([key, value]) => ({
-      key,
-      text: `${PARAM_LABELS[key] ?? key}: ${this.paramValue(key, value)}`,
-    }));
+    const entries: { key: string; text: string }[] = [];
+    const from = view.queryParams['from'];
+    const to = view.queryParams['to'];
+    const hasPeriodRange = Boolean(from && to);
+    if (hasPeriodRange) {
+      entries.push({ key: 'period', text: `Период: ${this.periodText(view, from, to)}` });
+    }
+    for (const [key, value] of Object.entries(view.queryParams)) {
+      if (hasPeriodRange && (key === 'from' || key === 'to')) {
+        continue;
+      }
+      entries.push({ key, text: `${PARAM_LABELS[key] ?? key}: ${this.paramValue(key, value)}` });
+    }
+    return entries;
+  }
+
+  private periodText(view: SavedView, from: string, to: string): string {
+    if (view.periodMode === 'relative') {
+      const days = inclusivePeriodDays(from, to);
+      if (days !== null) {
+        const adjective = pluralizeRu(days, 'последний', 'последние', 'последние');
+        const noun = pluralizeRu(days, 'день', 'дня', 'дней');
+        return `${adjective} ${days} ${noun}`;
+      }
+    }
+    return `${this.formatDate(from)} – ${this.formatDate(to)}`;
+  }
+
+  private formatDate(value: string): string {
+    return formatMskDate(value, { dateFormat: this.preferences.dateFormat() });
   }
 
   private paramValue(key: string, value: string): string {
     if (key === 'marketplace') {
       return value === 'wb' ? 'WB' : value === 'ozon' ? 'Ozon' : value;
+    }
+    if (key === 'dataset') {
+      return DATASET_LABELS[value] ?? value;
+    }
+    if (key === 'metric' || key === 'secondary') {
+      return METRIC_LABELS[value] ?? value;
     }
     if (key === 'groupBy') {
       return GROUP_LABELS[value] ?? value;
@@ -235,8 +342,46 @@ export class SavedViewsPage {
       return value === '1' ? 'да' : 'нет';
     }
     if (key === 'density') {
-      return value === 'compact' ? 'компактная' : 'обычная';
+      return value === 'compact' ? 'компактная' : 'стандартная';
+    }
+    if (key === 'hidden') {
+      return value
+        .split(',')
+        .map((column) => column.trim())
+        .filter(Boolean)
+        .map((column) => COLUMN_LABELS[column] ?? column)
+        .join(', ');
+    }
+    if (key === 'sort') {
+      return value
+        .split(',')
+        .map((rule) => {
+          const [column = '', direction = ''] = rule.split(':');
+          if (!column.trim()) {
+            return '';
+          }
+          const label = COLUMN_LABELS[column.trim()] ?? column.trim();
+          const arrow = direction === 'asc' ? ' ↑' : direction === 'desc' ? ' ↓' : '';
+          return `${label}${arrow}`;
+        })
+        .filter(Boolean)
+        .join(', ');
+    }
+    if (key === 'from' || key === 'to') {
+      return this.formatDate(value);
     }
     return value;
   }
+}
+
+function inclusivePeriodDays(from: string, to: string): number | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) {
+    return null;
+  }
+  const fromMs = Date.parse(`${from}T00:00:00Z`);
+  const toMs = Date.parse(`${to}T00:00:00Z`);
+  if (!Number.isFinite(fromMs) || !Number.isFinite(toMs) || toMs < fromMs) {
+    return null;
+  }
+  return Math.round((toMs - fromMs) / 86_400_000) + 1;
 }

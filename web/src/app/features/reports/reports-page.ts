@@ -60,7 +60,7 @@ const STATUS_OPTIONS: readonly { value: ReportStatus; label: string }[] = [
 ];
 
 const TYPE_OPTIONS: readonly { value: ReportType; label: string }[] = [
-  { value: 'summary', label: 'Сводка' },
+  { value: 'summary', label: 'Обзор' },
   { value: 'assortment', label: 'Ассортимент' },
   { value: 'stocks', label: 'Стоки и OOS' },
   { value: 'ads', label: 'Реклама' },
@@ -73,7 +73,7 @@ const TYPE_OPTIONS: readonly { value: ReportType; label: string }[] = [
 ];
 
 const TYPE_LABELS: Record<string, string> = {
-  summary: 'Сводка',
+  summary: 'Обзор',
   assortment: 'Ассортимент',
   stocks: 'Стоки и OOS',
   ads: 'Реклама',

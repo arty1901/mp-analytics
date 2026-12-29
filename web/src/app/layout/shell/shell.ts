@@ -384,7 +384,7 @@ function breadcrumbsFor(path: string): Breadcrumb[] {
   }
   switch (path) {
     case '/explorer':
-      return [{ label: 'Проводник данных' }];
+      return [{ label: 'Таблицы данных' }];
     case '/reports':
       return [{ label: 'Отчёты' }];
     case '/views':

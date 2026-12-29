@@ -1,10 +1,8 @@
 <section class="explorer-page">
   <header class="page-header">
     <div class="page-header-copy">
-      <h1>Проводник данных</h1>
-      <p class="page-description">
-        Табличное исследование наборов данных: поиск, фильтры, сортировка и выгрузка
-      </p>
+      <h1>Таблицы данных</h1>
+      <p class="page-description">Таблицы с поиском, фильтрами, сортировкой и экспортом CSV</p>
     </div>
     <div class="page-actions">
       <app-save-view-button
@@ -169,7 +167,7 @@
       <label class="explorer-toolbar-field">
         <span>Плотность</span>
         <select class="explorer-density" [value]="density()" (change)="onDensityChange($event)">
-          <option value="standard" [selected]="density() === 'standard'">Обычная</option>
+          <option value="standard" [selected]="density() === 'standard'">Стандартная</option>
           <option value="compact" [selected]="density() === 'compact'">Компактная</option>
         </select>
       </label>
@@ -274,11 +272,16 @@
       <mat-card appearance="outlined" class="explorer-empty">
         <mat-card-content>
           <h2>Нет данных в наборе</h2>
-          <p>
-            За выбранный период записей нет. Измените период или проверьте синхронизацию в
-            настройках.
-          </p>
-          <a mat-stroked-button routerLink="/settings">Перейти к синхронизации</a>
+          @if (dataset() === 'costs') {
+            <p>Себестоимость ещё не заполнена. Добавьте запись в разделе «Себестоимость».</p>
+            <a mat-stroked-button routerLink="/costs">Перейти к себестоимости</a>
+          } @else {
+            <p>
+              За выбранный период записей нет. Измените период или проверьте синхронизацию в
+              настройках.
+            </p>
+            <a mat-stroked-button routerLink="/settings">Перейти к синхронизации</a>
+          }
         </mat-card-content>
       </mat-card>
     } @else if (filteredRows().length === 0) {
@@ -348,7 +351,7 @@
                   <div class="explorer-group" role="rowgroup">
                     <div class="explorer-group-header" role="row">
                       <span class="explorer-group-title">{{ group.label }}</span>
-                      <span class="explorer-group-count">{{ group.count }} строк</span>
+                      <span class="explorer-group-count">{{ rowsLabel(group.count) }}</span>
                       <span class="explorer-group-summary">
                         @for (column of summaryColumns(); track column.key) {
                           @if (
@@ -495,7 +498,7 @@
             routerLink="/analytics"
             [queryParams]="analyticsLinkParams()"
           >
-            Открыть в Аналитике
+            Открыть в аналитике
           </a>
           <a
             mat-button

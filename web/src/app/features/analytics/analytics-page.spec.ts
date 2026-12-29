@@ -546,7 +546,9 @@ describe('AnalyticsPage', () => {
     retryPrevious.flush(createPreviousSummary());
     fixture.detectChanges();
     await fixture.whenStable();
-    expect(element.querySelector('.analytics-partial')?.textContent).toContain('COGS неполная');
+    expect(element.querySelector('.analytics-partial')?.textContent).toContain(
+      'Себестоимость указана не для всех SKU',
+    );
     expect(element.textContent).toContain('Комиссия МП');
 
     const fresh = await createPageWithEmpty();

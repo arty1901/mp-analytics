@@ -17,7 +17,10 @@ import { Router } from '@angular/router';
 import { catchError, of } from 'rxjs';
 import type { MetricDefinition } from '../../core/api/api.models';
 import { MetricsApi } from '../../core/api/metrics-api.service';
-import { SavedViewsService } from '../../core/saved-views/saved-views.service';
+import {
+  SavedViewsService,
+  type SavedViewSection,
+} from '../../core/saved-views/saved-views.service';
 
 interface CommandItem {
   id: string;
@@ -33,11 +36,17 @@ interface CommandGroup {
   items: CommandItem[];
 }
 
+const SAVED_VIEW_SECTION_LABELS: Record<SavedViewSection, string> = {
+  overview: 'Обзор',
+  analytics: 'Аналитика',
+  explorer: 'Таблицы данных',
+};
+
 const NAVIGATION_ITEMS: readonly CommandItem[] = [
   {
     id: 'nav-overview',
     label: 'Обзор',
-    subtitle: 'Сводка и ключевые показатели',
+    subtitle: 'Ключевые показатели и динамика',
     route: '/overview',
     keywords: 'обзор сводка kpi gmv прибыль',
   },
@@ -50,22 +59,22 @@ const NAVIGATION_ITEMS: readonly CommandItem[] = [
   },
   {
     id: 'nav-explorer',
-    label: 'Проводник данных',
-    subtitle: 'Табличное исследование записей',
+    label: 'Таблицы данных',
+    subtitle: 'Поиск, фильтры, сортировка и экспорт CSV',
     route: '/explorer',
-    keywords: 'проводник данные explorer таблица sku',
+    keywords: 'таблицы данные explorer таблица sku',
   },
   {
     id: 'nav-reports',
     label: 'Отчёты',
-    subtitle: 'Формирование и история XLSX',
+    subtitle: 'Создание и история XLSX-отчётов',
     route: '/reports',
     keywords: 'отчёты reports xlsx экспорт скачать',
   },
   {
     id: 'nav-views',
     label: 'Сохранённые представления',
-    subtitle: 'Именованные фильтры и макеты',
+    subtitle: 'Сохранённые фильтры, показатели и параметры',
     route: '/views',
     keywords: 'сохранённые представления views избранное',
   },
@@ -135,14 +144,14 @@ const NAVIGATION_ITEMS: readonly CommandItem[] = [
   {
     id: 'nav-costs',
     label: 'Себестоимость',
-    subtitle: 'Импорт, ручная себестоимость, история',
+    subtitle: 'Импорт, ручной ввод и история',
     route: '/costs',
     keywords: 'себестоимость cogs импорт затраты',
   },
   {
     id: 'nav-ai',
     label: 'ИИ-ассистент',
-    subtitle: 'Вопросы по агрегатам',
+    subtitle: 'Вопросы по данным и показателям',
     route: '/ai',
     keywords: 'ии ассистент ai вопрос',
   },
@@ -159,7 +168,7 @@ const ACTION_ITEMS: readonly CommandItem[] = [
   {
     id: 'action-report',
     label: 'Создать отчёт',
-    subtitle: 'Перейти к формированию XLSX',
+    subtitle: 'Перейти к созданию XLSX-отчёта',
     route: '/reports',
     keywords: 'создать отчёт новый экспорт xlsx',
   },
@@ -174,7 +183,7 @@ const ACTION_ITEMS: readonly CommandItem[] = [
   {
     id: 'action-workspace',
     label: 'Настройки рабочего пространства',
-    subtitle: 'Подключения, синхронизация, алерты',
+    subtitle: 'Система, пользователь, часовой пояс и валюта',
     route: '/settings',
     queryParams: { section: 'workspace' },
     keywords: 'рабочее пространство workspace подключения синхронизация',
@@ -456,7 +465,7 @@ export class CommandPalette {
     const views = this.savedViews.views().map<CommandItem>((view) => ({
       id: `view:${view.id}`,
       label: view.name,
-      subtitle: view.description ?? view.route,
+      subtitle: view.description ?? SAVED_VIEW_SECTION_LABELS[view.section],
       route: view.route,
       queryParams: this.savedViews.resolveQueryParams(view),
       keywords: `${view.name} ${view.description ?? ''} ${view.route}`.toLowerCase(),
