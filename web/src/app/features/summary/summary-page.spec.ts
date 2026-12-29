@@ -442,6 +442,29 @@ describe('SummaryPage', () => {
     expect(element.querySelector('.summary-actions')).toBeNull();
   });
 
+  it('keeps the last summary visible while the selected period is invalid', async () => {
+    const fixture = await createPage();
+    expectSummaryRequest().flush(createSummary());
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.textContent).toContain('1\u00A0234\u00A0567,50\u00A0₽');
+
+    const fromInput = element.querySelectorAll<HTMLInputElement>('input[type="date"]')[0]!;
+    fromInput.value = '2026-12-31';
+    fromInput.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    http.expectNone((request) => request.url === '/api/v1/dashboard/summary');
+    expect(element.textContent).toContain('Дата начала должна быть не позже даты окончания');
+    expect(element.textContent).toContain('1\u00A0234\u00A0567,50\u00A0₽');
+    expect(element.querySelector('.summary-actions')).not.toBeNull();
+    expect(element.querySelector<HTMLButtonElement>('.summary-actions button')?.disabled).toBe(
+      true,
+    );
+  });
+
   it('hides the previous summary when a new request fails', async () => {
     const fixture = await createPage();
     expectSummaryRequest().flush(createSummary());

@@ -34,6 +34,10 @@ h2 {
   font: var(--type-section-title);
 }
 
+.settings-form {
+  min-width: 0;
+}
+
 .settings-card {
   border-radius: var(--card-radius);
   background: var(--card-bg);

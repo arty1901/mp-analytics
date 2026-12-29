@@ -39,6 +39,8 @@ export class TelegramService {
       this.applyTheme();
       this.webApp?.onEvent?.('themeChanged', this.handleThemeChanged);
       this.webApp?.BackButton?.onClick(() => this.backHandler?.());
+    } else {
+      this.watchSystemColorScheme();
     }
   }
 
@@ -67,7 +69,23 @@ export class TelegramService {
   }
 
   private initialColorScheme(): TelegramColorScheme {
-    return this.webApp?.colorScheme === 'dark' ? 'dark' : 'light';
+    if (this.isMiniApp()) {
+      return this.webApp?.colorScheme === 'dark' ? 'dark' : 'light';
+    }
+
+    return systemPrefersDark() ? 'dark' : 'light';
+  }
+
+  private watchSystemColorScheme(): void {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return;
+    }
+
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    this.colorScheme.set(media.matches ? 'dark' : 'light');
+    media.addEventListener('change', (event) => {
+      this.colorScheme.set(event.matches ? 'dark' : 'light');
+    });
   }
 
   private applyTheme(): void {
@@ -99,4 +117,12 @@ export class TelegramService {
       webApp.setBackgroundColor?.(background);
     }
   }
+}
+
+function systemPrefersDark(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-color-scheme: dark)').matches
+  );
 }

@@ -40,6 +40,7 @@ import {
   type SortValue,
   type TableSortState,
 } from '../../shared/format/table-sort';
+import { ScrollHintDirective } from '../../shared/scroll-hint/scroll-hint.directive';
 import { createTablePager, ShowMore } from '../../shared/show-more/show-more';
 import { marketplaceLabel, reportMarketplace, shortDate, uniqueOptions } from './dashboard-helpers';
 
@@ -79,6 +80,7 @@ interface FilterChip {
     MoneyPipe,
     PercentPipe,
     PeriodSelector,
+    ScrollHintDirective,
     ShowMore,
   ],
   templateUrl: './assortment-page.html',

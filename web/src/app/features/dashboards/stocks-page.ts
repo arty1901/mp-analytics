@@ -35,6 +35,7 @@ import {
   type SortValue,
   type TableSortState,
 } from '../../shared/format/table-sort';
+import { ScrollHintDirective } from '../../shared/scroll-hint/scroll-hint.directive';
 import { createTablePager, ShowMore } from '../../shared/show-more/show-more';
 import { marketplaceLabel, reportMarketplace, shortDate, uniqueOptions } from './dashboard-helpers';
 
@@ -72,6 +73,7 @@ interface FilterChip {
     MskDateTimePipe,
     MoneyPipe,
     PeriodSelector,
+    ScrollHintDirective,
     ShowMore,
   ],
   templateUrl: './stocks-page.html',

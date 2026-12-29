@@ -205,10 +205,14 @@ Telegram-переменные имеют приоритет над fallback-зн
 Сетки:
 
 - KPI: `auto-fit`/`minmax(--layout-grid-kpi-min*, 1fr)`; на 480px — 2
-  колонки, на 1024–1439px — 3, на ≤340px — 1;
-- фильтры: `minmax(--layout-grid-filter-min, 1fr)`, с 1024px — flex-строка с
-  переносом;
-- хаб дашбордов: `minmax(--layout-grid-links-min, 1fr)`;
+  колонки, на 601–1439px сводка — 3, на ≤340px — 1; «Финансы» с 7 KPI
+  используют `.dashboard-kpi-grid--seven`: 4 колонки с 601px, 2 колонки и
+  последняя карточка на всю ширину на 341–600px;
+- фильтры: `minmax(--layout-grid-filter-min, var(--layout-filter-field-max))`
+  (поле до 20rem/320px), с 1024px — flex-строка с переносом;
+- хаб дашбордов: `minmax(--layout-grid-links-min, 1fr)`; с 601px — 3
+  колонки (9 карточек без orphan-строки), на 341–600px последняя карточка
+  занимает всю ширину;
 - «Настройки» и «Себестоимость» с 1200px — две колонки.
 
 ## 6. Радиусы, тени, движение, слои
@@ -237,7 +241,8 @@ Telegram-переменные имеют приоритет над fallback-зн
 - outline: `--button-outline-fg/border`, hover-подложка —
   `--button-outline-hover-bg`;
 - destructive: `--button-danger-bg/fg/border` (отдельный класс
-  `.destructive-button`);
+  `.destructive-button`), hover/active у filled — `--button-danger-hover-bg` /
+  `--button-danger-active-bg`, hover у outlined — `--color-danger-soft`;
 - минимальная высота — `--button-min-height` (44px).
 
 Состояния: disabled — `opacity: var(--opacity-disabled)` и без hover-эффектов;
@@ -256,6 +261,13 @@ focus-visible — `2px` кольцо `--focus-ring-color` с отступом `2
 
 Все поля имеют видимый `<label>`; placeholder — только подсказка, не замена
 подписи. Шрифт 16px предотвращает автозум iOS. Общие токены: `--input-*`.
+
+Загрузка файлов не показывает браузерный `input[type=file]`: используется
+локализованная кнопка `.costs-file-picker` («Выбрать файл» / «Выбрать другой
+файл») и скрытый нативный input, а имя выбранного файла выводится рядом.
+Группы полей с секретами (токены, API-ключи) обёрнуты в `<form>` с
+`type="submit"`, `novalidate`, `autocomplete="new-password"` и username-полем
+для password-менеджеров; `Enter` отправляет форму без перезагрузки страницы.
 
 ### Карточки и KPI
 
@@ -284,8 +296,12 @@ focus-visible — `2px` кольцо `--focus-ring-color` с отступом `2
   (`position: sticky`, фон `--table-sticky-bg`, тень-разделитель);
 - hover строки — `--table-row-hover-solid-bg` (непрозрачный, чтобы
   закреплённая ячейка не просвечивала);
-- горизонтальная прокрутка — контейнер с `tabindex="0"` и видимым focus-ring,
-  подсказка `table-scroll-hint` показывается на ≤600px;
+- горизонтальная прокрутка — контейнер с `tabindex="0"` и видимым focus-ring;
+  подсказка `table-scroll-hint`/`dashboard-table-hint` показывается
+  `ScrollHintDirective` только при фактическом переполнении по ширине
+  (`scrollWidth > clientWidth + 1`) на любой ширине экрана;
+- пояснения к импорту себестоимости используют `.costs-import-hint` и видны
+  на всех ширинах независимо от подсказок прокрутки таблиц;
 - у таблиц есть `caption`/`scope`; пустые значения — «—», а не пустая ячейка.
 
 ### Бейджи, статусы, severity
@@ -320,8 +336,12 @@ focus-visible — `2px` кольцо `--focus-ring-color` с отступом `2
   min-height 44px, фон `--color-accent-soft`, hover — `--color-accent-soft-hover`,
   активная рамка — `--color-accent`;
 - селектор периода переиспользует `--chip-*` и `--input-*`; активный пресет
-  получает `--chip-active-bg/fg/border`, поля даты — `box-sizing: border-box`,
-  ошибка диапазона — `--color-danger`.
+  получает `--chip-active-bg/fg/border`, hover неактивного — более мягкий
+  `--chip-hover-bg` (без подмены активного состояния), поля даты —
+  `box-sizing: border-box` и `aria-label` «Дата начала»/«Дата окончания»,
+  ошибка диапазона — `--color-danger` и отдельная строка под контролами;
+- SKU-фильтр применяется по Enter или при потере фокуса; под полем есть
+  подсказка `.filter-hint`, связанная через `aria-describedby`.
 
 ### Навигация и app shell
 
@@ -362,7 +382,10 @@ focus-visible — `2px` кольцо `--focus-ring-color` с отступом `2
 
 - **Светлая/тёмная тема** выбирается `color-scheme: light dark` на `html`;
   `TelegramService.applyTheme()` и `html[data-theme='light'|'dark']` управляют
-  `color-scheme`, а `light-dark()` в семантических токенах — значениями.
+  `color-scheme`, а `light-dark()` в семантических токенах — значениями. Вне
+  Telegram `TelegramService` слушает `matchMedia('(prefers-color-scheme: dark)')`
+  и обновляет сигнал `colorScheme`, поэтому `LineChart` перерисовывает canvas
+  при живой смене системной темы.
 - **Telegram-тема** приходит через `--tg-theme-*` (см. раздел 3) и имеет
   приоритет над `light-dark()` для фона, поверхности, текста, шапки, нижней
   панели, accent и destructive-цвета.

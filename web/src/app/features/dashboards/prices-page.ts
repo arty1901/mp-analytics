@@ -25,6 +25,7 @@ import { MskDatePipe } from '../../shared/format/msk-date.pipe';
 import { MoneyPipe } from '../../shared/format/money.pipe';
 import { PercentPipe } from '../../shared/format/percent.pipe';
 import { isPeriodRangeValid, periodForPreset, type PeriodRange } from '../../shared/format/period';
+import { ScrollHintDirective } from '../../shared/scroll-hint/scroll-hint.directive';
 import { createTablePager, ShowMore } from '../../shared/show-more/show-more';
 import { marketplaceLabel, reportMarketplace, shortDate, uniqueOptions } from './dashboard-helpers';
 
@@ -42,6 +43,7 @@ import { marketplaceLabel, reportMarketplace, shortDate, uniqueOptions } from '.
     MoneyPipe,
     PercentPipe,
     RouterLink,
+    ScrollHintDirective,
     ShowMore,
   ],
   templateUrl: './prices-page.html',

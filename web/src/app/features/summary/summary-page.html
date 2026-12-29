@@ -159,6 +159,7 @@
           <p class="table-scroll-hint">Прокрутите таблицу вбок, чтобы увидеть все колонки.</p>
           <div
             class="table-scroll"
+            appScrollHint
             tabindex="0"
             role="region"
             aria-label="Таблица по маркетплейсам"
@@ -210,7 +211,13 @@
             {{ topSkus().length | appCount }} из {{ allSkus().length | appCount }}.
           </p>
           <p class="table-scroll-hint">Прокрутите таблицу вбок, чтобы увидеть все колонки.</p>
-          <div class="table-scroll" tabindex="0" role="region" aria-label="Таблица топ SKU">
+          <div
+            class="table-scroll"
+            appScrollHint
+            tabindex="0"
+            role="region"
+            aria-label="Таблица топ SKU"
+          >
             <table class="summary-table">
               <caption class="visually-hidden">
                 Топ SKU по GMV выкупленному, показаны первые
@@ -273,7 +280,13 @@
         </mat-card-header>
         <mat-card-content>
           <p class="table-scroll-hint">Прокрутите таблицу вбок, чтобы увидеть все колонки.</p>
-          <div class="table-scroll" tabindex="0" role="region" aria-label="Таблица по категориям">
+          <div
+            class="table-scroll"
+            appScrollHint
+            tabindex="0"
+            role="region"
+            aria-label="Таблица по категориям"
+          >
             <table class="summary-table">
               <caption class="visually-hidden">
                 Показатели по категориям за выбранный период

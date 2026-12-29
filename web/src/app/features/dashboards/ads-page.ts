@@ -28,6 +28,7 @@ import { PercentPipe, SignedPercentPipe } from '../../shared/format/percent.pipe
 import { percentChange } from '../../shared/format/percent-change';
 import { isPeriodRangeValid, periodForPreset, type PeriodRange } from '../../shared/format/period';
 import { PeriodSelector } from '../../shared/period-selector/period-selector';
+import { ScrollHintDirective } from '../../shared/scroll-hint/scroll-hint.directive';
 import { createTablePager, ShowMore } from '../../shared/show-more/show-more';
 import { marketplaceLabel, reportMarketplace, shortDate, uniqueOptions } from './dashboard-helpers';
 
@@ -54,6 +55,7 @@ interface FilterChip {
     PercentPipe,
     PeriodSelector,
     RouterLink,
+    ScrollHintDirective,
     ShowMore,
     SignedPercentPipe,
   ],

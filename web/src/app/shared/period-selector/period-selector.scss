@@ -24,6 +24,12 @@
   color: var(--chip-active-fg);
 }
 
+.preset-button:not(.active):hover:not(:disabled) {
+  --mat-button-outlined-hover-state-layer-color: transparent;
+  --mdc-outlined-button-hover-state-layer-color: transparent;
+  background: var(--chip-hover-bg);
+}
+
 .period-dates {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -85,5 +91,9 @@
 
   .period-date input {
     width: 100%;
+  }
+
+  .period-error {
+    flex-basis: 100%;
   }
 }

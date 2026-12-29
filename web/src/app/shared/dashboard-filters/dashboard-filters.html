@@ -29,17 +29,20 @@
       }
 
       @if (showSku()) {
-        <label class="filter-field">
-          <span>SKU</span>
+        <div class="filter-field">
+          <label for="dashboard-sku-input">SKU</label>
           <input
+            id="dashboard-sku-input"
             type="text"
+            aria-describedby="dashboard-sku-hint"
             [value]="skuDraft()"
             placeholder="Артикул или SKU"
             (input)="onSkuInput($event)"
             (change)="applySku()"
             (keydown)="onSkuKeydown($event)"
           />
-        </label>
+          <span id="dashboard-sku-hint" class="filter-hint">Нажмите Enter, чтобы применить</span>
+        </div>
       }
 
       @if (showWarehouse()) {

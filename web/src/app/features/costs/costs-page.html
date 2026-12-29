@@ -13,7 +13,7 @@
       <h2 mat-card-title>Импорт из файла</h2>
     </mat-card-header>
     <mat-card-content>
-      <p class="dashboard-table-hint">
+      <p class="costs-import-hint">
         Поддерживаются XLSX, CSV и 1С-файлы с разделителями «;», «,» или табуляцией. Скачайте
         шаблон, чтобы увидеть формат колонок.
       </p>
@@ -26,19 +26,35 @@
         >
           {{ templateBusy() ? 'Получаем шаблон…' : 'Скачать шаблон XLSX' }}
         </button>
-        <label class="filter-field costs-file-field">
-          <span>Файл себестоимости</span>
-          <input
-            #fileInput
-            type="file"
-            accept=".xlsx,.csv,.txt"
-            aria-label="Выбрать файл себестоимости"
-            (change)="onFileSelected($event)"
-          />
-        </label>
-        @if (selectedFile(); as file) {
-          <span class="dashboard-kpi-sub">Выбран файл: {{ file.name }}</span>
-        }
+        <div class="filter-field costs-file-field">
+          <span id="costs-file-label">Файл себестоимости</span>
+          <div class="costs-file-picker">
+            <input
+              #fileInput
+              class="visually-hidden"
+              type="file"
+              accept=".xlsx,.csv,.txt"
+              tabindex="-1"
+              aria-hidden="true"
+              (change)="onFileSelected($event)"
+            />
+            <button
+              mat-stroked-button
+              type="button"
+              aria-describedby="costs-file-label"
+              (click)="fileInput.click()"
+            >
+              {{ selectedFile() ? 'Выбрать другой файл' : 'Выбрать файл' }}
+            </button>
+            <span class="dashboard-kpi-sub" aria-live="polite">
+              @if (selectedFile(); as file) {
+                Выбран файл: {{ file.name }}
+              } @else {
+                Файл не выбран
+              }
+            </span>
+          </div>
+        </div>
       </div>
       @if (importNotice()) {
         <p class="dashboard-notice" role="status">{{ importNotice() }}</p>
@@ -57,6 +73,7 @@
             <p class="dashboard-table-hint">Прокрутите таблицу вбок, чтобы увидеть все колонки.</p>
             <div
               class="dashboard-table-scroll"
+              appScrollHint
               tabindex="0"
               role="region"
               aria-label="Ошибки импорта себестоимости"
@@ -252,6 +269,7 @@
         <p class="dashboard-table-hint">Прокрутите таблицу вбок, чтобы увидеть все колонки.</p>
         <div
           class="dashboard-table-scroll"
+          appScrollHint
           tabindex="0"
           role="region"
           aria-label="Таблица текущих себестоимостей"
@@ -325,8 +343,10 @@
         } @else if (historyError()) {
           <p class="dashboard-error-text" role="alert">{{ historyError() }}</p>
         } @else if (selectedHistory(); as history) {
+          <p class="dashboard-table-hint">Прокрутите таблицу вбок, чтобы увидеть все колонки.</p>
           <div
             class="dashboard-table-scroll"
+            appScrollHint
             tabindex="0"
             role="region"
             aria-label="История себестоимости по SKU"
@@ -393,6 +413,7 @@
         <p class="dashboard-table-hint">Прокрутите таблицу вбок, чтобы увидеть все колонки.</p>
         <div
           class="dashboard-table-scroll"
+          appScrollHint
           tabindex="0"
           role="region"
           aria-label="Журнал импортов себестоимости"

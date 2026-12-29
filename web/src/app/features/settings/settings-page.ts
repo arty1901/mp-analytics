@@ -232,6 +232,13 @@ export class SettingsPage {
       });
   }
 
+  protected submitWbToken(event: Event): void {
+    event.preventDefault();
+    const form = event.target as HTMLFormElement;
+    const input = form.elements.namedItem('wbToken') as HTMLInputElement;
+    this.saveWbToken(input);
+  }
+
   protected saveWbToken(input: HTMLInputElement): void {
     if (this.wbBusy()) {
       return;
@@ -321,6 +328,15 @@ export class SettingsPage {
           this.wbError.set(problemTitle(failure));
         },
       });
+  }
+
+  protected submitOzonCredentials(event: Event): void {
+    event.preventDefault();
+    const form = event.target as HTMLFormElement;
+    const clientId = form.elements.namedItem('ozonClientId') as HTMLInputElement;
+    const apiKey = form.elements.namedItem('ozonApiKey') as HTMLInputElement;
+    const performance = form.elements.namedItem('ozonPerformanceKey') as HTMLInputElement;
+    this.saveOzonCredentials(clientId, apiKey, performance);
   }
 
   protected saveOzonCredentials(

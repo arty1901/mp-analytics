@@ -55,6 +55,8 @@ describe('FinancePage', () => {
       'Чистая выручка',
       'Маржинальная прибыль',
     ]);
+    expect(element.querySelectorAll('.dashboard-kpi-card')).toHaveLength(7);
+    expect(element.querySelector('.dashboard-kpi-grid--seven')).not.toBeNull();
     expectDashboardTableAccessibility(element, 4);
 
     (element.querySelector('.dashboard-actions button') as HTMLButtonElement).click();
@@ -114,6 +116,44 @@ describe('FinancePage', () => {
     resetRequest.flush(createFinanceResponse());
   });
 
+  it('shows a filter-aware empty state, disables export and resets filters', async () => {
+    const fixture = await renderDashboardPage(FinancePage);
+    expectRequest().flush(createFinanceResponse());
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const element = fixture.nativeElement as HTMLElement;
+
+    const input = element.querySelector<HTMLInputElement>('.filter-field input')!;
+    input.value = 'HD-404';
+    input.dispatchEvent(new Event('input'));
+    input.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const filteredRequest = expectRequest();
+    expect(filteredRequest.request.params.get('sku')).toBe('HD-404');
+    filteredRequest.flush(createEmptyFinanceResponse());
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(element.textContent).toContain('По выбранным фильтрам');
+    expect(element.textContent).not.toContain('Запустите полную синхронизацию');
+    expect(element.querySelector('.filter-chips')?.textContent).toContain('SKU: HD-404');
+    expect(element.querySelector<HTMLButtonElement>('.dashboard-actions button')?.disabled).toBe(
+      true,
+    );
+    const resetButton = Array.from(
+      element.querySelectorAll<HTMLButtonElement>('.dashboard-empty-card button'),
+    ).find((button) => button.textContent?.includes('Сбросить фильтры'))!;
+    expect(resetButton).toBeTruthy();
+
+    resetButton.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const resetRequest = expectRequest();
+    expect(resetRequest.request.params.has('sku')).toBe(false);
+    resetRequest.flush(createFinanceResponse());
+  });
+
   it('sorts the SKU unit economics table by revenue and exposes aria-sort', async () => {
     const fixture = await renderDashboardPage(FinancePage);
     const response = createFinanceResponse();
@@ -167,5 +207,8 @@ describe('FinancePage', () => {
     expect(element.textContent).toContain('Финансовых операций за период нет');
     expect(context.createChart).not.toHaveBeenCalled();
     expect(element.querySelector('.dashboard-table')).toBeNull();
+    expect(element.querySelector<HTMLButtonElement>('.dashboard-actions button')?.disabled).toBe(
+      true,
+    );
   });
 });

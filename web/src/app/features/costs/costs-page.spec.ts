@@ -96,6 +96,22 @@ describe('CostsPage', () => {
     expect(element.querySelectorAll('.dashboard-table caption')).toHaveLength(2);
   });
 
+  it('keeps the import help visible independently from table scroll hints', async () => {
+    const fixture = TestBed.createComponent(CostsPage);
+    fixture.detectChanges();
+    flushInitial([], []);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const element = fixture.nativeElement as HTMLElement;
+    const importCard = element.querySelector<HTMLElement>('.costs-import-card')!;
+    const help = importCard.querySelector<HTMLElement>('.costs-import-hint');
+
+    expect(help?.textContent).toContain(
+      'Поддерживаются XLSX, CSV и 1С-файлы с разделителями «;», «,» или табуляцией.',
+    );
+    expect(importCard.querySelector('.dashboard-table-hint')).toBeNull();
+  });
+
   it('validates manual input, edits a row and saves the cost', async () => {
     const fixture = TestBed.createComponent(CostsPage);
     fixture.detectChanges();
@@ -289,6 +305,35 @@ describe('CostsPage', () => {
     closeButton.click();
     fixture.detectChanges();
     expect(element.querySelector('.costs-history-card')).toBeNull();
+  });
+
+  it('renders a localized file picker wired to the hidden input', async () => {
+    const fixture = TestBed.createComponent(CostsPage);
+    fixture.detectChanges();
+    flushInitial([], []);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const element = fixture.nativeElement as HTMLElement;
+    const input = element.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const picker = element.querySelector<HTMLElement>('.costs-file-picker')!;
+    const button = picker.querySelector<HTMLButtonElement>('button')!;
+
+    expect(button.textContent?.trim()).toBe('Выбрать файл');
+    expect(picker.textContent).toContain('Файл не выбран');
+    expect(input.classList.contains('visually-hidden')).toBe(true);
+    expect(input.getAttribute('tabindex')).toBe('-1');
+
+    const clickSpy = vi.spyOn(input, 'click').mockImplementation(() => undefined);
+    button.click();
+    expect(clickSpy).toHaveBeenCalledTimes(1);
+
+    const file = new File(['sku;cost\nSKU-1;100\n'], 'costs.csv', { type: 'text/csv' });
+    Object.defineProperty(input, 'files', { value: [file], configurable: true });
+    input.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+
+    expect(button.textContent?.trim()).toBe('Выбрать другой файл');
+    expect(picker.textContent).toContain('Выбран файл: costs.csv');
   });
 
   it('validates file size, imports a CSV file and shows row errors', async () => {

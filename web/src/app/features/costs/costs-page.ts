@@ -19,6 +19,7 @@ import { CountPipe } from '../../shared/format/count.pipe';
 import { MskDatePipe, MskDateTimePipe } from '../../shared/format/msk-date.pipe';
 import { MoneyPipe } from '../../shared/format/money.pipe';
 import { moscowToday } from '../../shared/format/period';
+import { ScrollHintDirective } from '../../shared/scroll-hint/scroll-hint.directive';
 
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
 const IMPORTS_LIMIT = 20;
@@ -36,6 +37,7 @@ type CostFormField = 'sku' | 'cost' | 'packaging' | 'other' | 'effectiveFrom' | 
     MskDatePipe,
     MskDateTimePipe,
     MoneyPipe,
+    ScrollHintDirective,
   ],
   templateUrl: './costs-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,

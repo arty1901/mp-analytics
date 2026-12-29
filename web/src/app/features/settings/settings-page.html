@@ -13,204 +13,209 @@
 
   <h2>Подключения</h2>
 
-  <mat-card appearance="outlined" class="settings-card wb-card">
-    <mat-card-header>
-      <h3 mat-card-title>Wildberries</h3>
-    </mat-card-header>
-    <mat-card-content>
-      <p class="settings-status">
-        Статус:
-        @if (wbStatus(); as status) {
-          <strong>{{ connectStatus(status.configured, status.isActive) }}</strong>
-          @if (status.updatedAt) {
-            · обновлён {{ status.updatedAt | appMskDateTime }}
+  <form class="settings-form" (submit)="submitWbToken($event)" novalidate>
+    <mat-card appearance="outlined" class="settings-card wb-card">
+      <mat-card-header>
+        <h3 mat-card-title>Wildberries</h3>
+      </mat-card-header>
+      <mat-card-content>
+        <p class="settings-status">
+          Статус:
+          @if (wbStatus(); as status) {
+            <strong>{{ connectStatus(status.configured, status.isActive) }}</strong>
+            @if (status.updatedAt) {
+              · обновлён {{ status.updatedAt | appMskDateTime }}
+            }
+          } @else if (wbLoading()) {
+            <span role="status">Загружаем…</span>
           }
-        } @else if (wbLoading()) {
-          <span role="status">Загружаем…</span>
-        }
-      </p>
-      <p class="settings-hint">
-        Токен хранится в зашифрованном виде и не показывается после сохранения.
-      </p>
-      <label class="field">
-        <span>Токен Wildberries</span>
+        </p>
+        <p class="settings-hint">
+          Токен хранится в зашифрованном виде и не показывается после сохранения.
+        </p>
         <input
-          #wbTokenInput
-          id="wb-token-input"
-          name="wbToken"
-          type="password"
-          autocomplete="off"
-          placeholder="Вставьте токен"
-          [attr.aria-invalid]="wbInputError() ? 'true' : null"
-          [attr.aria-describedby]="wbInputError() ? 'wb-token-error' : null"
-        />
-      </label>
-      @if (wbInputError(); as message) {
-        <p id="wb-token-error" class="field-error" role="alert">{{ message }}</p>
-      }
-      @if (wbNotice()) {
-        <p class="settings-notice" role="status">{{ wbNotice() }}</p>
-      }
-      @if (wbError()) {
-        <p class="settings-error" role="alert">{{ wbError() }}</p>
-        <div class="settings-retry">
-          <button mat-stroked-button type="button" (click)="loadWbStatus()">Повторить</button>
-        </div>
-      }
-    </mat-card-content>
-    <mat-card-actions>
-      <button
-        mat-flat-button
-        type="button"
-        [disabled]="wbBusy()"
-        (click)="saveWbToken(wbTokenInput)"
-      >
-        Сохранить токен
-      </button>
-      @if (wbStatus()?.configured) {
-        @if (wbConfirmDelete()) {
-          <button
-            id="wb-confirm-delete"
-            mat-flat-button
-            type="button"
-            class="destructive-button"
-            [disabled]="wbBusy()"
-            (click)="deleteWbToken()"
-          >
-            Подтвердить удаление
-          </button>
-          <button mat-stroked-button type="button" [disabled]="wbBusy()" (click)="cancelWbDelete()">
-            Отмена
-          </button>
-        } @else {
-          <button
-            id="wb-delete-token"
-            mat-stroked-button
-            type="button"
-            class="destructive-button"
-            (click)="confirmWbDelete()"
-          >
-            Удалить токен
-          </button>
-        }
-      }
-    </mat-card-actions>
-  </mat-card>
-
-  <mat-card appearance="outlined" class="settings-card ozon-card">
-    <mat-card-header>
-      <h3 mat-card-title>Ozon</h3>
-    </mat-card-header>
-    <mat-card-content>
-      <p class="settings-status">
-        Статус:
-        @if (ozonStatus(); as status) {
-          <strong>{{ connectStatus(status.configured, status.isActive) }}</strong>
-          @if (status.hasPerformanceKey) {
-            · Performance-ключ добавлен
-          }
-          @if (status.updatedAt) {
-            · обновлён {{ status.updatedAt | appMskDateTime }}
-          }
-        } @else if (ozonLoading()) {
-          <span role="status">Загружаем…</span>
-        }
-      </p>
-      <p class="settings-hint">
-        Ключи хранятся в зашифрованном виде и не показываются после сохранения.
-      </p>
-      <label class="field">
-        <span>Client-Id</span>
-        <input
-          #ozonClientId
-          id="ozon-client-id"
-          name="ozonClientId"
           type="text"
-          autocomplete="off"
-          placeholder="Client-Id"
-          [attr.aria-invalid]="ozonInputError() ? 'true' : null"
-          [attr.aria-describedby]="ozonInputError() ? 'ozon-credentials-error' : null"
+          name="wbUsername"
+          autocomplete="username"
+          value="Wildberries"
+          hidden
+          readonly
+          tabindex="-1"
+          aria-hidden="true"
         />
-      </label>
-      <label class="field">
-        <span>Api-Key</span>
-        <input
-          #ozonApiKey
-          name="ozonApiKey"
-          type="password"
-          autocomplete="off"
-          placeholder="Api-Key"
-          [attr.aria-invalid]="ozonInputError() ? 'true' : null"
-          [attr.aria-describedby]="ozonInputError() ? 'ozon-credentials-error' : null"
-        />
-      </label>
-      <label class="field">
-        <span>Performance API-Key (необязательно)</span>
-        <input
-          #ozonPerformanceKey
-          name="ozonPerformanceKey"
-          type="password"
-          autocomplete="off"
-          placeholder="Ключ Performance"
-        />
-      </label>
-      @if (ozonInputError(); as message) {
-        <p id="ozon-credentials-error" class="field-error" role="alert">{{ message }}</p>
-      }
-      <p class="settings-hint">Пустое поле Performance API-Key удалит ранее сохранённый ключ.</p>
-      @if (ozonNotice()) {
-        <p class="settings-notice" role="status">{{ ozonNotice() }}</p>
-      }
-      @if (ozonError()) {
-        <p class="settings-error" role="alert">{{ ozonError() }}</p>
-        <div class="settings-retry">
-          <button mat-stroked-button type="button" (click)="loadOzonStatus()">Повторить</button>
-        </div>
-      }
-    </mat-card-content>
-    <mat-card-actions>
-      <button
-        mat-flat-button
-        type="button"
-        [disabled]="ozonBusy()"
-        (click)="saveOzonCredentials(ozonClientId, ozonApiKey, ozonPerformanceKey)"
-      >
-        Сохранить ключи
-      </button>
-      @if (ozonStatus()?.configured) {
-        @if (ozonConfirmDelete()) {
-          <button
-            id="ozon-confirm-delete"
-            mat-flat-button
-            type="button"
-            class="destructive-button"
-            [disabled]="ozonBusy()"
-            (click)="deleteOzonCredentials()"
-          >
-            Подтвердить удаление
-          </button>
-          <button
-            mat-stroked-button
-            type="button"
-            [disabled]="ozonBusy()"
-            (click)="cancelOzonDelete()"
-          >
-            Отмена
-          </button>
-        } @else {
-          <button
-            id="ozon-delete-keys"
-            mat-stroked-button
-            type="button"
-            class="destructive-button"
-            (click)="confirmOzonDelete()"
-          >
-            Удалить ключи
-          </button>
+        <label class="field">
+          <span>Токен Wildberries</span>
+          <input
+            #wbTokenInput
+            id="wb-token-input"
+            name="wbToken"
+            type="password"
+            autocomplete="new-password"
+            placeholder="Вставьте токен"
+            [attr.aria-invalid]="wbInputError() ? 'true' : null"
+            [attr.aria-describedby]="wbInputError() ? 'wb-token-error' : null"
+          />
+        </label>
+        @if (wbInputError(); as message) {
+          <p id="wb-token-error" class="field-error" role="alert">{{ message }}</p>
         }
-      }
-    </mat-card-actions>
-  </mat-card>
+        @if (wbNotice()) {
+          <p class="settings-notice" role="status">{{ wbNotice() }}</p>
+        }
+        @if (wbError()) {
+          <p class="settings-error" role="alert">{{ wbError() }}</p>
+          <div class="settings-retry">
+            <button mat-stroked-button type="button" (click)="loadWbStatus()">Повторить</button>
+          </div>
+        }
+      </mat-card-content>
+      <mat-card-actions>
+        <button mat-flat-button type="submit" [disabled]="wbBusy()">Сохранить токен</button>
+        @if (wbStatus()?.configured) {
+          @if (wbConfirmDelete()) {
+            <button
+              id="wb-confirm-delete"
+              mat-flat-button
+              type="button"
+              class="destructive-button"
+              [disabled]="wbBusy()"
+              (click)="deleteWbToken()"
+            >
+              Подтвердить удаление
+            </button>
+            <button
+              mat-stroked-button
+              type="button"
+              [disabled]="wbBusy()"
+              (click)="cancelWbDelete()"
+            >
+              Отмена
+            </button>
+          } @else {
+            <button
+              id="wb-delete-token"
+              mat-stroked-button
+              type="button"
+              class="destructive-button"
+              (click)="confirmWbDelete()"
+            >
+              Удалить токен
+            </button>
+          }
+        }
+      </mat-card-actions>
+    </mat-card>
+  </form>
+
+  <form class="settings-form" (submit)="submitOzonCredentials($event)" novalidate>
+    <mat-card appearance="outlined" class="settings-card ozon-card">
+      <mat-card-header>
+        <h3 mat-card-title>Ozon</h3>
+      </mat-card-header>
+      <mat-card-content>
+        <p class="settings-status">
+          Статус:
+          @if (ozonStatus(); as status) {
+            <strong>{{ connectStatus(status.configured, status.isActive) }}</strong>
+            @if (status.hasPerformanceKey) {
+              · Performance-ключ добавлен
+            }
+            @if (status.updatedAt) {
+              · обновлён {{ status.updatedAt | appMskDateTime }}
+            }
+          } @else if (ozonLoading()) {
+            <span role="status">Загружаем…</span>
+          }
+        </p>
+        <p class="settings-hint">
+          Ключи хранятся в зашифрованном виде и не показываются после сохранения.
+        </p>
+        <label class="field">
+          <span>Client-Id</span>
+          <input
+            #ozonClientId
+            id="ozon-client-id"
+            name="ozonClientId"
+            type="text"
+            autocomplete="username"
+            placeholder="Client-Id"
+            [attr.aria-invalid]="ozonInputError() ? 'true' : null"
+            [attr.aria-describedby]="ozonInputError() ? 'ozon-credentials-error' : null"
+          />
+        </label>
+        <label class="field">
+          <span>Api-Key</span>
+          <input
+            #ozonApiKey
+            name="ozonApiKey"
+            type="password"
+            autocomplete="new-password"
+            placeholder="Api-Key"
+            [attr.aria-invalid]="ozonInputError() ? 'true' : null"
+            [attr.aria-describedby]="ozonInputError() ? 'ozon-credentials-error' : null"
+          />
+        </label>
+        <label class="field">
+          <span>Performance API-Key (необязательно)</span>
+          <input
+            #ozonPerformanceKey
+            name="ozonPerformanceKey"
+            type="password"
+            autocomplete="new-password"
+            placeholder="Ключ Performance"
+          />
+        </label>
+        @if (ozonInputError(); as message) {
+          <p id="ozon-credentials-error" class="field-error" role="alert">{{ message }}</p>
+        }
+        <p class="settings-hint">Пустое поле Performance API-Key удалит ранее сохранённый ключ.</p>
+        @if (ozonNotice()) {
+          <p class="settings-notice" role="status">{{ ozonNotice() }}</p>
+        }
+        @if (ozonError()) {
+          <p class="settings-error" role="alert">{{ ozonError() }}</p>
+          <div class="settings-retry">
+            <button mat-stroked-button type="button" (click)="loadOzonStatus()">Повторить</button>
+          </div>
+        }
+      </mat-card-content>
+      <mat-card-actions>
+        <button mat-flat-button type="submit" [disabled]="ozonBusy()">Сохранить ключи</button>
+        @if (ozonStatus()?.configured) {
+          @if (ozonConfirmDelete()) {
+            <button
+              id="ozon-confirm-delete"
+              mat-flat-button
+              type="button"
+              class="destructive-button"
+              [disabled]="ozonBusy()"
+              (click)="deleteOzonCredentials()"
+            >
+              Подтвердить удаление
+            </button>
+            <button
+              mat-stroked-button
+              type="button"
+              [disabled]="ozonBusy()"
+              (click)="cancelOzonDelete()"
+            >
+              Отмена
+            </button>
+          } @else {
+            <button
+              id="ozon-delete-keys"
+              mat-stroked-button
+              type="button"
+              class="destructive-button"
+              (click)="confirmOzonDelete()"
+            >
+              Удалить ключи
+            </button>
+          }
+        }
+      </mat-card-actions>
+    </mat-card>
+  </form>
 
   <h2>Синхронизация</h2>
 

@@ -168,6 +168,36 @@ describe('SettingsPage', () => {
     expect(costLink?.getAttribute('href')).toBe('/costs');
   });
 
+  it('wraps credential inputs in forms with password autocomplete', () => {
+    const fixture = TestBed.createComponent(SettingsPage);
+    fixture.detectChanges();
+    flushInitial();
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    const wbCard = element.querySelector<HTMLElement>('.wb-card')!;
+    const ozonCard = element.querySelector<HTMLElement>('.ozon-card')!;
+    const wbForm = wbCard.closest('form');
+    const ozonForm = ozonCard.closest('form');
+    const wbToken = element.querySelector<HTMLInputElement>('input[name="wbToken"]')!;
+    const apiKey = element.querySelector<HTMLInputElement>('input[name="ozonApiKey"]')!;
+    const performanceKey = element.querySelector<HTMLInputElement>(
+      'input[name="ozonPerformanceKey"]',
+    )!;
+
+    expect(wbForm).not.toBeNull();
+    expect(ozonForm).not.toBeNull();
+    expect(wbForm?.contains(wbToken)).toBe(true);
+    expect(ozonForm?.contains(apiKey)).toBe(true);
+    expect(ozonForm?.contains(performanceKey)).toBe(true);
+    expect(wbToken.getAttribute('autocomplete')).toBe('new-password');
+    expect(apiKey.getAttribute('autocomplete')).toBe('new-password');
+    expect(performanceKey.getAttribute('autocomplete')).toBe('new-password');
+    expect(wbForm?.querySelector('button[type="submit"]')).not.toBeNull();
+    expect(ozonForm?.querySelector('button[type="submit"]')).not.toBeNull();
+    expect(wbForm?.querySelector('input[autocomplete="username"]')).not.toBeNull();
+    expect(ozonForm?.querySelector('input[autocomplete="username"]')).not.toBeNull();
+  });
+
   it('validates and saves the WB token, then deletes it with confirmation', async () => {
     const fixture = TestBed.createComponent(SettingsPage);
     fixture.detectChanges();

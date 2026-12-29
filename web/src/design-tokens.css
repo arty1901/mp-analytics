@@ -246,6 +246,7 @@
   --layout-grid-kpi-min: 10.625rem;
   --layout-grid-kpi-min-compact: 10rem;
   --layout-grid-filter-min: 9.375rem;
+  --layout-filter-field-max: 20rem;
   --layout-grid-links-min: 13.75rem;
   --layout-grid-alert-form-min: 12.5rem;
   --layout-grid-period-min: 9.375rem;
@@ -286,6 +287,8 @@
   --button-danger-bg: var(--color-danger);
   --button-danger-fg: var(--color-on-danger);
   --button-danger-border: var(--color-danger);
+  --button-danger-hover-bg: color-mix(in srgb, var(--color-danger) 88%, var(--color-text));
+  --button-danger-active-bg: color-mix(in srgb, var(--color-danger) 78%, var(--color-text));
   --button-min-height: var(--size-touch-target);
   --button-font: var(--type-button);
   --input-bg: var(--color-surface);
@@ -394,6 +397,7 @@
   --nav-font-compact: var(--type-badge);
   --nav-transition: var(--motion-duration-fast) var(--motion-easing-standard);
   --chip-bg: var(--color-accent-soft);
+  --chip-hover-bg: color-mix(in srgb, var(--color-accent) 7%, transparent);
   --chip-fg: var(--color-text);
   --chip-border: var(--color-border-strong);
   --chip-active-border: var(--color-accent);

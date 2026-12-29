@@ -56,6 +56,9 @@ describe('DashboardFilters', () => {
     const element = fixture.nativeElement as HTMLElement;
     const input = element.querySelector<HTMLInputElement>('.filter-field input')!;
 
+    expect(element.querySelector('#dashboard-sku-hint')?.textContent).toContain('Enter');
+    expect(input.getAttribute('aria-describedby')).toBe('dashboard-sku-hint');
+
     input.value = '  TSH-BASIC-01  ';
     input.dispatchEvent(new Event('input'));
     input.dispatchEvent(new Event('change'));

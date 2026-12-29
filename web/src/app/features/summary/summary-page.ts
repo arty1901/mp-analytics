@@ -27,6 +27,7 @@ import { PercentPipe, SignedPercentPipe } from '../../shared/format/percent.pipe
 import { percentChange } from '../../shared/format/percent-change';
 import { isPeriodRangeValid, periodForPreset, type PeriodRange } from '../../shared/format/period';
 import { PeriodSelector } from '../../shared/period-selector/period-selector';
+import { ScrollHintDirective } from '../../shared/scroll-hint/scroll-hint.directive';
 import { createTablePager, ShowMore } from '../../shared/show-more/show-more';
 
 const SERIES_COLORS = {
@@ -50,6 +51,7 @@ const SERIES_COLORS = {
     PercentPipe,
     PeriodSelector,
     RouterLink,
+    ScrollHintDirective,
     ShowMore,
     SignedPercentPipe,
   ],
@@ -147,13 +149,13 @@ export class SummaryPage {
     toObservable(this.requestState)
       .pipe(
         switchMap(({ period, marketplace }) => {
-          this.summary.set(null);
           this.error.set(null);
           if (!isPeriodRangeValid(period)) {
             this.loading.set(false);
             return EMPTY;
           }
 
+          this.summary.set(null);
           this.loading.set(true);
           return this.summaryApi
             .getSummary({
@@ -184,9 +186,11 @@ export class SummaryPage {
 
   protected onPeriodChange(period: PeriodRange): void {
     this.period.set(period);
-    this.summary.set(null);
-    this.error.set(null);
-    this.exportError.set(null);
+    if (isPeriodRangeValid(period)) {
+      this.summary.set(null);
+      this.error.set(null);
+      this.exportError.set(null);
+    }
   }
 
   protected onMarketplaceChange(event: MatButtonToggleChange): void {

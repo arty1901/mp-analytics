@@ -478,6 +478,7 @@
       "grid-kpi-min": { "$value": "10.625rem", "$type": "dimension" },
       "grid-kpi-min-compact": { "$value": "10rem", "$type": "dimension" },
       "grid-filter-min": { "$value": "9.375rem", "$type": "dimension" },
+      "filter-field-max": { "$value": "20rem", "$type": "dimension" },
       "grid-links-min": { "$value": "13.75rem", "$type": "dimension" },
       "grid-alert-form-min": { "$value": "12.5rem", "$type": "dimension" },
       "grid-period-min": { "$value": "9.375rem", "$type": "dimension" },
@@ -528,6 +529,14 @@
       "danger-bg": { "$value": "var(--color-danger)", "$type": "color" },
       "danger-fg": { "$value": "var(--color-on-danger)", "$type": "color" },
       "danger-border": { "$value": "var(--color-danger)", "$type": "color" },
+      "danger-hover-bg": {
+        "$value": "color-mix(in srgb, var(--color-danger) 88%, var(--color-text))",
+        "$type": "color"
+      },
+      "danger-active-bg": {
+        "$value": "color-mix(in srgb, var(--color-danger) 78%, var(--color-text))",
+        "$type": "color"
+      },
       "min-height": { "$value": "var(--size-touch-target)", "$type": "dimension" },
       "font": { "$value": "var(--type-button)", "$type": "font" }
     },
@@ -682,6 +691,10 @@
     },
     "chip": {
       "bg": { "$value": "var(--color-accent-soft)", "$type": "color" },
+      "hover-bg": {
+        "$value": "color-mix(in srgb, var(--color-accent) 7%, transparent)",
+        "$type": "color"
+      },
       "fg": { "$value": "var(--color-text)", "$type": "color" },
       "border": { "$value": "var(--color-border-strong)", "$type": "color" },
       "active-border": { "$value": "var(--color-accent)", "$type": "color" },

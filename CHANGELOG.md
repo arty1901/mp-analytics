@@ -500,6 +500,34 @@
 
 ### Changed
 
+- По итогам UI-ревью Playwright (P3): в «Себестоимости» нативный
+  `input[type=file]` с английским «Choose File / No file chosen» заменён
+  локализованной кнопкой `.costs-file-picker` и именем выбранного файла; в
+  «Настройках» формы Wildberries и Ozon обёрнуты в `<form>` (submit по
+  `Enter`), секретные поля получили `autocomplete="new-password"` и
+  username-поле для password-менеджеров; из `Permissions-Policy` в nginx
+  удалён устаревший `interest-cohort`; консоль браузера без verbose-
+  предупреждений; frontend — 248 тестов.
+- По итогам UI-ревью Playwright (P2): график перерисовывается при живой смене
+  системной темы вне Telegram (`TelegramService` слушает
+  `prefers-color-scheme`); поля дат получили доступные имена «Дата начала»/
+  «Дата окончания»; hover неактивного пресета периода использует
+  `--chip-hover-bg` и отличается от активного; невалидный период больше не
+  скрывает последнюю сводку, а ошибка вынесена отдельной строкой под
+  контролами; фильтры ограничены `--layout-filter-field-max` (320px), сетки
+  KPI и хаба избавлены от orphan-карточек (`dashboard-kpi-grid--seven`, 3
+  колонки хаба и KPI сводки на планшетах); «Финансы» показывают контекстное
+  пустое состояние с активными фильтрами и сбросом, блокируют экспорт без
+  данных; у SKU-фильтра появилась подсказка «Нажмите Enter, чтобы применить»;
+  frontend — 246 тестов.
+- По итогам UI-ревью Playwright (P1): исправлен hover заполненной
+  `.destructive-button` — добавлены компонентные токены
+  `--button-danger-hover-bg`/`--button-danger-active-bg`, hover больше не
+  применяет `danger-soft` к filled-кнопкам; `ScrollHintDirective` показывает
+  подсказку о горизонтальной прокрутке таблиц только при реальном
+  переполнении на всех ширинах, включая desktop; помощь импорта
+  себестоимости вынесена в `.costs-import-hint` и всегда видна; frontend —
+  242 теста.
 - Дизайн-система аналитических экранов (ADR 0018): добавлены трёхслойные
   токены `web/design-tokens.json` (primitive → semantic → component) и
   генератор `npm run tokens:generate` → `web/src/design-tokens.css`; светлая/
