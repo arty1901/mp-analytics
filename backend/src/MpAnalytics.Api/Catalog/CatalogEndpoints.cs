@@ -1,9 +1,11 @@
 using System.Security.Claims;
 using MpAnalytics.Api.Audit;
+using MpAnalytics.Api.Workspaces;
 using MpAnalytics.Contracts.Catalog;
 using MpAnalytics.Core.Audit;
 using MpAnalytics.Core.Auth;
 using MpAnalytics.Core.Catalog;
+using MpAnalytics.Core.Workspaces;
 
 namespace MpAnalytics.Api.Catalog;
 
@@ -23,15 +25,19 @@ public static partial class CatalogEndpoints
             .WithName("GetCatalogLinkHistory")
             .WithTags("Catalog");
         catalog.MapPost("/links", CreateLinkAsync)
+            .RequireWorkspaceRole(WorkspaceRole.Editor)
             .WithName("CreateCatalogLink")
             .WithTags("Catalog");
         catalog.MapPost("/links/{linkId:guid}/confirm", ConfirmLinkAsync)
+            .RequireWorkspaceRole(WorkspaceRole.Editor)
             .WithName("ConfirmCatalogLink")
             .WithTags("Catalog");
         catalog.MapDelete("/links/{linkId:guid}", UnlinkAsync)
+            .RequireWorkspaceRole(WorkspaceRole.Editor)
             .WithName("UnlinkCatalogLink")
             .WithTags("Catalog");
         catalog.MapPost("/auto-match", AutoMatchAsync)
+            .RequireWorkspaceRole(WorkspaceRole.Editor)
             .WithName("AutoMatchCatalog")
             .WithTags("Catalog");
         catalog.MapGet("/unmatched", GetUnmatchedAsync)

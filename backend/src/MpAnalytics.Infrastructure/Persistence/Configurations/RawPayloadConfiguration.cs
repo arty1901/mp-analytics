@@ -43,7 +43,7 @@ public sealed class RawPayloadConfiguration : IEntityTypeConfiguration<RawPayloa
         builder.HasOne<Account>()
             .WithMany()
             .HasForeignKey(payload => payload.AccountId)
-            .OnDelete(DeleteBehavior.Restrict);
+            .OnDelete(DeleteBehavior.Cascade);
         builder.HasOne<SyncRun>()
             .WithMany()
             .HasForeignKey(payload => payload.SyncRunId)

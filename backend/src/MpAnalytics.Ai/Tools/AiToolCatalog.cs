@@ -7,6 +7,7 @@ using MpAnalytics.Core.Reports;
 namespace MpAnalytics.Ai.Tools;
 
 internal sealed record AiSessionContext(
+    Guid WorkspaceId,
     Guid UserId,
     long? NotifyChatId,
     DateOnly From,

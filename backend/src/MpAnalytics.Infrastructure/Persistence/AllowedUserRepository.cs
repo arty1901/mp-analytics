@@ -14,6 +14,22 @@ public sealed class AllowedUserRepository(AppDbContext dbContext) : IAllowlistRe
             .OrderBy(user => user.Username)
             .ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<AllowedUser>> ListActiveTelegramRecipientsAsync(
+        Guid workspaceId,
+        CancellationToken cancellationToken)
+        => await (
+                from member in dbContext.WorkspaceMembers.AsNoTracking()
+                join user in dbContext.AllowedUsers.AsNoTracking()
+                    on member.UserId equals user.Id
+                where member.WorkspaceId == workspaceId
+                    && user.IsActive
+                    && user.TelegramUserId != null
+                    && dbContext.Workspaces.Any(workspace =>
+                        workspace.Id == workspaceId && workspace.DeletedAt == null)
+                orderby user.Username
+                select user)
+            .ToListAsync(cancellationToken);
+
     public Task<AllowedUser?> FindByIdAsync(
         Guid id,
         CancellationToken cancellationToken)
@@ -71,6 +87,22 @@ public sealed class AllowedUserRepository(AppDbContext dbContext) : IAllowlistRe
                     candidate => candidate.TelegramUserId == telegramUserId,
                     cancellationToken);
         }
+    }
+
+    public async Task<bool> RevokeTokensAsync(
+        Guid userId,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        var updatedAt = now.ToUniversalTime();
+        var affected = await dbContext.AllowedUsers
+            .Where(user => user.Id == userId)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(user => user.TokenVersion, user => user.TokenVersion + 1)
+                    .SetProperty(user => user.UpdatedAt, updatedAt),
+                cancellationToken);
+        return affected > 0;
     }
 
     public async Task<AllowedUser> GetOrCreateAsync(

@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using MpAnalytics.Core.Ai;
+using MpAnalytics.Core.Workspaces;
 
 namespace MpAnalytics.Infrastructure.Persistence.Configurations;
 
@@ -13,6 +14,9 @@ public sealed class AiUsageRecordConfiguration : IEntityTypeConfiguration<AiUsag
         builder.Property(usage => usage.Id)
             .HasColumnName("id")
             .ValueGeneratedNever();
+        builder.Property(usage => usage.WorkspaceId)
+            .HasColumnName("workspace_id")
+            .IsRequired();
         builder.Property(usage => usage.UserId)
             .HasColumnName("user_id")
             .IsRequired();
@@ -37,8 +41,12 @@ public sealed class AiUsageRecordConfiguration : IEntityTypeConfiguration<AiUsag
             .HasColumnType("timestamptz")
             .IsRequired();
 
-        builder.HasIndex(usage => new { usage.UserId, usage.UsageDate })
-            .IsUnique()
-            .HasDatabaseName("ux_ai_usage_user_date");
+        builder.HasOne<Workspace>()
+    .WithMany()
+    .HasForeignKey(usage => usage.WorkspaceId)
+    .OnDelete(DeleteBehavior.Cascade);
+        builder.HasIndex(usage => new { usage.WorkspaceId, usage.UserId, usage.UsageDate })
+                    .IsUnique()
+                    .HasDatabaseName("ux_ai_usage_workspace_user_date");
     }
 }

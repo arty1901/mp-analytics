@@ -9,6 +9,7 @@ using MpAnalytics.Core.Bot;
 using MpAnalytics.Core.Reports;
 using MpAnalytics.Core.Storage;
 using MpAnalytics.Core.Sync;
+using MpAnalytics.Core.Workspaces;
 using MpAnalytics.Infrastructure.Persistence;
 using MpAnalytics.IntegrationTests.Bot;
 
@@ -169,6 +170,7 @@ public sealed class QueueWorkerTests(ApiFactory factory)
     public async Task ReportBackgroundWorker_OnShutdown_FailsPendingJobs()
     {
         var now = DateTimeOffset.UtcNow;
+        var workspaceId = await TestWorkspaces.GetDevWorkspaceIdAsync(factory);
         var jobs = new[]
         {
             ReportJob.Create(
@@ -178,7 +180,8 @@ public sealed class QueueWorkerTests(ApiFactory factory)
                 new DateOnly(2026, 12, 7),
                 null,
                 null,
-                now),
+                now,
+                workspaceId: workspaceId),
             ReportJob.Create(
                 ReportJob.SummaryType,
                 null,
@@ -186,7 +189,8 @@ public sealed class QueueWorkerTests(ApiFactory factory)
                 new DateOnly(2026, 12, 14),
                 null,
                 null,
-                now),
+                now,
+                workspaceId: workspaceId),
         };
         await using (var scope = factory.Services.CreateAsyncScope())
         {
@@ -242,6 +246,7 @@ public sealed class QueueWorkerTests(ApiFactory factory)
         BotTestApi.ResetTelegramApi(factory.TelegramApi);
         BotTestApi.MapSuccess(factory.TelegramApi, chatId);
         var now = DateTimeOffset.UtcNow;
+        var workspaceId = await TestWorkspaces.GetDevWorkspaceIdAsync(factory);
         var job = ReportJob.Create(
             ReportJob.SummaryType,
             null,
@@ -249,9 +254,10 @@ public sealed class QueueWorkerTests(ApiFactory factory)
             new DateOnly(2026, 12, 7),
             null,
             chatId,
-            now);
+            now,
+            workspaceId: workspaceId);
         job.Start(now);
-        var objectKey = $"reports/test/{job.Id}.xlsx";
+        var objectKey = $"workspaces/{workspaceId:D}/reports/test/{job.Id}.xlsx";
         job.Complete(objectKey, "report.xlsx", 3, now.AddDays(30), now);
         var storage = factory.Services.GetRequiredService<IFileStorage>();
         await storage.PutAsync(objectKey, new byte[] { 1, 2, 3 }, "application/octet-stream", CancellationToken.None);
@@ -299,6 +305,7 @@ public sealed class QueueWorkerTests(ApiFactory factory)
     public async Task ReportProcessor_RealDatabase_FailsJobWithInvalidType()
     {
         var now = DateTimeOffset.UtcNow;
+        var workspaceId = await TestWorkspaces.GetDevWorkspaceIdAsync(factory);
         var job = ReportJob.Create(
             "bogus",
             null,
@@ -306,7 +313,8 @@ public sealed class QueueWorkerTests(ApiFactory factory)
             new DateOnly(2026, 12, 7),
             null,
             null,
-            now);
+            now,
+            workspaceId: workspaceId);
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -318,6 +326,8 @@ public sealed class QueueWorkerTests(ApiFactory factory)
         {
             await using (var scope = factory.Services.CreateAsyncScope())
             {
+                scope.ServiceProvider.GetRequiredService<IWorkspaceContext>()
+                    .EnterSystem(workspaceId);
                 var processor = scope.ServiceProvider.GetRequiredService<ReportProcessor>();
                 var result = await processor.ProcessAsync(job.Id, CancellationToken.None);
                 Assert.Equal(ReportExecutionStatus.Failed, result.Status);
@@ -349,8 +359,10 @@ public sealed class QueueWorkerTests(ApiFactory factory)
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var workspaceId = await TestWorkspaces.GetDevWorkspaceIdAsync(factory);
             var accounts = await db.Accounts
-                .Where(account => account.Name == Account.DefaultName)
+                .Where(account =>
+                    account.WorkspaceId == workspaceId && account.Name == Account.DefaultName)
                 .ToListAsync();
             var wbAccount = accounts.Single(account => account.Marketplace == Marketplace.Wb);
             var ozonAccount = accounts.Single(account => account.Marketplace == Marketplace.Ozon);

@@ -1319,7 +1319,8 @@ internal sealed class AiToolSession
                 to,
                 context.UserId,
                 context.NotifyChatId,
-                AuditSource: "ai"),
+                AuditSource: "ai",
+                WorkspaceId: context.WorkspaceId),
             cancellationToken);
         if (result.Status == ReportCreateStatus.Created && result.Job is not null)
         {

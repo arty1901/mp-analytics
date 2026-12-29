@@ -68,7 +68,9 @@ public sealed class ReportEndpointsTests(ApiFactory factory)
         Assert.Equal(devUserId, created.GetProperty("requestedBy").GetGuid());
 
         var report = await WaitForReportAsync(client, reportId);
-        Assert.Equal("succeeded", report.GetProperty("status").GetString());
+        Assert.True(
+            report.GetProperty("status").GetString() == "succeeded",
+            $"Report failed: {report.GetProperty("error")}");
         Assert.Equal($"report-summary-{FormatDate(from)}_{FormatDate(today)}.xlsx", report.GetProperty("fileName").GetString());
         Assert.True(report.GetProperty("sizeBytes").GetInt64() > 0);
         Assert.NotEqual(JsonValueKind.Null, report.GetProperty("startedAt").ValueKind);
@@ -364,7 +366,9 @@ public sealed class ReportEndpointsTests(ApiFactory factory)
         using var postDocument = JsonDocument.Parse(await postResponse.Content.ReadAsStringAsync());
         var reportId = postDocument.RootElement.GetProperty("id").GetGuid();
         var report = await WaitForReportAsync(client, reportId);
-        Assert.Equal("succeeded", report.GetProperty("status").GetString());
+        Assert.True(
+            report.GetProperty("status").GetString() == "succeeded",
+            $"Report failed: {report.GetProperty("error")}");
         Assert.Equal("wb", report.GetProperty("marketplace").GetString());
         Assert.Equal(
             "report-summary-2026-01-01_2026-01-02-wb.xlsx",
@@ -417,10 +421,11 @@ public sealed class ReportEndpointsTests(ApiFactory factory)
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var queued = ReportJob.Create("summary", null, new DateOnly(2026, 1, 1), new DateOnly(2026, 1, 2), null, null, now);
-            var running = ReportJob.Create("summary", null, new DateOnly(2026, 1, 1), new DateOnly(2026, 1, 2), null, null, now);
+            var workspaceId = await TestWorkspaces.GetDevWorkspaceIdAsync(factory);
+            var queued = ReportJob.Create("summary", null, new DateOnly(2026, 1, 1), new DateOnly(2026, 1, 2), null, null, now, workspaceId: workspaceId);
+            var running = ReportJob.Create("summary", null, new DateOnly(2026, 1, 1), new DateOnly(2026, 1, 2), null, null, now, workspaceId: workspaceId);
             running.Start(now);
-            var succeeded = ReportJob.Create("summary", null, new DateOnly(2026, 1, 1), new DateOnly(2026, 1, 2), null, null, now);
+            var succeeded = ReportJob.Create("summary", null, new DateOnly(2026, 1, 1), new DateOnly(2026, 1, 2), null, null, now, workspaceId: workspaceId);
             succeeded.Start(now);
             succeeded.Complete("reports/test/s.xlsx", "s.xlsx", 1, now.AddDays(30), now);
             db.ReportJobs.AddRange(queued, running, succeeded);

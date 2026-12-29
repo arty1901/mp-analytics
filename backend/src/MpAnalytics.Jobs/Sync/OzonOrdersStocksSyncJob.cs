@@ -10,24 +10,27 @@ public sealed partial class OzonOrdersStocksSyncJob(
     IServiceScopeFactory scopeFactory,
     ILogger<OzonOrdersStocksSyncJob> logger) : IJob
 {
-    public async Task Execute(IJobExecutionContext context)
-    {
-        await using var scope = scopeFactory.CreateAsyncScope();
-        var runner = scope.ServiceProvider.GetRequiredService<IOzonSyncRunner>();
-        var result = await runner.RunNowAsync(
-            SyncRunType.OrdersStocks,
-            SyncTrigger.Scheduled,
-            context.CancellationToken);
+    public Task Execute(IJobExecutionContext context)
+        => WorkspaceJobScope.ForEachActiveWorkspaceAsync(
+            scopeFactory,
+            async (services, _, cancellationToken) =>
+            {
+                var runner = services.GetRequiredService<IOzonSyncRunner>();
+                var result = await runner.RunNowAsync(
+                    SyncRunType.OrdersStocks,
+                    SyncTrigger.Scheduled,
+                    cancellationToken);
 
-        if (result.Status == SyncStartStatus.Started)
-        {
-            LogCompleted(logger, result.Run?.Id);
-        }
-        else
-        {
-            LogSkipped(logger, result.Status);
-        }
-    }
+                if (result.Status == SyncStartStatus.Started)
+                {
+                    LogCompleted(logger, result.Run?.Id);
+                }
+                else
+                {
+                    LogSkipped(logger, result.Status);
+                }
+            },
+            context.CancellationToken);
 
     [LoggerMessage(EventId = 2048, Level = LogLevel.Information,
         Message = "Scheduled Ozon orders/stocks sync finished for run {RunId}")]

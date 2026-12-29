@@ -6,6 +6,7 @@ import { of } from 'rxjs';
 import { vi } from 'vitest';
 import type { SyncStatusResponse } from '../../core/api/api.models';
 import { TokenStore } from '../../core/auth/token-store';
+import { WorkspaceStore } from '../../core/workspace/workspace-store';
 import {
   PREFERENCES_STORAGE_KEY,
   PreferencesService,
@@ -80,6 +81,10 @@ describe('SettingsPage', () => {
       expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
       user: { id: 'u1', username: 'dev', telegramUserId: 42 },
     });
+    TestBed.inject(WorkspaceStore).set(
+      [{ workspaceId: 'ws-1', name: 'Тестовое пространство', role: 'owner' }],
+      'ws-1',
+    );
   });
 
   afterEach(() => {
@@ -765,12 +770,25 @@ describe('SettingsPage', () => {
       expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
       user: { id: 'u1', username: 'dev', telegramUserId: 42 },
     });
+    TestBed.inject(WorkspaceStore).set(
+      [{ workspaceId: 'ws-1', name: 'Тестовое пространство', role: 'owner' }],
+      'ws-1',
+    );
 
     const fixture = TestBed.createComponent(SettingsPage);
     fixture.detectChanges();
     flushInitial({
       wb: { configured: true, isActive: true, updatedAt: '2026-12-27T10:00:00Z' },
     });
+    http.expectOne('/api/v1/workspaces/ws-1/members').flush([
+      {
+        userId: 'u1',
+        username: 'dev',
+        role: 'owner',
+        isActive: true,
+        joinedAt: '2026-12-27T10:00:00Z',
+      },
+    ]);
     fixture.detectChanges();
     const element = fixture.nativeElement as HTMLElement;
 

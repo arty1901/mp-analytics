@@ -106,8 +106,10 @@ internal static class OzonTestApi
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var workspaceId = await TestWorkspaces.GetDevWorkspaceIdAsync(factory);
         var account = await db.Accounts.SingleAsync(candidate =>
-            candidate.Marketplace == Marketplace.Ozon
+            candidate.WorkspaceId == workspaceId
+            && candidate.Marketplace == Marketplace.Ozon
             && candidate.Name == Account.DefaultName);
         await db.RawPayloads
             .Where(payload => payload.AccountId == account.Id)

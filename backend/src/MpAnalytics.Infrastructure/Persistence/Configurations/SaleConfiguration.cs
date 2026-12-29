@@ -97,11 +97,11 @@ public sealed class SaleConfiguration : IEntityTypeConfiguration<Sale>
         builder.HasOne<Account>()
             .WithMany()
             .HasForeignKey(sale => sale.AccountId)
-            .OnDelete(DeleteBehavior.Restrict);
+            .OnDelete(DeleteBehavior.Cascade);
         builder.HasOne<Product>()
             .WithMany()
             .HasForeignKey(sale => sale.ProductId)
-            .OnDelete(DeleteBehavior.Restrict);
+            .OnDelete(DeleteBehavior.Cascade);
         builder.HasIndex(sale => new { sale.AccountId, sale.ExternalId })
             .IsUnique()
             .HasDatabaseName("ux_sales_account_external");

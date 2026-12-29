@@ -1,11 +1,13 @@
 using System.Security.Claims;
 using Microsoft.Extensions.Options;
 using MpAnalytics.Api.Sync;
+using MpAnalytics.Api.Workspaces;
 using MpAnalytics.Contracts.Ai;
 using MpAnalytics.Core.Accounts;
 using MpAnalytics.Core.Ai;
 using MpAnalytics.Core.Auth;
 using MpAnalytics.Core.Metrics;
+using MpAnalytics.Core.Workspaces;
 
 namespace MpAnalytics.Api.Ai;
 
@@ -18,6 +20,7 @@ public static partial class AiEndpoints
         var ai = group.MapGroup("/ai").RequireAuthorization();
 
         ai.MapPost("/ask", AskAsync)
+            .RequireWorkspaceRole(WorkspaceRole.Editor)
             .WithName("AskAi")
             .WithTags("AI");
 
@@ -28,6 +31,7 @@ public static partial class AiEndpoints
         AskAiRequest? request,
         ClaimsPrincipal principal,
         IAiAssistant assistant,
+        IWorkspaceContext workspaceContext,
         IOptions<AiOptions> options,
         TimeProvider timeProvider,
         ILogger<AiLogCategory> logger,
@@ -39,6 +43,14 @@ public static partial class AiEndpoints
             return Results.Problem(
                 statusCode: StatusCodes.Status401Unauthorized,
                 title: "Требуется авторизация");
+        }
+
+        if (!workspaceContext.IsScoped || workspaceContext.WorkspaceId is not { } workspaceId)
+        {
+            return Results.Problem(
+                statusCode: StatusCodes.Status400BadRequest,
+                title: "Не указано рабочее пространство",
+                extensions: new Dictionary<string, object?> { ["code"] = "workspace_required" });
         }
 
         if (request is null)
@@ -96,6 +108,7 @@ public static partial class AiEndpoints
 
         var result = await assistant.AskAsync(
             new AiAskCommand(
+                workspaceId,
                 userId.Value,
                 question,
                 context,

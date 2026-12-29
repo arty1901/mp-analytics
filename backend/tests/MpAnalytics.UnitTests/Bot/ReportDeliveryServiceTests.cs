@@ -6,6 +6,7 @@ namespace MpAnalytics.UnitTests.Bot;
 
 public sealed class ReportDeliveryServiceTests
 {
+    private static readonly Guid WorkspaceId = Guid.Parse("018f6b8e-2f5b-7c34-9c2e-2d3c4b5a6978");
     private const long ChatId = 777L;
     private const string ObjectKey = "reports/2026/12/report.xlsx";
     private const string FileName = "report-summary-2026-12-01_2026-12-07.xlsx";
@@ -52,10 +53,10 @@ public sealed class ReportDeliveryServiceTests
         var message = Assert.Single(context.Messenger.Messages);
         Assert.Equal(ChatId, message.ChatId);
         Assert.Contains("Отчёт за 01.12.2026 – 07.12.2026: ", message.Text);
-        Assert.Contains($"https://storage.test/{ObjectKey}?ttl=3600", message.Text);
+        Assert.Contains($"https://storage.test/{ObjectKey}?ttl=300", message.Text);
         var presigned = Assert.Single(context.Storage.PresignedRequests);
         Assert.Equal(ObjectKey, presigned.Key);
-        Assert.Equal(TimeSpan.FromHours(1), presigned.Ttl);
+        Assert.Equal(TimeSpan.FromMinutes(5), presigned.Ttl);
         Assert.Equal(Now, job.DeliveredAt);
         Assert.Null(job.DeliveryError);
         Assert.Equal(1, context.Repository.SaveChangesCalls);
@@ -89,7 +90,7 @@ public sealed class ReportDeliveryServiceTests
         Assert.Equal(ReportDeliveryOutcome.DeliveredLink, outcome);
         Assert.Empty(context.Messenger.Documents);
         var message = Assert.Single(context.Messenger.Messages);
-        Assert.Contains($"https://storage.test/{ObjectKey}?ttl=3600", message.Text);
+        Assert.Contains($"https://storage.test/{ObjectKey}?ttl=300", message.Text);
         Assert.Equal(Now, job.DeliveredAt);
         Assert.Null(job.DeliveryError);
     }
@@ -124,7 +125,7 @@ public sealed class ReportDeliveryServiceTests
             To,
             Guid.NewGuid(),
             ChatId,
-            Now);
+            Now, workspaceId: WorkspaceId);
         var withoutChat = CreateSucceededJob(notifyChatId: null);
 
         var queuedOutcome = await context.Service.DeliverAsync(queued, new byte[] { 1 }, CancellationToken.None);
@@ -149,7 +150,7 @@ public sealed class ReportDeliveryServiceTests
             To,
             Guid.NewGuid(),
             notifyChatId,
-            Now);
+            Now, workspaceId: WorkspaceId);
         job.Start(Now);
         job.Complete(ObjectKey, FileName, 4, Now.AddDays(30), Now);
         return job;

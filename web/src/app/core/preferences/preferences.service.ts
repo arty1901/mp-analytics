@@ -16,6 +16,10 @@ export interface UserPreferences {
 
 export const PREFERENCES_STORAGE_KEY = 'mp-analytics.preferences.v1';
 
+export function preferencesStorageKey(workspaceId: string | null = null): string {
+  return workspaceId ? `${PREFERENCES_STORAGE_KEY}.${workspaceId}` : PREFERENCES_STORAGE_KEY;
+}
+
 export const DEFAULT_PREFERENCES: UserPreferences = {
   theme: 'system',
   density: 'standard',
@@ -33,9 +37,15 @@ export class PreferencesService {
   readonly sidebarCollapsed = signal(DEFAULT_PREFERENCES.sidebarCollapsed);
   readonly numberFormat = signal<NumberFormatPreference>(DEFAULT_PREFERENCES.numberFormat);
   readonly dateFormat = signal<DateFormatPreference>(DEFAULT_PREFERENCES.dateFormat);
+  private workspaceId: string | null = null;
 
   constructor() {
-    this.applySettings(loadPreferences());
+    this.applySettings(loadPreferences(preferencesStorageKey()));
+  }
+
+  useWorkspace(workspaceId: string | null): void {
+    this.workspaceId = workspaceId;
+    this.applySettings(loadPreferences(preferencesStorageKey(workspaceId)));
   }
 
   update(patch: Partial<UserPreferences>): void {
@@ -66,7 +76,7 @@ export class PreferencesService {
     this.numberFormat.set(DEFAULT_PREFERENCES.numberFormat);
     this.dateFormat.set(DEFAULT_PREFERENCES.dateFormat);
     try {
-      localStorage.removeItem(PREFERENCES_STORAGE_KEY);
+      localStorage.removeItem(preferencesStorageKey(this.workspaceId));
     } catch {
       // Storage may be unavailable in private mode; defaults still apply.
     }
@@ -85,7 +95,7 @@ export class PreferencesService {
   private persist(): void {
     try {
       localStorage.setItem(
-        PREFERENCES_STORAGE_KEY,
+        preferencesStorageKey(this.workspaceId),
         JSON.stringify({
           theme: this.theme(),
           density: this.density(),
@@ -124,9 +134,9 @@ export class PreferencesService {
   }
 }
 
-function loadPreferences(): UserPreferences {
+function loadPreferences(storageKey: string): UserPreferences {
   try {
-    const raw = localStorage.getItem(PREFERENCES_STORAGE_KEY);
+    const raw = localStorage.getItem(storageKey);
     if (!raw) {
       return DEFAULT_PREFERENCES;
     }

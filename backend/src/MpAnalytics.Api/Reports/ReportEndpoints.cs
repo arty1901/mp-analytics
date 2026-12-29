@@ -1,10 +1,12 @@
 using System.Security.Claims;
 using MpAnalytics.Api.Sync;
+using MpAnalytics.Api.Workspaces;
 using MpAnalytics.Contracts.Reports;
 using MpAnalytics.Core.Accounts;
 using MpAnalytics.Core.Auth;
 using MpAnalytics.Core.Metrics;
 using MpAnalytics.Core.Reports;
+using MpAnalytics.Core.Workspaces;
 
 namespace MpAnalytics.Api.Reports;
 
@@ -17,6 +19,7 @@ public static partial class ReportEndpoints
         var reports = group.MapGroup("/reports").RequireAuthorization();
 
         reports.MapPost("/", CreateReportAsync)
+            .RequireWorkspaceRole(WorkspaceRole.Editor)
             .WithName("CreateReport")
             .WithTags("Reports");
         reports.MapGet("/", ListReportsAsync)
@@ -34,10 +37,19 @@ public static partial class ReportEndpoints
         ClaimsPrincipal principal,
         HttpContext httpContext,
         ReportService reportService,
+        IWorkspaceContext workspaceContext,
         TimeProvider timeProvider,
         ILogger<ReportLogCategory> logger,
         CancellationToken cancellationToken)
     {
+        if (!workspaceContext.IsScoped || workspaceContext.WorkspaceId is not { } workspaceId)
+        {
+            return Results.Problem(
+                statusCode: StatusCodes.Status400BadRequest,
+                title: "Не указано рабочее пространство",
+                extensions: new Dictionary<string, object?> { ["code"] = "workspace_required" });
+        }
+
         var today = MoscowTime.Today(timeProvider.GetUtcNow());
         var toDate = today;
         if (!string.IsNullOrWhiteSpace(request?.DateTo)
@@ -100,7 +112,8 @@ public static partial class ReportEndpoints
                 request?.Warehouse,
                 request?.Campaign,
                 CorrelationId: httpContext.TraceIdentifier,
-                AuditSource: "api"),
+                AuditSource: "api",
+                WorkspaceId: workspaceId),
             cancellationToken);
         switch (result.Status)
         {
@@ -131,6 +144,11 @@ public static partial class ReportEndpoints
                 return Results.Problem(
                     statusCode: StatusCodes.Status503ServiceUnavailable,
                     title: "Очередь отчётов недоступна");
+            case ReportCreateStatus.WorkspaceRequired:
+                return Results.Problem(
+                    statusCode: StatusCodes.Status400BadRequest,
+                    title: "Не указано рабочее пространство",
+                    extensions: new Dictionary<string, object?> { ["code"] = "workspace_required" });
             default:
                 return Results.Problem(
                     statusCode: StatusCodes.Status400BadRequest,

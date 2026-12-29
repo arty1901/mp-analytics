@@ -8,6 +8,7 @@ using MpAnalytics.Core.Catalog;
 using MpAnalytics.Core.Costs;
 using MpAnalytics.Core.Orders;
 using MpAnalytics.Core.Sales;
+using MpAnalytics.Core.Workspaces;
 using MpAnalytics.Infrastructure.Persistence;
 using MpAnalytics.IntegrationTests.Ozon;
 
@@ -431,8 +432,10 @@ public sealed class AdvancedDashboardEndpointsTests(ApiFactory factory)
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var now = DateTimeOffset.UtcNow;
-        var wbAccount = Account.Create(Marketplace.Wb, $"adv-wb-{suffix}", now);
-        var ozonAccount = Account.Create(Marketplace.Ozon, $"adv-ozon-{suffix}", now);
+        var workspaceId = await TestWorkspaces.GetDevWorkspaceIdAsync(factory);
+        scope.ServiceProvider.GetRequiredService<IWorkspaceContext>().EnterSystem(workspaceId);
+        var wbAccount = Account.Create(Marketplace.Wb, $"adv-wb-{suffix}", now, workspaceId: workspaceId);
+        var ozonAccount = Account.Create(Marketplace.Ozon, $"adv-ozon-{suffix}", now, workspaceId: workspaceId);
         db.Accounts.AddRange(wbAccount, ozonAccount);
 
         var wbProduct = Product.Create(

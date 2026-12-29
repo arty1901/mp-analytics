@@ -5,6 +5,7 @@ namespace MpAnalytics.UnitTests.Reports;
 
 public sealed class ReportCleanupServiceTests
 {
+    private static readonly Guid WorkspaceId = Guid.Parse("018f6b8e-2f5b-7c34-9c2e-2d3c4b5a6978");
     private static readonly DateTimeOffset Now = new(2026, 12, 27, 10, 0, 0, TimeSpan.Zero);
     private static readonly DateOnly From = new(2026, 12, 1);
     private static readonly DateOnly To = new(2026, 12, 7);
@@ -83,7 +84,7 @@ public sealed class ReportCleanupServiceTests
     private static ReportJob CreateSucceeded(string objectKey, DateTimeOffset expiresAt)
     {
         var created = Now.AddDays(-10);
-        var job = ReportJob.Create("summary", null, From, To, null, null, created);
+        var job = ReportJob.Create("summary", null, From, To, null, null, created, workspaceId: WorkspaceId);
         job.Start(created);
         job.Complete(objectKey, "file.xlsx", 10, expiresAt, created);
         return job;

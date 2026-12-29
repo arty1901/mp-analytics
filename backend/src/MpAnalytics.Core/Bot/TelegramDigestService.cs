@@ -3,6 +3,7 @@ using MpAnalytics.Core.Ai;
 using MpAnalytics.Core.Auth;
 using MpAnalytics.Core.Metrics;
 using MpAnalytics.Core.Reports;
+using MpAnalytics.Core.Workspaces;
 
 namespace MpAnalytics.Core.Bot;
 
@@ -12,11 +13,15 @@ public sealed class TelegramDigestService(
     ReportService reportService,
     IWeeklyInsightsGenerator weeklyInsightsGenerator,
     ITelegramMessenger messenger,
+    IWorkspaceContext workspaceContext,
     TimeProvider timeProvider)
 {
     public async Task<int> SendDailyDigestAsync(CancellationToken cancellationToken)
     {
-        var recipients = await allowlistRepository.ListActiveWithTelegramUserIdAsync(cancellationToken);
+        var workspaceId = RequireWorkspaceId();
+        var recipients = await allowlistRepository.ListActiveTelegramRecipientsAsync(
+            workspaceId,
+            cancellationToken);
         if (recipients.Count == 0)
         {
             return 0;
@@ -52,7 +57,10 @@ public sealed class TelegramDigestService(
 
     public async Task<int> ScheduleWeeklyReportsAsync(CancellationToken cancellationToken)
     {
-        var recipients = await allowlistRepository.ListActiveWithTelegramUserIdAsync(cancellationToken);
+        var workspaceId = RequireWorkspaceId();
+        var recipients = await allowlistRepository.ListActiveTelegramRecipientsAsync(
+            workspaceId,
+            cancellationToken);
         if (recipients.Count == 0)
         {
             return 0;
@@ -81,7 +89,8 @@ public sealed class TelegramDigestService(
                         to,
                         user.Id,
                         NotifyChatId: chatId,
-                        AuditSource: "digest"),
+                        AuditSource: "digest",
+                        WorkspaceId: workspaceId),
                     cancellationToken);
                 if (result.Status == ReportCreateStatus.Created)
                 {
@@ -94,11 +103,12 @@ public sealed class TelegramDigestService(
             }
         }
 
-        await SendWeeklyDigestAsync(recipients, from, to, cancellationToken);
+        await SendWeeklyDigestAsync(workspaceId, recipients, from, to, cancellationToken);
         return created;
     }
 
     private async Task SendWeeklyDigestAsync(
+        Guid workspaceId,
         IReadOnlyList<AllowedUser> recipients,
         DateOnly from,
         DateOnly to,
@@ -122,6 +132,7 @@ public sealed class TelegramDigestService(
         try
         {
             var insight = await weeklyInsightsGenerator.GenerateWeeklyInsightsAsync(
+                workspaceId,
                 from,
                 to,
                 cancellationToken);
@@ -154,6 +165,19 @@ public sealed class TelegramDigestService(
                 // One failed recipient must not stop the digest for others.
             }
         }
+    }
+
+    private Guid RequireWorkspaceId()
+    {
+        if (!workspaceContext.IsScoped
+            || workspaceContext.WorkspaceId is not { } workspaceId
+            || workspaceId == Guid.Empty)
+        {
+            throw new InvalidOperationException(
+                "Workspace context is required for Telegram digest operations.");
+        }
+
+        return workspaceId;
     }
 
     private static string FormatDate(DateOnly date)

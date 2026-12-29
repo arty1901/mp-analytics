@@ -32,14 +32,6 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamptz")
                         .HasColumnName("created_at");
 
-                    b.Property<DateTimeOffset?>("CredentialsUpdatedAt")
-                        .HasColumnType("timestamptz")
-                        .HasColumnName("credentials_updated_at");
-
-                    b.Property<string>("EncryptedCredentials")
-                        .HasColumnType("text")
-                        .HasColumnName("encrypted_credentials");
-
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean")
                         .HasColumnName("is_active");
@@ -60,11 +52,15 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamptz")
                         .HasColumnName("updated_at");
 
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
                     b.HasKey("Id");
 
-                    b.HasIndex("Marketplace", "Name")
+                    b.HasIndex("WorkspaceId", "Marketplace", "Name")
                         .IsUnique()
-                        .HasDatabaseName("ux_accounts_marketplace_name");
+                        .HasDatabaseName("ux_accounts_workspace_marketplace_name");
 
                     b.ToTable("accounts", (string)null);
                 });
@@ -232,13 +228,17 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("user_id");
 
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
                     b.HasKey("Id");
 
-                    b.HasIndex("CreatedAt")
-                        .HasDatabaseName("ix_ai_messages_created_at");
+                    b.HasIndex("WorkspaceId", "CreatedAt")
+                        .HasDatabaseName("ix_ai_messages_workspace_created_at");
 
-                    b.HasIndex("UserId", "CreatedAt")
-                        .HasDatabaseName("ix_ai_messages_user_created_at");
+                    b.HasIndex("WorkspaceId", "UserId", "CreatedAt")
+                        .HasDatabaseName("ix_ai_messages_workspace_user_created_at");
 
                     b.ToTable("ai_messages", (string)null);
                 });
@@ -277,11 +277,15 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("user_id");
 
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
                     b.HasKey("Id");
 
-                    b.HasIndex("UserId", "UsageDate")
+                    b.HasIndex("WorkspaceId", "UserId", "UsageDate")
                         .IsUnique()
-                        .HasDatabaseName("ux_ai_usage_user_date");
+                        .HasDatabaseName("ux_ai_usage_workspace_user_date");
 
                     b.ToTable("ai_usage", (string)null);
                 });
@@ -350,16 +354,22 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(32)")
                         .HasColumnName("type");
 
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
                     b.HasKey("Id");
 
-                    b.HasIndex("TriggeredAt")
-                        .HasDatabaseName("ix_alerts_triggered_at");
+                    b.HasIndex("RuleId");
 
-                    b.HasIndex("RuleId", "TriggeredAt")
-                        .HasDatabaseName("ix_alerts_rule_triggered");
+                    b.HasIndex("WorkspaceId", "TriggeredAt")
+                        .HasDatabaseName("ix_alerts_workspace_triggered_at");
 
-                    b.HasIndex("Type", "TriggeredAt")
-                        .HasDatabaseName("ix_alerts_type_triggered");
+                    b.HasIndex("WorkspaceId", "RuleId", "TriggeredAt")
+                        .HasDatabaseName("ix_alerts_workspace_rule_triggered");
+
+                    b.HasIndex("WorkspaceId", "Type", "TriggeredAt")
+                        .HasDatabaseName("ix_alerts_workspace_type_triggered");
 
                     b.ToTable("alerts", (string)null);
                 });
@@ -423,10 +433,14 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("window_days");
 
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
                     b.HasKey("Id");
 
-                    b.HasIndex("IsEnabled", "Type")
-                        .HasDatabaseName("ix_alert_rules_enabled_type");
+                    b.HasIndex("WorkspaceId", "IsEnabled", "Type")
+                        .HasDatabaseName("ix_alert_rules_workspace_enabled_type");
 
                     b.ToTable("alert_rules", (string)null);
                 });
@@ -1101,6 +1115,15 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamptz")
                         .HasColumnName("occurred_at");
 
+                    b.Property<Guid?>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.Property<string>("WorkspaceName")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("workspace_name");
+
                     b.HasKey("Id");
 
                     b.HasIndex("ActorUserId")
@@ -1108,6 +1131,9 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("OccurredAt")
                         .HasDatabaseName("ix_audit_log_occurred_at");
+
+                    b.HasIndex("WorkspaceId", "OccurredAt")
+                        .HasDatabaseName("ix_audit_log_workspace_occurred_at");
 
                     b.ToTable("audit_log", (string)null);
                 });
@@ -1130,6 +1156,12 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
                         .IsConcurrencyToken()
                         .HasColumnType("bigint")
                         .HasColumnName("telegram_user_id");
+
+                    b.Property<int>("TokenVersion")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1)
+                        .HasColumnName("token_version");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamptz")
@@ -1313,17 +1345,25 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("wb_product_id");
 
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
                     b.HasKey("Id");
 
-                    b.HasIndex("OzonProductId")
+                    b.HasIndex("OzonProductId");
+
+                    b.HasIndex("WbProductId");
+
+                    b.HasIndex("WorkspaceId", "OzonProductId")
                         .IsUnique()
                         .HasDatabaseName("ux_product_links_active_ozon")
                         .HasFilter("status <> 'unlinked'");
 
-                    b.HasIndex("Status")
+                    b.HasIndex("WorkspaceId", "Status")
                         .HasDatabaseName("ix_product_links_status");
 
-                    b.HasIndex("WbProductId")
+                    b.HasIndex("WorkspaceId", "WbProductId")
                         .IsUnique()
                         .HasDatabaseName("ux_product_links_active_wb")
                         .HasFilter("status <> 'unlinked'");
@@ -1361,10 +1401,16 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(16)")
                         .HasColumnName("match_rule");
 
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
                     b.HasKey("Id");
 
-                    b.HasIndex("LinkId", "CreatedAt")
-                        .HasDatabaseName("ix_product_link_history_link_created");
+                    b.HasIndex("LinkId");
+
+                    b.HasIndex("WorkspaceId", "LinkId", "CreatedAt")
+                        .HasDatabaseName("ix_product_link_history_workspace_link_created");
 
                     b.ToTable("product_link_history", (string)null);
                 });
@@ -1456,11 +1502,15 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamptz")
                         .HasColumnName("updated_at");
 
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
                     b.HasKey("Id");
 
-                    b.HasIndex("Sku", "EffectiveFrom")
+                    b.HasIndex("WorkspaceId", "Sku", "EffectiveFrom")
                         .IsUnique()
-                        .HasDatabaseName("ux_cost_history_sku_effective");
+                        .HasDatabaseName("ux_cost_history_workspace_sku_effective");
 
                     b.ToTable("cost_history", (string)null);
                 });
@@ -1511,10 +1561,14 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("updated_count");
 
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
                     b.HasKey("Id");
 
-                    b.HasIndex("CreatedAt")
-                        .HasDatabaseName("ix_cost_imports_created_at");
+                    b.HasIndex("WorkspaceId", "CreatedAt")
+                        .HasDatabaseName("ix_cost_imports_workspace_created_at");
 
                     b.ToTable("cost_imports", (string)null);
                 });
@@ -1833,13 +1887,17 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(256)")
                         .HasColumnName("warehouse");
 
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
                     b.HasKey("Id");
 
-                    b.HasIndex("CreatedAt")
-                        .HasDatabaseName("ix_report_jobs_created_at");
+                    b.HasIndex("WorkspaceId", "CreatedAt")
+                        .HasDatabaseName("ix_report_jobs_workspace_created_at");
 
-                    b.HasIndex("Status", "ExpiresAt")
-                        .HasDatabaseName("ix_report_jobs_status_expires_at");
+                    b.HasIndex("WorkspaceId", "Status", "ExpiresAt")
+                        .HasDatabaseName("ix_report_jobs_workspace_status_expires_at");
 
                     b.ToTable("report_jobs", (string)null);
                 });
@@ -2103,12 +2161,150 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
                     b.ToTable("sync_runs", (string)null);
                 });
 
+            modelBuilder.Entity("MpAnalytics.Core.Workspaces.Workspace", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("name");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedBy");
+
+                    b.HasIndex("DeletedAt")
+                        .HasDatabaseName("ix_workspaces_deleted_at");
+
+                    b.ToTable("workspaces", (string)null);
+                });
+
+            modelBuilder.Entity("MpAnalytics.Core.Workspaces.WorkspaceMember", b =>
+                {
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("role");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("WorkspaceId", "UserId");
+
+                    b.HasIndex("CreatedBy");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("ix_workspace_members_user_id");
+
+                    b.ToTable("workspace_members", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_workspace_members_role", "role IN ('viewer', 'editor', 'admin', 'owner')");
+                        });
+                });
+
+            modelBuilder.Entity("MpAnalytics.Core.Accounts.Account", b =>
+                {
+                    b.HasOne("MpAnalytics.Core.Workspaces.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.OwnsOne("MpAnalytics.Core.Accounts.AccountCredential", "Credential", b1 =>
+                        {
+                            b1.Property<Guid>("AccountId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("account_id");
+
+                            b1.Property<short>("CipherVersion")
+                                .ValueGeneratedOnAdd()
+                                .HasColumnType("smallint")
+                                .HasDefaultValue((short)1)
+                                .HasColumnName("cipher_version");
+
+                            b1.Property<byte[]>("Ciphertext")
+                                .IsRequired()
+                                .HasColumnType("bytea")
+                                .HasColumnName("ciphertext");
+
+                            b1.Property<string>("KeyId")
+                                .IsRequired()
+                                .ValueGeneratedOnAdd()
+                                .HasMaxLength(64)
+                                .HasColumnType("character varying(64)")
+                                .HasDefaultValue("")
+                                .HasColumnName("key_id");
+
+                            b1.Property<DateTimeOffset>("UpdatedAt")
+                                .HasColumnType("timestamptz")
+                                .HasColumnName("updated_at");
+
+                            b1.Property<Guid?>("UpdatedBy")
+                                .HasColumnType("uuid")
+                                .HasColumnName("updated_by");
+
+                            b1.Property<byte[]>("WrappedDek")
+                                .IsRequired()
+                                .ValueGeneratedOnAdd()
+                                .HasColumnType("bytea")
+                                .HasDefaultValue(new byte[0])
+                                .HasColumnName("wrapped_dek");
+
+                            b1.HasKey("AccountId");
+
+                            b1.ToTable("account_credentials", (string)null);
+
+                            b1.WithOwner()
+                                .HasForeignKey("AccountId");
+                        });
+
+                    b.Navigation("Credential");
+                });
+
             modelBuilder.Entity("MpAnalytics.Core.Ads.AdStatDaily", b =>
                 {
                     b.HasOne("MpAnalytics.Core.Accounts.Account", null)
                         .WithMany()
                         .HasForeignKey("AccountId")
-                        .OnDelete(DeleteBehavior.Restrict)
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
                     b.HasOne("MpAnalytics.Core.Catalog.Product", null)
@@ -2117,12 +2313,45 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.SetNull);
                 });
 
+            modelBuilder.Entity("MpAnalytics.Core.Ai.AiMessage", b =>
+                {
+                    b.HasOne("MpAnalytics.Core.Workspaces.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("MpAnalytics.Core.Ai.AiUsageRecord", b =>
+                {
+                    b.HasOne("MpAnalytics.Core.Workspaces.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("MpAnalytics.Core.Alerts.AlertEvent", b =>
                 {
                     b.HasOne("MpAnalytics.Core.Alerts.AlertRule", null)
                         .WithMany()
                         .HasForeignKey("RuleId")
                         .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("MpAnalytics.Core.Workspaces.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("MpAnalytics.Core.Alerts.AlertRule", b =>
+                {
+                    b.HasOne("MpAnalytics.Core.Workspaces.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("MpAnalytics.Core.Analytics.CompetitorPrice", b =>
@@ -2130,7 +2359,7 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
                     b.HasOne("MpAnalytics.Core.Accounts.Account", null)
                         .WithMany()
                         .HasForeignKey("AccountId")
-                        .OnDelete(DeleteBehavior.Restrict)
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
                     b.HasOne("MpAnalytics.Core.Catalog.Product", null)
@@ -2144,7 +2373,7 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
                     b.HasOne("MpAnalytics.Core.Accounts.Account", null)
                         .WithMany()
                         .HasForeignKey("AccountId")
-                        .OnDelete(DeleteBehavior.Restrict)
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
                     b.HasOne("MpAnalytics.Core.Catalog.Product", null)
@@ -2158,7 +2387,7 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
                     b.HasOne("MpAnalytics.Core.Accounts.Account", null)
                         .WithMany()
                         .HasForeignKey("AccountId")
-                        .OnDelete(DeleteBehavior.Restrict)
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
                     b.HasOne("MpAnalytics.Core.Catalog.Product", null)
@@ -2172,7 +2401,7 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
                     b.HasOne("MpAnalytics.Core.Accounts.Account", null)
                         .WithMany()
                         .HasForeignKey("AccountId")
-                        .OnDelete(DeleteBehavior.Restrict)
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
                     b.HasOne("MpAnalytics.Core.Catalog.Product", null)
@@ -2186,7 +2415,7 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
                     b.HasOne("MpAnalytics.Core.Accounts.Account", null)
                         .WithMany()
                         .HasForeignKey("AccountId")
-                        .OnDelete(DeleteBehavior.Restrict)
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
                     b.HasOne("MpAnalytics.Core.Catalog.Product", null)
@@ -2200,7 +2429,7 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
                     b.HasOne("MpAnalytics.Core.Accounts.Account", null)
                         .WithMany()
                         .HasForeignKey("AccountId")
-                        .OnDelete(DeleteBehavior.Restrict)
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
                     b.HasOne("MpAnalytics.Core.Catalog.Product", null)
@@ -2214,7 +2443,7 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
                     b.HasOne("MpAnalytics.Core.Accounts.Account", null)
                         .WithMany()
                         .HasForeignKey("AccountId")
-                        .OnDelete(DeleteBehavior.Restrict)
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 
@@ -2223,13 +2452,13 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
                     b.HasOne("MpAnalytics.Core.Accounts.Account", null)
                         .WithMany()
                         .HasForeignKey("AccountId")
-                        .OnDelete(DeleteBehavior.Restrict)
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
                     b.HasOne("MpAnalytics.Core.Catalog.Product", null)
                         .WithMany()
                         .HasForeignKey("ProductId")
-                        .OnDelete(DeleteBehavior.Restrict)
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 
@@ -2238,7 +2467,7 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
                     b.HasOne("MpAnalytics.Core.Accounts.Account", null)
                         .WithMany()
                         .HasForeignKey("AccountId")
-                        .OnDelete(DeleteBehavior.Restrict)
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 
@@ -2247,13 +2476,19 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
                     b.HasOne("MpAnalytics.Core.Catalog.Product", null)
                         .WithMany()
                         .HasForeignKey("OzonProductId")
-                        .OnDelete(DeleteBehavior.Restrict)
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
                     b.HasOne("MpAnalytics.Core.Catalog.Product", null)
                         .WithMany()
                         .HasForeignKey("WbProductId")
-                        .OnDelete(DeleteBehavior.Restrict)
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("MpAnalytics.Core.Workspaces.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 
@@ -2262,7 +2497,13 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
                     b.HasOne("MpAnalytics.Core.Catalog.ProductLink", null)
                         .WithMany()
                         .HasForeignKey("LinkId")
-                        .OnDelete(DeleteBehavior.Restrict)
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("MpAnalytics.Core.Workspaces.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 
@@ -2271,13 +2512,31 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
                     b.HasOne("MpAnalytics.Core.Accounts.Account", null)
                         .WithMany()
                         .HasForeignKey("AccountId")
-                        .OnDelete(DeleteBehavior.Restrict)
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
                     b.HasOne("MpAnalytics.Core.Catalog.Product", null)
                         .WithMany()
                         .HasForeignKey("ProductId")
-                        .OnDelete(DeleteBehavior.Restrict)
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("MpAnalytics.Core.Costs.CostHistory", b =>
+                {
+                    b.HasOne("MpAnalytics.Core.Workspaces.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("MpAnalytics.Core.Costs.CostImport", b =>
+                {
+                    b.HasOne("MpAnalytics.Core.Workspaces.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 
@@ -2286,7 +2545,7 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
                     b.HasOne("MpAnalytics.Core.Accounts.Account", null)
                         .WithMany()
                         .HasForeignKey("AccountId")
-                        .OnDelete(DeleteBehavior.Restrict)
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 
@@ -2295,7 +2554,7 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
                     b.HasOne("MpAnalytics.Core.Accounts.Account", null)
                         .WithMany()
                         .HasForeignKey("AccountId")
-                        .OnDelete(DeleteBehavior.Restrict)
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
                     b.HasOne("MpAnalytics.Core.Orders.Order", null)
@@ -2307,7 +2566,7 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
                     b.HasOne("MpAnalytics.Core.Catalog.Product", null)
                         .WithMany()
                         .HasForeignKey("ProductId")
-                        .OnDelete(DeleteBehavior.Restrict)
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 
@@ -2316,7 +2575,7 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
                     b.HasOne("MpAnalytics.Core.Accounts.Account", null)
                         .WithMany()
                         .HasForeignKey("AccountId")
-                        .OnDelete(DeleteBehavior.Restrict)
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
                     b.HasOne("MpAnalytics.Core.Sync.SyncRun", null)
@@ -2325,18 +2584,27 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.SetNull);
                 });
 
+            modelBuilder.Entity("MpAnalytics.Core.Reports.ReportJob", b =>
+                {
+                    b.HasOne("MpAnalytics.Core.Workspaces.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("MpAnalytics.Core.Sales.Sale", b =>
                 {
                     b.HasOne("MpAnalytics.Core.Accounts.Account", null)
                         .WithMany()
                         .HasForeignKey("AccountId")
-                        .OnDelete(DeleteBehavior.Restrict)
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
                     b.HasOne("MpAnalytics.Core.Catalog.Product", null)
                         .WithMany()
                         .HasForeignKey("ProductId")
-                        .OnDelete(DeleteBehavior.Restrict)
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 
@@ -2345,7 +2613,35 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
                     b.HasOne("MpAnalytics.Core.Accounts.Account", null)
                         .WithMany()
                         .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("MpAnalytics.Core.Workspaces.Workspace", b =>
+                {
+                    b.HasOne("MpAnalytics.Core.Auth.AllowedUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedBy")
+                        .OnDelete(DeleteBehavior.SetNull);
+                });
+
+            modelBuilder.Entity("MpAnalytics.Core.Workspaces.WorkspaceMember", b =>
+                {
+                    b.HasOne("MpAnalytics.Core.Auth.AllowedUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedBy")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("MpAnalytics.Core.Auth.AllowedUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("MpAnalytics.Core.Workspaces.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 #pragma warning restore 612, 618

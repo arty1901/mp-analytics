@@ -11,6 +11,7 @@ import { vi } from 'vitest';
 import { authInterceptor } from './auth.interceptor';
 import { DEV_AUTH_ENABLED } from './dev-auth';
 import { TokenStore } from './token-store';
+import { WorkspaceStore } from '../workspace/workspace-store';
 
 const TELEGRAM_INIT_DATA = 'auth_date=1&hash=test';
 
@@ -118,6 +119,49 @@ describe('authInterceptor', () => {
     }
 
     httpMock.expectNone('/api/v1/auth/telegram');
+  });
+
+  it('attaches the selected workspace id header to API requests', () => {
+    const httpMock = configure({ devAuth: true });
+    setSession('old-token');
+    const workspace = TestBed.inject(WorkspaceStore);
+    workspace.set(
+      [
+        { workspaceId: 'ws-1', name: 'Основное', role: 'owner' },
+        { workspaceId: 'ws-2', name: 'Магазин', role: 'viewer' },
+      ],
+      'ws-2',
+    );
+
+    http.get('/api/v1/dashboard/summary').subscribe();
+
+    const request = httpMock.expectOne('/api/v1/dashboard/summary');
+    expect(request.request.headers.get('Authorization')).toBe('Bearer old-token');
+    expect(request.request.headers.get('X-Workspace-Id')).toBe('ws-2');
+    request.flush({});
+  });
+
+  it('does not attach a workspace header to auth endpoints or overwrite an explicit one', () => {
+    const httpMock = configure({ devAuth: true });
+    setSession('old-token');
+    TestBed.inject(WorkspaceStore).set(
+      [{ workspaceId: 'ws-2', name: 'Магазин', role: 'viewer' }],
+      'ws-2',
+    );
+
+    http.post('/api/v1/auth/telegram', { initData: 'x' }).subscribe();
+    const authRequest = httpMock.expectOne('/api/v1/auth/telegram');
+    expect(authRequest.request.headers.has('X-Workspace-Id')).toBe(false);
+    authRequest.flush(authPayload('new-token'));
+
+    http
+      .get('/api/v1/costs', {
+        headers: { 'X-Workspace-Id': 'ws-explicit' },
+      })
+      .subscribe();
+    const explicitRequest = httpMock.expectOne('/api/v1/costs');
+    expect(explicitRequest.request.headers.get('X-Workspace-Id')).toBe('ws-explicit');
+    explicitRequest.flush({});
   });
 
   it('shares one reauthentication request between parallel 401 responses', () => {

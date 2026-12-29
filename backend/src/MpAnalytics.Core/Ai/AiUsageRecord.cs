@@ -16,6 +16,8 @@ public sealed class AiUsageRecord
 
     public Guid Id { get; private set; }
 
+    public Guid WorkspaceId { get; private set; }
+
     public Guid UserId { get; private set; }
 
     public DateOnly UsageDate { get; private set; }

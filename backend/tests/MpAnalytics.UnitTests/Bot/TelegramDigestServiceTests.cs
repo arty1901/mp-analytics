@@ -3,6 +3,7 @@ using MpAnalytics.Core.Auth;
 using MpAnalytics.Core.Bot;
 using MpAnalytics.Core.Metrics;
 using MpAnalytics.Core.Reports;
+using MpAnalytics.Core.Workspaces;
 using MpAnalytics.UnitTests.Reports;
 
 namespace MpAnalytics.UnitTests.Bot;
@@ -94,6 +95,7 @@ public sealed class TelegramDigestServiceTests
 
         Assert.Equal(1, context.Ai.InsightCalls);
         var period = Assert.Single(context.Ai.InsightPeriods);
+        Assert.Equal(DigestContext.WorkspaceId, period.WorkspaceId);
         Assert.Equal(new DateOnly(2026, 12, 14), period.From);
         Assert.Equal(new DateOnly(2026, 12, 20), period.To);
         Assert.Equal(2, context.Messenger.Messages.Count);
@@ -224,12 +226,17 @@ public sealed class TelegramDigestServiceTests
 
     private sealed class DigestContext
     {
+        public static readonly Guid WorkspaceId = Guid.Parse("018f6b8e-2f5b-7c34-9c2e-2d3c4b5a6978");
+
         public DigestContext(DateTimeOffset? now = null)
         {
             Time = new FixedTimeProvider(now ?? Now);
+            WorkspaceContext.EnterSystem(WorkspaceId);
         }
 
         public FixedTimeProvider Time { get; }
+
+        public WorkspaceContext WorkspaceContext { get; } = new();
 
         public FakeAllowlistRepository Allowlist { get; } = new();
 
@@ -251,6 +258,7 @@ public sealed class TelegramDigestServiceTests
             new ReportService(Reports, Storage, Queue, new ReportOptions(), Time),
             Ai,
             Messenger,
+            WorkspaceContext,
             Time);
     }
 }

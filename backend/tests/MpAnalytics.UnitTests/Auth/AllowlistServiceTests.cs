@@ -132,6 +132,11 @@ public sealed class AllowlistServiceTests
 
         public DateTimeOffset? LastTryBindNow { get; private set; }
 
+        public Task<IReadOnlyList<AllowedUser>> ListActiveTelegramRecipientsAsync(
+            Guid workspaceId,
+            CancellationToken cancellationToken)
+            => Task.FromResult<IReadOnlyList<AllowedUser>>([]);
+
         public Task<AllowedUser?> FindByIdAsync(
             Guid id,
             CancellationToken cancellationToken)
@@ -166,5 +171,11 @@ public sealed class AllowlistServiceTests
             DateTimeOffset now,
             CancellationToken cancellationToken)
             => throw new NotSupportedException();
+
+        public Task<bool> RevokeTokensAsync(
+            Guid userId,
+            DateTimeOffset now,
+            CancellationToken cancellationToken)
+            => Task.FromResult(false);
     }
 }

@@ -11,6 +11,7 @@ public sealed class Account
 
     private Account(
         Guid id,
+        Guid workspaceId,
         Marketplace marketplace,
         string name,
         bool isActive,
@@ -18,6 +19,7 @@ public sealed class Account
         DateTimeOffset updatedAt)
     {
         Id = id;
+        WorkspaceId = workspaceId;
         Marketplace = marketplace;
         Name = name;
         IsActive = isActive;
@@ -27,13 +29,15 @@ public sealed class Account
 
     public Guid Id { get; private set; }
 
+    public Guid WorkspaceId { get; private set; }
+
     public Marketplace Marketplace { get; private set; }
 
     public string Name { get; private set; }
 
-    public string? EncryptedCredentials { get; private set; }
+    public AccountCredential? Credential { get; private set; }
 
-    public DateTimeOffset? CredentialsUpdatedAt { get; private set; }
+    public DateTimeOffset? CredentialsUpdatedAt => Credential?.UpdatedAt;
 
     public bool IsActive { get; private set; }
 
@@ -41,13 +45,14 @@ public sealed class Account
 
     public DateTimeOffset UpdatedAt { get; private set; }
 
-    public bool HasCredentials => !string.IsNullOrEmpty(EncryptedCredentials);
+    public bool HasCredentials => Credential is not null;
 
     public static Account Create(
         Marketplace marketplace,
         string name,
         DateTimeOffset now,
-        bool isActive = true)
+        bool isActive = true,
+        Guid workspaceId = default)
     {
         if (string.IsNullOrWhiteSpace(name)
             || !string.Equals(name, name.Trim(), StringComparison.Ordinal))
@@ -59,6 +64,7 @@ public sealed class Account
 
         return new Account(
             Guid.CreateVersion7(),
+            workspaceId,
             marketplace,
             name,
             isActive,
@@ -66,25 +72,28 @@ public sealed class Account
             now);
     }
 
-    public void SetCredentials(string encryptedCredentials, DateTimeOffset now)
+    public void SetCredentials(
+        AccountCredentialEnvelope envelope,
+        DateTimeOffset now,
+        Guid? updatedBy = null)
     {
-        if (string.IsNullOrWhiteSpace(encryptedCredentials))
+        ArgumentNullException.ThrowIfNull(envelope);
+        if (Credential is null)
         {
-            throw new ArgumentException(
-                "Encrypted credentials must not be empty.",
-                nameof(encryptedCredentials));
+            Credential = AccountCredential.Create(Id, envelope, now, updatedBy);
+        }
+        else
+        {
+            Credential.Update(envelope, now, updatedBy);
         }
 
-        EncryptedCredentials = encryptedCredentials;
-        CredentialsUpdatedAt = now;
         IsActive = true;
         UpdatedAt = now;
     }
 
     public void RemoveCredentials(DateTimeOffset now)
     {
-        EncryptedCredentials = null;
-        CredentialsUpdatedAt = null;
+        Credential = null;
         IsActive = false;
         UpdatedAt = now;
     }

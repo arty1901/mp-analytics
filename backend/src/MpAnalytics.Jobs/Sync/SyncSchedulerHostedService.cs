@@ -7,6 +7,7 @@ using MpAnalytics.Core.Reports;
 using MpAnalytics.Core.Sync;
 using MpAnalytics.Jobs.Alerts;
 using MpAnalytics.Jobs.Reports;
+using MpAnalytics.Jobs.Workspaces;
 using Quartz;
 
 namespace MpAnalytics.Jobs.Sync;
@@ -27,6 +28,7 @@ public sealed partial class SyncSchedulerHostedService(
     private const string WeeklyReportJobKey = "weekly-report";
     private const string ReportCleanupJobKey = "report-cleanup";
     private const string AlertCheckJobKey = "alert-check";
+    private const string WorkspaceDeletionJobKey = "workspace-deletion";
 
     private IScheduler? scheduler;
 
@@ -99,6 +101,23 @@ public sealed partial class SyncSchedulerHostedService(
                 timeZone,
                 cancellationToken);
         }
+
+        var workspaceDeletionJob = JobBuilder.Create<WorkspaceDeletionJob>()
+            .WithIdentity(WorkspaceDeletionJobKey)
+            .Build();
+        var now = DateTimeOffset.UtcNow;
+        var workspaceDeletionTrigger = TriggerBuilder.Create()
+            .WithIdentity($"{WorkspaceDeletionJobKey}-trigger")
+            .ForJob(workspaceDeletionJob)
+            .StartAt(now.AddMinutes(1))
+            .WithSimpleSchedule(schedule => schedule
+                .WithIntervalInMinutes(1)
+                .RepeatForever())
+            .Build();
+        await scheduler.ScheduleJob(
+            workspaceDeletionJob,
+            workspaceDeletionTrigger,
+            cancellationToken);
 
         await scheduler.Start(cancellationToken);
         LogSchedulerStarted(logger, scheduling.TimeZone);

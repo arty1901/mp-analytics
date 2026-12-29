@@ -5,6 +5,10 @@ public interface IAllowlistRepository
     Task<IReadOnlyList<AllowedUser>> ListActiveWithTelegramUserIdAsync(
         CancellationToken cancellationToken);
 
+    Task<IReadOnlyList<AllowedUser>> ListActiveTelegramRecipientsAsync(
+        Guid workspaceId,
+        CancellationToken cancellationToken);
+
     Task<AllowedUser?> FindByIdAsync(
         Guid id,
         CancellationToken cancellationToken);
@@ -21,6 +25,11 @@ public interface IAllowlistRepository
 
     Task<AllowedUser> GetOrCreateAsync(
         string normalizedUsername,
+        DateTimeOffset now,
+        CancellationToken cancellationToken);
+
+    Task<bool> RevokeTokensAsync(
+        Guid userId,
         DateTimeOffset now,
         CancellationToken cancellationToken);
 }

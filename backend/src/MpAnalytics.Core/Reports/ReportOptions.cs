@@ -8,9 +8,9 @@ public sealed class ReportOptions
 
     public int MaxPeriodDays { get; set; } = 366;
 
-    public int DownloadUrlTtlHours { get; set; } = 1;
+    public int DownloadUrlTtlMinutes { get; set; } = 5;
 
-    public long BotMaxFileBytes { get; set; } = 20L * 1024 * 1024;
+    public long BotMaxFileBytes { get; set; } = 50L * 1024 * 1024;
 
     public ReportSchedulingOptions Scheduling { get; set; } = new();
 }

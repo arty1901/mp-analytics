@@ -4,6 +4,7 @@ import { Router } from '@angular/router';
 import { catchError, switchMap, throwError } from 'rxjs';
 import { AuthService } from './auth.service';
 import { TokenStore } from './token-store';
+import { WorkspaceStore } from '../workspace/workspace-store';
 
 const AUTH_PATH_PREFIX = '/api/v1/auth/';
 
@@ -13,9 +14,12 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
   }
 
   const tokens = inject(TokenStore);
+  const workspace = inject(WorkspaceStore);
   const injector = inject(Injector);
   const token = tokens.token();
-  const authorized = token ? withToken(request, token) : request;
+  const authorized = token
+    ? withAuthHeaders(request, token, workspace.currentWorkspaceId())
+    : request;
 
   return next(authorized).pipe(
     catchError((error: unknown) => {
@@ -35,7 +39,9 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
 
           return throwError(() => error);
         }),
-        switchMap((newToken) => next(withToken(request, newToken))),
+        switchMap((newToken) =>
+          next(withAuthHeaders(request, newToken, workspace.currentWorkspaceId())),
+        ),
       );
     }),
   );
@@ -55,6 +61,14 @@ function isSameOriginApiRequest(url: string): boolean {
   }
 }
 
-function withToken(request: HttpRequest<unknown>, token: string): HttpRequest<unknown> {
-  return request.clone({ setHeaders: { Authorization: `Bearer ${token}` } });
+function withAuthHeaders(
+  request: HttpRequest<unknown>,
+  token: string,
+  workspaceId: string | null,
+): HttpRequest<unknown> {
+  const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
+  if (workspaceId && !request.headers.has('X-Workspace-Id')) {
+    headers['X-Workspace-Id'] = workspaceId;
+  }
+  return request.clone({ setHeaders: headers });
 }

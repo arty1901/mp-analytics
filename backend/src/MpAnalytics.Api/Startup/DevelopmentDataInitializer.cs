@@ -9,6 +9,7 @@ using MpAnalytics.Core.Ozon;
 using MpAnalytics.Core.Reports;
 using MpAnalytics.Core.Storage;
 using MpAnalytics.Core.Wb;
+using MpAnalytics.Core.Workspaces;
 using MpAnalytics.Infrastructure.Persistence;
 
 namespace MpAnalytics.Api.Startup;
@@ -34,10 +35,18 @@ public static class DevelopmentDataInitializer
             ?? throw new InvalidOperationException(
                 "Dev:AllowlistUsername must contain a valid username.");
 
-        await repository.GetOrCreateAsync(
+        var devUser = await repository.GetOrCreateAsync(
             username,
             timeProvider.GetUtcNow(),
             CancellationToken.None);
+        var workspaceService = scope.ServiceProvider.GetRequiredService<WorkspaceService>();
+        await workspaceService.EnsurePersonalWorkspaceAsync(devUser.Id, CancellationToken.None);
+        var membership = (await workspaceService.ListMembershipsAsync(
+            devUser.Id,
+            CancellationToken.None))[0];
+        scope.ServiceProvider.GetRequiredService<IWorkspaceContext>().Enter(
+            membership.WorkspaceId,
+            membership.Role);
 
         await SeedMockWbAccountAsync(scope.ServiceProvider, devOptions, logger);
         await SeedMockOzonAccountAsync(scope.ServiceProvider, devOptions, logger);
@@ -54,7 +63,7 @@ public static class DevelopmentDataInitializer
         try
         {
             await storage.SetPrefixExpirationAsync(
-                "reports/",
+                "workspaces/",
                 reportsOptions.RetentionDays,
                 CancellationToken.None);
         }

@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using MpAnalytics.Core.Accounts;
 using MpAnalytics.Core.Catalog;
+using MpAnalytics.Core.Workspaces;
 using MpAnalytics.Infrastructure.Persistence;
 
 namespace MpAnalytics.IntegrationTests.Catalog;
@@ -272,6 +273,8 @@ public sealed class CatalogEndpointsTests(ApiFactory factory)
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var workspaceId = await TestWorkspaces.GetDevWorkspaceIdAsync(factory);
+            scope.ServiceProvider.GetRequiredService<IWorkspaceContext>().EnterSystem(workspaceId);
             var first = ProductLink.CreateManual(wb.Id, ozon1.Id, now);
             db.ProductLinks.Add(first);
             await db.SaveChangesAsync();
@@ -300,7 +303,11 @@ public sealed class CatalogEndpointsTests(ApiFactory factory)
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var now = DateTimeOffset.UtcNow;
-        var account = Account.Create(marketplace, $"test-{Guid.NewGuid():N}", now);
+        var account = Account.Create(
+            marketplace,
+            $"test-{Guid.NewGuid():N}",
+            now,
+            workspaceId: await TestWorkspaces.GetDevWorkspaceIdAsync(factory));
         db.Accounts.Add(account);
         var product = Product.Create(
             account.Id,

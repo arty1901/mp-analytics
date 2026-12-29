@@ -13,6 +13,11 @@ public sealed class AuditLogConfiguration : IEntityTypeConfiguration<AuditLogEnt
         builder.Property(entry => entry.Id)
             .HasColumnName("id")
             .ValueGeneratedNever();
+        builder.Property(entry => entry.WorkspaceId)
+            .HasColumnName("workspace_id");
+        builder.Property(entry => entry.WorkspaceName)
+            .HasColumnName("workspace_name")
+            .HasMaxLength(AuditLogEntry.WorkspaceNameMaxLength);
         builder.Property(entry => entry.ActorUserId)
             .HasColumnName("actor_user_id");
         builder.Property(entry => entry.Action)
@@ -40,5 +45,7 @@ public sealed class AuditLogConfiguration : IEntityTypeConfiguration<AuditLogEnt
             .HasDatabaseName("ix_audit_log_occurred_at");
         builder.HasIndex(entry => entry.ActorUserId)
             .HasDatabaseName("ix_audit_log_actor_user_id");
+        builder.HasIndex(entry => new { entry.WorkspaceId, entry.OccurredAt })
+            .HasDatabaseName("ix_audit_log_workspace_occurred_at");
     }
 }

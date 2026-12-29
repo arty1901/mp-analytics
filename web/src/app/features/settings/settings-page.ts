@@ -24,10 +24,15 @@ import type {
   SyncRunType,
   SyncStatusResponse,
   WbTokenStatus,
+  WorkspaceMember,
+  WorkspaceRole,
 } from '../../core/api/api.models';
 import { AlertsApi } from '../../core/api/alerts-api.service';
 import { SettingsApi } from '../../core/api/settings-api.service';
 import { TokenStore } from '../../core/auth/token-store';
+import { PAGE_RELOAD } from '../../core/workspace/page-reload';
+import { WorkspaceService } from '../../core/workspace/workspace.service';
+import { WorkspaceStore } from '../../core/workspace/workspace-store';
 import { problemTitle } from '../../core/http/problem-details';
 import {
   PreferencesService,
@@ -68,6 +73,19 @@ const DATE_FORMAT_VALUES: readonly DateFormatPreference[] = ['dd.MM.yyyy', 'yyyy
 
 function isSettingsSectionId(value: string | null): value is SettingsSectionId {
   return SETTINGS_NAV_ITEMS.some((item) => item.id === value);
+}
+
+function workspaceRoleLabel(role: WorkspaceRole): string {
+  switch (role) {
+    case 'owner':
+      return 'Владелец';
+    case 'admin':
+      return 'Администратор';
+    case 'editor':
+      return 'Редактор';
+    case 'viewer':
+      return 'Наблюдатель';
+  }
 }
 
 type AlertFormField = 'name' | 'threshold' | 'windowDays' | 'cooldownMinutes' | 'chatId';
@@ -138,6 +156,9 @@ export class SettingsPage {
   private readonly tokens = inject(TokenStore);
   private readonly preferences = inject(PreferencesService);
   private readonly route = inject(ActivatedRoute);
+  private readonly workspace = inject(WorkspaceService);
+  private readonly reloadPage = inject(PAGE_RELOAD);
+  protected readonly workspaceStore = inject(WorkspaceStore);
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -150,9 +171,17 @@ export class SettingsPage {
   private ozonMutationId = 0;
   private alertsRequestId = 0;
   private eventsRequestId = 0;
+  private workspaceMembersRequestId = 0;
   private destroyed = false;
 
   protected readonly username = computed(() => this.tokens.user()?.username ?? '');
+  protected readonly currentUserId = computed(() => this.tokens.user()?.id ?? '');
+  protected readonly currentWorkspace = this.workspaceStore.currentMembership;
+  protected readonly currentWorkspaceRole = this.workspaceStore.role;
+  protected readonly canManageWorkspace = this.workspaceStore.canManageMembers;
+  protected readonly canEditWorkspace = this.workspaceStore.canEdit;
+  protected readonly isWorkspaceOwner = this.workspaceStore.isOwner;
+  protected readonly workspaceRoleLabel = workspaceRoleLabel;
   protected readonly navItems = SETTINGS_NAV_ITEMS;
   protected readonly activeSection = signal<SettingsSectionId>('appearance');
   protected readonly theme = this.preferences.theme;
@@ -224,12 +253,36 @@ export class SettingsPage {
   protected readonly alertFormNotice = signal<string | null>(null);
   protected readonly alertTypeMeta = computed(() => alertTypeMeta(this.alertFormType()));
 
+  protected readonly workspaceMembers = signal<WorkspaceMember[]>([]);
+  protected readonly workspaceMembersLoading = signal(false);
+  protected readonly workspaceMembersError = signal<string | null>(null);
+  protected readonly workspaceBusy = signal<string | null>(null);
+  protected readonly workspaceActionError = signal<string | null>(null);
+  protected readonly workspaceNotice = signal<string | null>(null);
+  protected readonly workspaceRenameName = signal('');
+  protected readonly workspaceCreateName = signal('');
+  protected readonly addMemberUsername = signal('');
+  protected readonly addMemberRole = signal<WorkspaceRole>('editor');
+  protected readonly deleteWorkspaceConfirmation = signal('');
+  protected readonly memberRoleOptions = computed<WorkspaceRole[]>(() =>
+    this.isWorkspaceOwner() ? ['viewer', 'editor', 'admin'] : ['viewer', 'editor'],
+  );
+  protected readonly canDeleteCurrentWorkspace = computed(
+    () =>
+      this.isWorkspaceOwner() &&
+      this.deleteWorkspaceConfirmation().trim() === (this.currentWorkspace()?.name ?? ''),
+  );
+
   constructor() {
     const initialSection = this.route.snapshot.queryParamMap.get('section');
     this.activeSection.set(isSettingsSectionId(initialSection) ? initialSection : 'appearance');
     this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
       const section = params.get('section');
-      this.activeSection.set(isSettingsSectionId(section) ? section : 'appearance');
+      const resolved = isSettingsSectionId(section) ? section : 'appearance';
+      this.activeSection.set(resolved);
+      if (resolved === 'workspace') {
+        this.loadWorkspaceMembers();
+      }
     });
 
     this.loadWbStatus();
@@ -247,6 +300,9 @@ export class SettingsPage {
 
   protected onSectionNavigate(section: SettingsSectionId): void {
     this.activeSection.set(section);
+    if (section === 'workspace') {
+      this.loadWorkspaceMembers();
+    }
     const target = this.host.nativeElement.querySelector<HTMLElement>(`#settings-${section}`);
     if (target && typeof target.scrollIntoView === 'function') {
       queueMicrotask(() => target.scrollIntoView({ block: 'start' }));
@@ -283,6 +339,261 @@ export class SettingsPage {
     if (DATE_FORMAT_VALUES.includes(value)) {
       this.preferences.update({ dateFormat: value });
     }
+  }
+
+  protected loadWorkspaceMembers(): void {
+    const workspaceId = this.workspaceStore.currentWorkspaceId();
+    if (!workspaceId) {
+      this.workspaceMembers.set([]);
+      return;
+    }
+    const requestId = ++this.workspaceMembersRequestId;
+    this.workspaceMembersLoading.set(true);
+    this.workspaceMembersError.set(null);
+    if (!this.workspaceRenameName()) {
+      this.workspaceRenameName.set(this.currentWorkspace()?.name ?? '');
+    }
+    this.workspace
+      .loadMembers(workspaceId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (members) => {
+          if (requestId !== this.workspaceMembersRequestId) {
+            return;
+          }
+          this.workspaceMembers.set(members);
+          this.workspaceMembersLoading.set(false);
+        },
+        error: (failure: unknown) => {
+          if (requestId !== this.workspaceMembersRequestId) {
+            return;
+          }
+          this.workspaceMembersLoading.set(false);
+          this.workspaceMembersError.set(problemTitle(failure));
+        },
+      });
+  }
+
+  protected onWorkspaceRenameInput(event: Event): void {
+    this.workspaceRenameName.set((event.target as HTMLInputElement).value);
+    this.workspaceActionError.set(null);
+  }
+
+  protected renameWorkspace(event: Event): void {
+    event.preventDefault();
+    const workspaceId = this.workspaceStore.currentWorkspaceId();
+    if (!workspaceId || this.workspaceBusy()) {
+      return;
+    }
+    const name = this.workspaceRenameName().trim();
+    if (!name) {
+      this.workspaceActionError.set('Введите название рабочего пространства.');
+      return;
+    }
+    this.workspaceBusy.set('rename');
+    this.workspaceActionError.set(null);
+    this.workspaceNotice.set(null);
+    this.workspace.renameWorkspace(workspaceId, name).subscribe({
+      next: (response) => {
+        this.workspaceBusy.set(null);
+        this.workspaceRenameName.set(response.name);
+        this.workspaceNotice.set('Название изменено.');
+      },
+      error: (failure: unknown) => {
+        this.workspaceBusy.set(null);
+        this.workspaceActionError.set(problemTitle(failure));
+      },
+    });
+  }
+
+  protected onWorkspaceCreateInput(event: Event): void {
+    this.workspaceCreateName.set((event.target as HTMLInputElement).value);
+    this.workspaceActionError.set(null);
+  }
+
+  protected createWorkspace(event: Event): void {
+    event.preventDefault();
+    if (this.workspaceBusy()) {
+      return;
+    }
+    const name = this.workspaceCreateName().trim();
+    if (!name) {
+      this.workspaceActionError.set('Введите название рабочего пространства.');
+      return;
+    }
+    this.workspaceBusy.set('create');
+    this.workspaceActionError.set(null);
+    this.workspaceNotice.set(null);
+    this.workspace.createWorkspace(name).subscribe({
+      next: () => {
+        this.workspaceBusy.set(null);
+        this.workspaceCreateName.set('');
+        this.workspaceNotice.set('Рабочее пространство создано и выбрано.');
+        this.workspaceRenameName.set(this.currentWorkspace()?.name ?? '');
+        this.loadWorkspaceMembers();
+      },
+      error: (failure: unknown) => {
+        this.workspaceBusy.set(null);
+        this.workspaceActionError.set(problemTitle(failure));
+      },
+    });
+  }
+
+  protected onAddMemberUsernameInput(event: Event): void {
+    this.addMemberUsername.set((event.target as HTMLInputElement).value);
+    this.workspaceActionError.set(null);
+  }
+
+  protected onAddMemberRoleChange(event: Event): void {
+    const value = (event.target as HTMLSelectElement).value as WorkspaceRole;
+    this.addMemberRole.set(value);
+  }
+
+  protected addMember(event: Event): void {
+    event.preventDefault();
+    const workspaceId = this.workspaceStore.currentWorkspaceId();
+    if (!workspaceId || this.workspaceBusy()) {
+      return;
+    }
+    const username = this.addMemberUsername().trim();
+    if (!username) {
+      this.workspaceActionError.set('Укажите username участника.');
+      return;
+    }
+    this.workspaceBusy.set('add-member');
+    this.workspaceActionError.set(null);
+    this.workspaceNotice.set(null);
+    this.workspace.addMember(workspaceId, username, this.addMemberRole()).subscribe({
+      next: () => {
+        this.workspaceBusy.set(null);
+        this.addMemberUsername.set('');
+        this.workspaceNotice.set('Участник добавлен.');
+        this.loadWorkspaceMembers();
+      },
+      error: (failure: unknown) => {
+        this.workspaceBusy.set(null);
+        this.workspaceActionError.set(problemTitle(failure));
+      },
+    });
+  }
+
+  protected changeMemberRole(member: WorkspaceMember, event: Event): void {
+    const workspaceId = this.workspaceStore.currentWorkspaceId();
+    const role = (event.target as HTMLSelectElement).value as WorkspaceRole;
+    if (!workspaceId || this.workspaceBusy() || role === member.role) {
+      return;
+    }
+    this.workspaceBusy.set(`role:${member.userId}`);
+    this.workspaceActionError.set(null);
+    this.workspaceNotice.set(null);
+    this.workspace.changeMemberRole(workspaceId, member.userId, role).subscribe({
+      next: () => {
+        this.workspaceBusy.set(null);
+        this.workspaceNotice.set('Роль участника изменена.');
+        this.loadWorkspaceMembers();
+      },
+      error: (failure: unknown) => {
+        this.workspaceBusy.set(null);
+        this.workspaceActionError.set(problemTitle(failure));
+        this.loadWorkspaceMembers();
+      },
+    });
+  }
+
+  protected removeMember(member: WorkspaceMember): void {
+    const workspaceId = this.workspaceStore.currentWorkspaceId();
+    if (!workspaceId || this.workspaceBusy()) {
+      return;
+    }
+    this.workspaceBusy.set(`remove:${member.userId}`);
+    this.workspaceActionError.set(null);
+    this.workspaceNotice.set(null);
+    this.workspace.removeMember(workspaceId, member.userId).subscribe({
+      next: () => {
+        this.workspaceBusy.set(null);
+        this.workspaceNotice.set('Участник удалён из пространства.');
+        this.loadWorkspaceMembers();
+      },
+      error: (failure: unknown) => {
+        this.workspaceBusy.set(null);
+        this.workspaceActionError.set(problemTitle(failure));
+      },
+    });
+  }
+
+  protected transferOwnership(member: WorkspaceMember): void {
+    const workspaceId = this.workspaceStore.currentWorkspaceId();
+    if (!workspaceId || this.workspaceBusy()) {
+      return;
+    }
+    this.workspaceBusy.set(`transfer:${member.userId}`);
+    this.workspaceActionError.set(null);
+    this.workspaceNotice.set(null);
+    this.workspace.transferOwnership(workspaceId, member.userId).subscribe({
+      next: () => {
+        this.workspaceBusy.set(null);
+        this.workspaceNotice.set('Владение передано участнику.');
+        this.loadWorkspaceMembers();
+      },
+      error: (failure: unknown) => {
+        this.workspaceBusy.set(null);
+        this.workspaceActionError.set(problemTitle(failure));
+      },
+    });
+  }
+
+  protected leaveCurrentWorkspace(): void {
+    const workspaceId = this.workspaceStore.currentWorkspaceId();
+    if (!workspaceId || this.workspaceBusy()) {
+      return;
+    }
+    this.workspaceBusy.set('leave');
+    this.workspaceActionError.set(null);
+    this.workspaceNotice.set(null);
+    this.workspace.leaveWorkspace(workspaceId).subscribe({
+      next: () => {
+        this.workspaceBusy.set(null);
+        this.workspaceNotice.set('Вы вышли из рабочего пространства.');
+        this.reloadAfterWorkspaceChange();
+      },
+      error: (failure: unknown) => {
+        this.workspaceBusy.set(null);
+        this.workspaceActionError.set(problemTitle(failure));
+      },
+    });
+  }
+
+  protected onDeleteWorkspaceConfirmationInput(event: Event): void {
+    this.deleteWorkspaceConfirmation.set((event.target as HTMLInputElement).value);
+    this.workspaceActionError.set(null);
+  }
+
+  protected deleteWorkspace(event: Event): void {
+    event.preventDefault();
+    const workspaceId = this.workspaceStore.currentWorkspaceId();
+    if (!workspaceId || !this.canDeleteCurrentWorkspace() || this.workspaceBusy()) {
+      return;
+    }
+    this.workspaceBusy.set('delete');
+    this.workspaceActionError.set(null);
+    this.workspaceNotice.set(null);
+    this.workspace
+      .deleteWorkspace(workspaceId, this.deleteWorkspaceConfirmation().trim())
+      .subscribe({
+        next: () => {
+          this.workspaceBusy.set(null);
+          this.workspaceNotice.set('Рабочее пространство удаляется.');
+          this.reloadAfterWorkspaceChange();
+        },
+        error: (failure: unknown) => {
+          this.workspaceBusy.set(null);
+          this.workspaceActionError.set(problemTitle(failure));
+        },
+      });
+  }
+
+  private reloadAfterWorkspaceChange(): void {
+    this.reloadPage();
   }
 
   protected loadWbStatus(): void {
@@ -347,7 +658,7 @@ export class SettingsPage {
   }
 
   protected saveWbToken(input: HTMLInputElement): void {
-    if (this.wbBusy()) {
+    if (this.wbBusy() || !this.canManageWorkspace()) {
       return;
     }
 
@@ -401,7 +712,7 @@ export class SettingsPage {
   }
 
   protected deleteWbToken(): void {
-    if (this.wbBusy()) {
+    if (this.wbBusy() || !this.canManageWorkspace()) {
       return;
     }
 
@@ -451,7 +762,7 @@ export class SettingsPage {
     apiKeyInput: HTMLInputElement,
     performanceInput: HTMLInputElement,
   ): void {
-    if (this.ozonBusy()) {
+    if (this.ozonBusy() || !this.canManageWorkspace()) {
       return;
     }
 
@@ -509,7 +820,7 @@ export class SettingsPage {
   }
 
   protected deleteOzonCredentials(): void {
-    if (this.ozonBusy()) {
+    if (this.ozonBusy() || !this.canManageWorkspace()) {
       return;
     }
 
@@ -587,7 +898,7 @@ export class SettingsPage {
 
   protected startSync(marketplace: MarketplaceValue, type: SyncRunType): void {
     const state = this.sync()[marketplace];
-    if (state.starting !== null || !this.canStartSync(state)) {
+    if (state.starting !== null || !this.canStartSync(state) || !this.canEditWorkspace()) {
       return;
     }
 
@@ -775,7 +1086,7 @@ export class SettingsPage {
   }
 
   protected saveAlertRule(): void {
-    if (this.alertsBusy()) {
+    if (this.alertsBusy() || !this.canEditWorkspace()) {
       return;
     }
 
@@ -855,7 +1166,7 @@ export class SettingsPage {
   }
 
   protected toggleAlertRule(rule: AlertRule): void {
-    if (this.alertsBusy()) {
+    if (this.alertsBusy() || !this.canEditWorkspace()) {
       return;
     }
 
@@ -901,7 +1212,7 @@ export class SettingsPage {
   }
 
   protected deleteAlertRule(rule: AlertRule): void {
-    if (this.alertsBusy()) {
+    if (this.alertsBusy() || !this.canEditWorkspace()) {
       return;
     }
 
@@ -932,7 +1243,7 @@ export class SettingsPage {
   }
 
   protected runAlertCheck(): void {
-    if (this.alertsBusy()) {
+    if (this.alertsBusy() || !this.canEditWorkspace()) {
       return;
     }
 

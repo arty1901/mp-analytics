@@ -8,11 +8,15 @@ using MpAnalytics.Core.Costs;
 using MpAnalytics.Core.Metrics;
 using MpAnalytics.Core.Reports;
 using MpAnalytics.Core.Sync;
+using MpAnalytics.Core.Workspaces;
 
 namespace MpAnalytics.Core.Bot;
 
 public sealed class TelegramBotService(
     IAllowlistRepository allowlistRepository,
+    IWorkspaceRepository workspaceRepository,
+    IWorkspaceContext workspaceContext,
+    TelegramWorkspaceSelectionStore workspaceSelection,
     SummaryMetricsService metricsService,
     ReportService reportService,
     IAlertRepository alertRepository,
@@ -35,6 +39,8 @@ public sealed class TelegramBotService(
         "MP Analytics — аналитика WB и Ozon.\n"
         + "/summary [дней] — сводка P&L за период (по умолчанию 7 дней)\n"
         + "/report [дней] — XLSX-отчёт файлом в чат (по умолчанию 30 дней)\n"
+        + "/report <id> — получить новую ссылку на готовый отчёт\n"
+        + "/workspace — выбрать рабочее пространство\n"
         + "/ask <вопрос> — спросить ИИ-ассистента по данным (или просто напишите вопрос)\n"
         + "/alerts — последние срабатывания и активные правила алертов\n"
         + "/sync — статус и свежесть синхронизаций WB и Ozon\n"
@@ -68,35 +74,97 @@ public sealed class TelegramBotService(
             return new BotCommandResult(TelegramBotOutcome.Handled, "text", user.Id);
         }
 
+        string[]? parts = null;
+        string? command = null;
+        if (text.StartsWith('/'))
+        {
+            parts = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+            command = parts[0][1..];
+            var mentionIndex = command.IndexOf('@', StringComparison.Ordinal);
+            if (mentionIndex >= 0)
+            {
+                command = command[..mentionIndex];
+            }
+
+            command = command.ToLowerInvariant();
+        }
+
+        var memberships = await workspaceRepository.ListMembershipsAsync(user.Id, cancellationToken);
+        if (command == "workspace")
+        {
+            await HandleWorkspaceCommandAsync(update, parts!, memberships, cancellationToken);
+            return new BotCommandResult(TelegramBotOutcome.Handled, "workspace", user.Id);
+        }
+
+        if (memberships.Count == 0)
+        {
+            await messenger.SendMessageAsync(
+                update.ChatId,
+                "Вы пока не состоите ни в одном рабочем пространстве. Создайте его в Mini App.",
+                cancellationToken);
+            return new BotCommandResult(TelegramBotOutcome.Handled, command ?? "text", user.Id);
+        }
+
+        var membership = ResolveMembership(update.UserId, memberships);
+        if (membership is null)
+        {
+            await messenger.SendMessageAsync(
+                update.ChatId,
+                BuildWorkspaceChoiceMessage(memberships, currentWorkspaceId: null),
+                cancellationToken);
+            return new BotCommandResult(TelegramBotOutcome.Handled, "workspace", user.Id);
+        }
+
+        workspaceContext.EnterSystem(membership.WorkspaceId);
         if (!text.StartsWith('/'))
         {
-            await HandleAskAsync(update, user, text, cancellationToken);
+            if (!WorkspaceRoles.CanContribute(membership.Role))
+            {
+                await messenger.SendMessageAsync(
+                    update.ChatId,
+                    "Недостаточно прав для вопроса ИИ. Нужна роль Editor или выше.",
+                    cancellationToken);
+                return new BotCommandResult(TelegramBotOutcome.Handled, "text", user.Id);
+            }
+
+            await HandleAskAsync(update, user, text, membership.WorkspaceId, cancellationToken);
             return new BotCommandResult(TelegramBotOutcome.Handled, "text", user.Id);
         }
 
-        var parts = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-        var command = parts[0][1..];
-        var mentionIndex = command.IndexOf('@', StringComparison.Ordinal);
-        if (mentionIndex >= 0)
-        {
-            command = command[..mentionIndex];
-        }
-
-        command = command.ToLowerInvariant();
         switch (command)
         {
             case "start":
             case "help":
                 await messenger.SendMessageAsync(update.ChatId, HelpText, cancellationToken);
-                return new BotCommandResult(TelegramBotOutcome.Handled, command, user.Id);
+                return new BotCommandResult(TelegramBotOutcome.Handled, command!, user.Id);
             case "summary":
-                await HandleSummaryAsync(update, parts, cancellationToken);
+                await HandleSummaryAsync(update, parts!, cancellationToken);
                 return new BotCommandResult(TelegramBotOutcome.Handled, "summary", user.Id);
             case "report":
-                await HandleReportAsync(update, user, parts, cancellationToken);
+                await HandleReportAsync(
+                    update,
+                    user,
+                    parts!,
+                    membership.WorkspaceId,
+                    membership.Role,
+                    cancellationToken);
                 return new BotCommandResult(TelegramBotOutcome.Handled, "report", user.Id);
             case "ask":
-                await HandleAskCommandAsync(update, user, text, cancellationToken);
+                if (!WorkspaceRoles.CanContribute(membership.Role))
+                {
+                    await messenger.SendMessageAsync(
+                        update.ChatId,
+                        "Недостаточно прав для вопроса ИИ. Нужна роль Editor или выше.",
+                        cancellationToken);
+                    return new BotCommandResult(TelegramBotOutcome.Handled, "ask", user.Id);
+                }
+
+                await HandleAskCommandAsync(
+                    update,
+                    user,
+                    text,
+                    membership.WorkspaceId,
+                    cancellationToken);
                 return new BotCommandResult(TelegramBotOutcome.Handled, "ask", user.Id);
             case "alerts":
                 await HandleAlertsAsync(update, cancellationToken);
@@ -117,6 +185,108 @@ public sealed class TelegramBotService(
                     cancellationToken);
                 return new BotCommandResult(TelegramBotOutcome.Handled, "unknown", user.Id);
         }
+    }
+
+    private WorkspaceMembershipInfo? ResolveMembership(
+        long telegramUserId,
+        IReadOnlyList<WorkspaceMembershipInfo> memberships)
+    {
+        if (memberships.Count == 1)
+        {
+            return memberships[0];
+        }
+
+        var selected = workspaceSelection.Get(telegramUserId);
+        return selected is null
+            ? null
+            : memberships.FirstOrDefault(membership => membership.WorkspaceId == selected.Value);
+    }
+
+    private async Task HandleWorkspaceCommandAsync(
+        TelegramIncomingUpdate update,
+        string[] parts,
+        IReadOnlyList<WorkspaceMembershipInfo> memberships,
+        CancellationToken cancellationToken)
+    {
+        if (memberships.Count == 0)
+        {
+            await messenger.SendMessageAsync(
+                update.ChatId,
+                "Вы пока не состоите ни в одном рабочем пространстве. Создайте его в Mini App.",
+                cancellationToken);
+            return;
+        }
+
+        if (parts.Length >= 2)
+        {
+            WorkspaceMembershipInfo? chosen = null;
+            if (int.TryParse(
+                    parts[1],
+                    NumberStyles.Integer,
+                    CultureInfo.InvariantCulture,
+                    out var index)
+                && index >= 1
+                && index <= memberships.Count)
+            {
+                chosen = memberships[index - 1];
+            }
+            else if (Guid.TryParse(parts[1], out var workspaceId))
+            {
+                chosen = memberships.FirstOrDefault(item => item.WorkspaceId == workspaceId);
+            }
+            else
+            {
+                chosen = memberships.FirstOrDefault(item =>
+                    string.Equals(item.WorkspaceName, parts[1], StringComparison.OrdinalIgnoreCase));
+            }
+
+            if (chosen is null)
+            {
+                await messenger.SendMessageAsync(
+                    update.ChatId,
+                    $"Рабочее пространство не найдено. {BuildWorkspaceChoiceMessage(memberships, workspaceSelection.Get(update.UserId))}",
+                    cancellationToken);
+                return;
+            }
+
+            workspaceSelection.Set(update.UserId, chosen.WorkspaceId);
+            await messenger.SendMessageAsync(
+                update.ChatId,
+                $"Выбрано рабочее пространство «{chosen.WorkspaceName}».",
+                cancellationToken);
+            return;
+        }
+
+        await messenger.SendMessageAsync(
+            update.ChatId,
+            BuildWorkspaceChoiceMessage(memberships, workspaceSelection.Get(update.UserId)),
+            cancellationToken);
+    }
+
+    private static string BuildWorkspaceChoiceMessage(
+        IReadOnlyList<WorkspaceMembershipInfo> memberships,
+        Guid? currentWorkspaceId)
+    {
+        var builder = new StringBuilder("Выберите рабочее пространство:");
+        for (var index = 0; index < memberships.Count; index++)
+        {
+            var membership = memberships[index];
+            builder.AppendLine()
+                .Append(index + 1)
+                .Append(". ")
+                .Append(membership.WorkspaceName)
+                .Append(" (")
+                .Append(WorkspaceRoles.ToDbString(membership.Role))
+                .Append(')');
+            if (membership.WorkspaceId == currentWorkspaceId)
+            {
+                builder.Append(" — выбрано");
+            }
+        }
+
+        builder.AppendLine()
+            .Append("Отправьте /workspace <номер>, чтобы выбрать пространство.");
+        return builder.ToString();
     }
 
     private async Task HandleSummaryAsync(
@@ -147,8 +317,45 @@ public sealed class TelegramBotService(
         TelegramIncomingUpdate update,
         AllowedUser user,
         string[] parts,
+        Guid workspaceId,
+        WorkspaceRole role,
         CancellationToken cancellationToken)
     {
+        if (parts.Length == 2 && Guid.TryParse(parts[1], out var existingReportId))
+        {
+            var existing = await reportService.GetAsync(existingReportId, cancellationToken);
+            if (existing is null)
+            {
+                await messenger.SendMessageAsync(update.ChatId, "Отчёт не найден.", cancellationToken);
+                return;
+            }
+
+            var downloadUrl = reportService.GetDownloadUrl(existing);
+            if (downloadUrl is null)
+            {
+                await messenger.SendMessageAsync(
+                    update.ChatId,
+                    "Отчёт ещё не готов или ссылка недоступна.",
+                    cancellationToken);
+                return;
+            }
+
+            await messenger.SendMessageAsync(
+                update.ChatId,
+                $"Свежая ссылка на отчёт (действует несколько минут):\n{downloadUrl}",
+                cancellationToken);
+            return;
+        }
+
+        if (!WorkspaceRoles.CanContribute(role))
+        {
+            await messenger.SendMessageAsync(
+                update.ChatId,
+                "Недостаточно прав для создания отчёта. Нужна роль Editor или выше.",
+                cancellationToken);
+            return;
+        }
+
         if (!TryParseDays(parts, DefaultReportDays, out var days))
         {
             await messenger.SendMessageAsync(
@@ -167,7 +374,8 @@ public sealed class TelegramBotService(
                 to,
                 user.Id,
                 NotifyChatId: update.ChatId,
-                AuditSource: "telegram_bot"),
+                AuditSource: "telegram_bot",
+                WorkspaceId: workspaceId),
             cancellationToken);
         if (result.Status == ReportCreateStatus.QueueUnavailable)
         {
@@ -425,6 +633,7 @@ public sealed class TelegramBotService(
         TelegramIncomingUpdate update,
         AllowedUser user,
         string text,
+        Guid workspaceId,
         CancellationToken cancellationToken)
     {
         var question = ExtractCommandArgument(text);
@@ -434,18 +643,20 @@ public sealed class TelegramBotService(
             return;
         }
 
-        await HandleAskAsync(update, user, question, cancellationToken);
+        await HandleAskAsync(update, user, question, workspaceId, cancellationToken);
     }
 
     private async Task HandleAskAsync(
         TelegramIncomingUpdate update,
         AllowedUser user,
         string question,
+        Guid workspaceId,
         CancellationToken cancellationToken)
     {
         var (from, to) = ResolvePeriod(DefaultSummaryDays);
         var result = await aiAssistant.AskAsync(
             new AiAskCommand(
+                workspaceId,
                 user.Id,
                 question,
                 Context: "telegram",

@@ -3,6 +3,8 @@ using Microsoft.EntityFrameworkCore;
 using MpAnalytics.Core.Audit;
 using MpAnalytics.Core.Auth;
 using MpAnalytics.Infrastructure.Persistence;
+using MpAnalytics.Infrastructure.Security;
+using MpAnalytics.Infrastructure.Workspaces;
 
 namespace MpAnalytics.Api.Startup;
 
@@ -11,6 +13,10 @@ public enum StartupCommandKind
     Migrate,
     EnsureAllowlistUser,
     BindAllowlistUser,
+    MigrateLegacyWorkspace,
+    SecretsStatus,
+    SecretsMigrate,
+    SecretsRewrap,
 }
 
 public sealed class StartupCommand
@@ -34,6 +40,10 @@ public sealed class StartupCommand
     public const string MigrateArgument = "--migrate";
     public const string AllowUserArgument = "--allow-user";
     public const string BindUserArgument = "--bind-user";
+    public const string MigrateLegacyWorkspaceArgument = "--migrate-legacy-workspace";
+    public const string SecretsStatusArgument = "--secrets-status";
+    public const string SecretsMigrateArgument = "--secrets-migrate";
+    public const string SecretsRewrapArgument = "--secrets-rewrap";
 
     public static bool TryParse(
         string[] args,
@@ -51,13 +61,53 @@ public sealed class StartupCommand
             args,
             argument => string.Equals(argument, BindUserArgument, StringComparison.OrdinalIgnoreCase));
 
-        var selectedCommands = new[] { migrateIndex, allowUserIndex, bindUserIndex }
+        var legacyIndex = FindFlag(args, MigrateLegacyWorkspaceArgument);
+        var secretsStatusIndex = FindFlag(args, SecretsStatusArgument);
+        var secretsMigrateIndex = FindFlag(args, SecretsMigrateArgument);
+        var secretsRewrapIndex = FindFlag(args, SecretsRewrapArgument);
+
+        var selectedCommands = new[]
+            {
+                migrateIndex,
+                allowUserIndex,
+                bindUserIndex,
+                legacyIndex,
+                secretsStatusIndex,
+                secretsMigrateIndex,
+                secretsRewrapIndex,
+            }
             .Count(index => index >= 0);
         if (selectedCommands > 1)
         {
             throw new ArgumentException(
-                $"Use only one of {MigrateArgument}, {AllowUserArgument} <username> "
-                + $"or {BindUserArgument} <username> <telegram_id>.");
+                $"Use only one of {MigrateArgument}, {AllowUserArgument} <username>, "
+                + $"{BindUserArgument} <username> <telegram_id>, "
+                + $"{MigrateLegacyWorkspaceArgument}, {SecretsStatusArgument}, "
+                + $"{SecretsMigrateArgument} or {SecretsRewrapArgument}.");
+        }
+
+        if (legacyIndex >= 0)
+        {
+            command = new StartupCommand(StartupCommandKind.MigrateLegacyWorkspace);
+            return true;
+        }
+
+        if (secretsStatusIndex >= 0)
+        {
+            command = new StartupCommand(StartupCommandKind.SecretsStatus);
+            return true;
+        }
+
+        if (secretsMigrateIndex >= 0)
+        {
+            command = new StartupCommand(StartupCommandKind.SecretsMigrate);
+            return true;
+        }
+
+        if (secretsRewrapIndex >= 0)
+        {
+            command = new StartupCommand(StartupCommandKind.SecretsRewrap);
+            return true;
         }
 
         if (bindUserIndex >= 0)
@@ -120,6 +170,11 @@ public sealed class StartupCommand
         return false;
     }
 
+    private static int FindFlag(string[] args, string flag)
+        => Array.FindIndex(
+            args,
+            argument => string.Equals(argument, flag, StringComparison.OrdinalIgnoreCase));
+
     public static async Task ExecuteAsync(
         IServiceProvider services,
         StartupCommand command,
@@ -153,6 +208,18 @@ public sealed class StartupCommand
                         ?? throw new InvalidOperationException("Telegram user ID is required."),
                     logger,
                     cancellationToken);
+                break;
+            case StartupCommandKind.MigrateLegacyWorkspace:
+                await MigrateLegacyWorkspaceAsync(scope.ServiceProvider, logger, cancellationToken);
+                break;
+            case StartupCommandKind.SecretsStatus:
+                await SecretsStatusAsync(scope.ServiceProvider, logger, cancellationToken);
+                break;
+            case StartupCommandKind.SecretsMigrate:
+                await SecretsMigrateAsync(scope.ServiceProvider, logger, cancellationToken);
+                break;
+            case StartupCommandKind.SecretsRewrap:
+                await SecretsRewrapAsync(scope.ServiceProvider, logger, cancellationToken);
                 break;
             default:
                 throw new InvalidOperationException(
@@ -230,6 +297,73 @@ public sealed class StartupCommand
         StartupCommandLog.AllowlistUserBound(logger, user.Id);
     }
 
+    private static async Task MigrateLegacyWorkspaceAsync(
+        IServiceProvider services,
+        ILogger logger,
+        CancellationToken cancellationToken)
+    {
+        var migration = services.GetRequiredService<WorkspaceLegacyMigrationService>();
+        var summary = await migration.MigrateAsync(cancellationToken);
+        StartupCommandLog.LegacyWorkspaceMigrated(
+            logger,
+            summary.WorkspaceId,
+            summary.AddedMembers,
+            summary.RewrittenReports,
+            summary.FailedReportIds.Count);
+        if (summary.FailedReportIds.Count > 0)
+        {
+            var failedReportIds = string.Join(",", summary.FailedReportIds);
+            StartupCommandLog.LegacyReportFailures(logger, failedReportIds);
+        }
+    }
+
+    private static async Task SecretsStatusAsync(
+        IServiceProvider services,
+        ILogger logger,
+        CancellationToken cancellationToken)
+    {
+        var migration = services.GetRequiredService<AccountCredentialMigrationService>();
+        var status = await migration.GetStatusAsync(cancellationToken);
+        var keyIds = string.Join(",", status.KeyIds);
+        StartupCommandLog.SecretsStatus(
+            logger,
+            status.CurrentCipherAccounts,
+            status.LegacyCipherAccounts,
+            status.UnreadableKeyAccounts,
+            status.ActiveKeyId,
+            keyIds);
+    }
+
+    private static async Task SecretsMigrateAsync(
+        IServiceProvider services,
+        ILogger logger,
+        CancellationToken cancellationToken)
+    {
+        var migration = services.GetRequiredService<AccountCredentialMigrationService>();
+        var summary = await migration.MigrateLegacyAsync(cancellationToken);
+        StartupCommandLog.SecretsMigrated(
+            logger,
+            summary.Total,
+            summary.Migrated,
+            summary.AlreadyCurrent,
+            summary.Failed);
+    }
+
+    private static async Task SecretsRewrapAsync(
+        IServiceProvider services,
+        ILogger logger,
+        CancellationToken cancellationToken)
+    {
+        var migration = services.GetRequiredService<AccountCredentialMigrationService>();
+        var summary = await migration.RewrapAsync(cancellationToken);
+        StartupCommandLog.SecretsRewrapped(
+            logger,
+            summary.Total,
+            summary.Migrated,
+            summary.AlreadyCurrent,
+            summary.Failed);
+    }
+
     private static async Task EnsureAllowlistUserAsync(
         IServiceProvider services,
         string? username,
@@ -274,4 +408,45 @@ internal static partial class StartupCommandLog
     [LoggerMessage(EventId = 3012, Level = LogLevel.Information,
         Message = "Allowlist user bound to Telegram ID: allowedUserId={AllowedUserId}")]
     public static partial void AllowlistUserBound(ILogger logger, Guid allowedUserId);
+
+    [LoggerMessage(EventId = 3013, Level = LogLevel.Information,
+        Message = "Legacy workspace migration finished: workspaceId={WorkspaceId}, addedMembers={AddedMembers}, rewrittenReports={RewrittenReports}, failedReports={FailedReports}")]
+    public static partial void LegacyWorkspaceMigrated(
+        ILogger logger,
+        Guid? workspaceId,
+        int addedMembers,
+        int rewrittenReports,
+        int failedReports);
+
+    [LoggerMessage(EventId = 3014, Level = LogLevel.Warning,
+        Message = "Legacy report objects failed migration: reportIds={ReportIds}")]
+    public static partial void LegacyReportFailures(ILogger logger, string reportIds);
+
+    [LoggerMessage(EventId = 3015, Level = LogLevel.Information,
+        Message = "Secrets status: current={CurrentAccounts}, legacy={LegacyAccounts}, unreadable={UnreadableAccounts}, activeKey={ActiveKeyId}, keys={KeyIds}")]
+    public static partial void SecretsStatus(
+        ILogger logger,
+        int currentAccounts,
+        int legacyAccounts,
+        int unreadableAccounts,
+        string activeKeyId,
+        string keyIds);
+
+    [LoggerMessage(EventId = 3016, Level = LogLevel.Information,
+        Message = "Secrets migration finished: total={Total}, migrated={Migrated}, alreadyCurrent={AlreadyCurrent}, failed={Failed}")]
+    public static partial void SecretsMigrated(
+        ILogger logger,
+        int total,
+        int migrated,
+        int alreadyCurrent,
+        int failed);
+
+    [LoggerMessage(EventId = 3017, Level = LogLevel.Information,
+        Message = "Secrets rewrap finished: total={Total}, rewrapped={Rewrapped}, alreadyCurrent={AlreadyCurrent}, failed={Failed}")]
+    public static partial void SecretsRewrapped(
+        ILogger logger,
+        int total,
+        int rewrapped,
+        int alreadyCurrent,
+        int failed);
 }

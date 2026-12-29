@@ -50,6 +50,7 @@ public sealed partial class AiEvalTests
         var assistant = harness.CreateAssistant(new MockChatClient());
         var result = await assistant.AskAsync(
             new AiAskCommand(
+                AiTestData.WorkspaceId,
                 AiTestData.UserId,
                 evalCase.Question,
                 evalCase.Context,

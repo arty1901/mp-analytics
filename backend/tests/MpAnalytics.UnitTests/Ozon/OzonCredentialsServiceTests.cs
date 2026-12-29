@@ -1,3 +1,4 @@
+using System.Text;
 using MpAnalytics.Core.Accounts;
 using MpAnalytics.Core.Ozon;
 using MpAnalytics.UnitTests.Accounts;
@@ -41,11 +42,13 @@ public sealed class OzonCredentialsServiceTests
         var protector = new WbTokenServiceTests.FakeSecretProtector();
         var validator = new FakeCredentialsValidator { Result = true };
         var service = CreateService(accounts, protector, validator);
+        var actorId = Guid.NewGuid();
 
         var result = await service.SetCredentialsAsync(
             "  ozon-client-1  ",
             "  ozon-api-key-1  ",
             "  perf-key-1  ",
+            actorId,
             CancellationToken.None);
 
         Assert.Equal(OzonCredentialsUpdateStatus.Updated, result.Status);
@@ -58,11 +61,15 @@ public sealed class OzonCredentialsServiceTests
         Assert.Equal(
             """{"clientId":"ozon-client-1","apiKey":"ozon-api-key-1","performanceApiKey":"perf-key-1"}""",
             protector.LastPlaintext);
+        Assert.Equal(WbTokenServiceTests.FakeAccountRepository.WorkspaceId, protector.LastWorkspaceId);
+        Assert.Equal(Marketplace.Ozon, protector.LastMarketplace);
         var account = Assert.Single(accounts.Accounts);
         Assert.Equal(Marketplace.Ozon, account.Marketplace);
         Assert.Equal(Account.DefaultName, account.Name);
-        Assert.Equal(WbTokenServiceTests.FakeSecretProtector.Prefix + protector.LastPlaintext, account.EncryptedCredentials);
+        Assert.Equal(account.Id, protector.LastAccountId);
+        Assert.Equal(WbTokenServiceTests.FakeSecretProtector.Prefix + protector.LastPlaintext, Decrypt(account));
         Assert.Equal(Now, account.CredentialsUpdatedAt);
+        Assert.Equal(actorId, account.Credential!.UpdatedBy);
         Assert.True(account.IsActive);
         Assert.Equal(1, accounts.SaveCalls);
     }
@@ -92,7 +99,9 @@ public sealed class OzonCredentialsServiceTests
     {
         var accounts = new WbTokenServiceTests.FakeAccountRepository();
         var existing = Account.Create(Marketplace.Ozon, Account.DefaultName, Now.AddDays(-1));
-        existing.SetCredentials("old-encrypted", Now.AddDays(-1));
+        existing.SetCredentials(
+            WbTokenServiceTests.FakeSecretProtector.CreateEnvelope("old-encrypted"),
+            Now.AddDays(-1));
         accounts.Accounts.Add(existing);
         var protector = new WbTokenServiceTests.FakeSecretProtector();
         var validator = new FakeCredentialsValidator { Result = true };
@@ -104,7 +113,7 @@ public sealed class OzonCredentialsServiceTests
         Assert.Equal(existing.Id, Assert.Single(accounts.Accounts).Id);
         Assert.Equal(
             WbTokenServiceTests.FakeSecretProtector.Prefix + """{"clientId":"client-2","apiKey":"api-key-2"}""",
-            existing.EncryptedCredentials);
+            Decrypt(existing));
         Assert.Equal(Now, existing.CredentialsUpdatedAt);
     }
 
@@ -113,7 +122,9 @@ public sealed class OzonCredentialsServiceTests
     {
         var accounts = new WbTokenServiceTests.FakeAccountRepository();
         var existing = Account.Create(Marketplace.Ozon, Account.DefaultName, Now.AddDays(-1));
-        existing.SetCredentials("old-encrypted", Now.AddDays(-1));
+        existing.SetCredentials(
+            WbTokenServiceTests.FakeSecretProtector.CreateEnvelope("old-encrypted"),
+            Now.AddDays(-1));
         accounts.Accounts.Add(existing);
         var protector = new WbTokenServiceTests.FakeSecretProtector();
         var validator = new FakeCredentialsValidator { Result = false };
@@ -122,7 +133,7 @@ public sealed class OzonCredentialsServiceTests
         var result = await service.SetCredentialsAsync("client-1", "api-key-1", null, CancellationToken.None);
 
         Assert.Equal(OzonCredentialsUpdateStatus.Rejected, result.Status);
-        Assert.Equal("old-encrypted", existing.EncryptedCredentials);
+        Assert.Equal(WbTokenServiceTests.FakeSecretProtector.Prefix + "old-encrypted", Decrypt(existing));
         Assert.Equal(Now.AddDays(-1), existing.CredentialsUpdatedAt);
         Assert.Equal(0, protector.ProtectCalls);
         Assert.Equal(0, accounts.SaveCalls);
@@ -157,7 +168,9 @@ public sealed class OzonCredentialsServiceTests
     {
         var accounts = new WbTokenServiceTests.FakeAccountRepository();
         var existing = Account.Create(Marketplace.Ozon, Account.DefaultName, Now.AddDays(-1));
-        existing.SetCredentials("old-encrypted", Now.AddDays(-1));
+        existing.SetCredentials(
+            WbTokenServiceTests.FakeSecretProtector.CreateEnvelope("old-encrypted"),
+            Now.AddDays(-1));
         accounts.Accounts.Add(existing);
         var protector = new WbTokenServiceTests.FakeSecretProtector();
         var validator = new FakeCredentialsValidator
@@ -169,7 +182,7 @@ public sealed class OzonCredentialsServiceTests
         await Assert.ThrowsAsync<OzonApiException>(
             () => service.SetCredentialsAsync("client-1", "api-key-1", null, CancellationToken.None));
 
-        Assert.Equal("old-encrypted", existing.EncryptedCredentials);
+        Assert.Equal(WbTokenServiceTests.FakeSecretProtector.Prefix + "old-encrypted", Decrypt(existing));
         Assert.Equal(0, protector.ProtectCalls);
     }
 
@@ -195,8 +208,8 @@ public sealed class OzonCredentialsServiceTests
         var accounts = new WbTokenServiceTests.FakeAccountRepository();
         var existing = Account.Create(Marketplace.Ozon, Account.DefaultName, Now.AddDays(-1));
         existing.SetCredentials(
-            WbTokenServiceTests.FakeSecretProtector.Prefix
-                + """{"clientId":"c1","apiKey":"k1","performanceApiKey":"p1"}""",
+            WbTokenServiceTests.FakeSecretProtector.CreateEnvelope(
+                """{"clientId":"c1","apiKey":"k1","performanceApiKey":"p1"}"""),
             Now.AddMinutes(-5));
         accounts.Accounts.Add(existing);
         var service = CreateService(
@@ -217,7 +230,13 @@ public sealed class OzonCredentialsServiceTests
     {
         var accounts = new WbTokenServiceTests.FakeAccountRepository();
         var existing = Account.Create(Marketplace.Ozon, Account.DefaultName, Now.AddDays(-1));
-        existing.SetCredentials("v1.corrupted", Now.AddDays(-1));
+        existing.SetCredentials(
+            new AccountCredentialEnvelope(
+                "primary",
+                [1],
+                Encoding.UTF8.GetBytes("corrupted"),
+                AccountCredentialEnvelope.CurrentCipherVersion),
+            Now.AddDays(-1));
         accounts.Accounts.Add(existing);
         var service = CreateService(
             accounts,
@@ -231,11 +250,39 @@ public sealed class OzonCredentialsServiceTests
     }
 
     [Fact]
+    public async Task GetStatusAsync_LegacyV1Credentials_UsesLegacyDecryption()
+    {
+        var accounts = new WbTokenServiceTests.FakeAccountRepository();
+        var existing = Account.Create(Marketplace.Ozon, Account.DefaultName, Now.AddDays(-1));
+        existing.SetCredentials(
+            new AccountCredentialEnvelope(
+                "primary",
+                [1],
+                Encoding.UTF8.GetBytes(
+                    WbTokenServiceTests.FakeSecretProtector.Prefix
+                    + """{"clientId":"c1","apiKey":"k1","performanceApiKey":"p1"}"""),
+                1),
+            Now.AddMinutes(-5));
+        accounts.Accounts.Add(existing);
+        var service = CreateService(
+            accounts,
+            new WbTokenServiceTests.FakeSecretProtector(),
+            new FakeCredentialsValidator());
+
+        var status = await service.GetStatusAsync(CancellationToken.None);
+
+        Assert.True(status.Configured);
+        Assert.True(status.HasPerformanceKey);
+    }
+
+    [Fact]
     public async Task RemoveCredentialsAsync_ExistingAccount_RemovesCredentialsAndDeactivates()
     {
         var accounts = new WbTokenServiceTests.FakeAccountRepository();
         var existing = Account.Create(Marketplace.Ozon, Account.DefaultName, Now.AddDays(-1));
-        existing.SetCredentials("encrypted", Now.AddDays(-1));
+        existing.SetCredentials(
+            WbTokenServiceTests.FakeSecretProtector.CreateEnvelope("secret"),
+            Now.AddDays(-1));
         accounts.Accounts.Add(existing);
         var service = CreateService(
             accounts,
@@ -245,6 +292,7 @@ public sealed class OzonCredentialsServiceTests
         await service.RemoveCredentialsAsync(CancellationToken.None);
 
         Assert.False(existing.HasCredentials);
+        Assert.Null(existing.Credential);
         Assert.False(existing.IsActive);
         Assert.Equal(Now, existing.UpdatedAt);
         Assert.Equal(1, accounts.SaveCalls);
@@ -269,7 +317,9 @@ public sealed class OzonCredentialsServiceTests
     {
         var accounts = new WbTokenServiceTests.FakeAccountRepository();
         var existing = Account.Create(Marketplace.Ozon, Account.DefaultName, Now.AddDays(-1));
-        existing.SetCredentials("encrypted", Now.AddDays(-1));
+        existing.SetCredentials(
+            WbTokenServiceTests.FakeSecretProtector.CreateEnvelope("secret"),
+            Now.AddDays(-1));
         existing.RemoveCredentials(Now.AddHours(-1));
         accounts.Accounts.Add(existing);
         var service = CreateService(
@@ -283,6 +333,9 @@ public sealed class OzonCredentialsServiceTests
         Assert.True(existing.IsActive);
         Assert.True(existing.HasCredentials);
     }
+
+    private static string Decrypt(Account account)
+        => Encoding.UTF8.GetString(account.Credential!.Ciphertext);
 
     private static OzonCredentialsService CreateService(
         WbTokenServiceTests.FakeAccountRepository accounts,

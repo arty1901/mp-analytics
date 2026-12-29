@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using MpAnalytics.Core.Catalog;
+using MpAnalytics.Core.Workspaces;
 
 namespace MpAnalytics.Infrastructure.Persistence.Configurations;
 
@@ -13,6 +14,9 @@ public sealed class ProductLinkHistoryConfiguration : IEntityTypeConfiguration<P
         builder.Property(history => history.Id)
             .HasColumnName("id")
             .ValueGeneratedNever();
+        builder.Property(history => history.WorkspaceId)
+            .HasColumnName("workspace_id")
+            .IsRequired();
         builder.Property(history => history.LinkId)
             .HasColumnName("link_id")
             .IsRequired();
@@ -40,8 +44,12 @@ public sealed class ProductLinkHistoryConfiguration : IEntityTypeConfiguration<P
         builder.HasOne<ProductLink>()
             .WithMany()
             .HasForeignKey(history => history.LinkId)
-            .OnDelete(DeleteBehavior.Restrict);
-        builder.HasIndex(history => new { history.LinkId, history.CreatedAt })
-            .HasDatabaseName("ix_product_link_history_link_created");
+            .OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<Workspace>()
+    .WithMany()
+    .HasForeignKey(history => history.WorkspaceId)
+    .OnDelete(DeleteBehavior.Cascade);
+        builder.HasIndex(history => new { history.WorkspaceId, history.LinkId, history.CreatedAt })
+                    .HasDatabaseName("ix_product_link_history_workspace_link_created");
     }
 }

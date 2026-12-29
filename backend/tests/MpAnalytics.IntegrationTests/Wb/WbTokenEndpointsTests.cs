@@ -56,11 +56,16 @@ public sealed class WbTokenEndpointsTests(ApiFactory factory)
             var firstStored = await LoadDefaultAccountAsync();
             Assert.NotNull(firstStored);
             Assert.True(firstStored.HasCredentials);
-            Assert.NotNull(firstStored.EncryptedCredentials);
-            Assert.StartsWith("v1.", firstStored.EncryptedCredentials, StringComparison.Ordinal);
-            Assert.DoesNotContain("wb-token-one", firstStored.EncryptedCredentials, StringComparison.Ordinal);
+            Assert.NotNull(firstStored.Credential);
+            Assert.Equal(AccountCredentialEnvelope.CurrentCipherVersion, firstStored.Credential.CipherVersion);
+            Assert.Equal("primary", firstStored.Credential.KeyId);
+            Assert.NotEmpty(firstStored.Credential.WrappedDek);
+            Assert.DoesNotContain(
+                "wb-token-one",
+                Convert.ToBase64String(firstStored.Credential.Ciphertext),
+                StringComparison.Ordinal);
             Assert.NotNull(firstStored.CredentialsUpdatedAt);
-            Assert.Equal("wb-token-one", UnprotectToken(firstStored.EncryptedCredentials));
+            Assert.Equal("wb-token-one", UnprotectToken(firstStored));
 
             using var statusResponse = await client.GetAsync("/api/v1/settings/wb/token");
             Assert.Equal(HttpStatusCode.OK, statusResponse.StatusCode);
@@ -75,9 +80,14 @@ public sealed class WbTokenEndpointsTests(ApiFactory factory)
 
             var replacedStored = await LoadDefaultAccountAsync();
             Assert.NotNull(replacedStored);
-            Assert.NotEqual(firstStored.EncryptedCredentials, replacedStored.EncryptedCredentials);
-            Assert.Equal("wb-token-two", UnprotectToken(replacedStored.EncryptedCredentials!));
-            Assert.DoesNotContain("wb-token-two", replacedStored.EncryptedCredentials, StringComparison.Ordinal);
+            Assert.NotEqual(
+                CiphertextFingerprint(firstStored),
+                CiphertextFingerprint(replacedStored));
+            Assert.Equal("wb-token-two", UnprotectToken(replacedStored));
+            Assert.DoesNotContain(
+                "wb-token-two",
+                Convert.ToBase64String(replacedStored.Credential!.Ciphertext),
+                StringComparison.Ordinal);
 
             using var deleteResponse = await client.DeleteAsync("/api/v1/settings/wb/token");
             Assert.Equal(HttpStatusCode.NoContent, deleteResponse.StatusCode);
@@ -85,7 +95,7 @@ public sealed class WbTokenEndpointsTests(ApiFactory factory)
             var deletedStored = await LoadDefaultAccountAsync();
             Assert.NotNull(deletedStored);
             Assert.False(deletedStored.HasCredentials);
-            Assert.Null(deletedStored.EncryptedCredentials);
+            Assert.Null(deletedStored.Credential);
             Assert.False(deletedStored.IsActive);
 
             using var deletedStatusResponse = await client.GetAsync("/api/v1/settings/wb/token");
@@ -105,7 +115,7 @@ public sealed class WbTokenEndpointsTests(ApiFactory factory)
     {
         using var client = await WbTestApi.CreateAuthorizedClientAsync(factory);
         await WbTestApi.EnsureWbTokenConfiguredAsync(client, "keep-existing-token");
-        var before = (await LoadDefaultAccountAsync())!.EncryptedCredentials;
+        var before = CiphertextFingerprint(await LoadDefaultAccountAsync());
 
         using var response = await client.PutAsJsonAsync(
             "/api/v1/settings/wb/token",
@@ -113,9 +123,9 @@ public sealed class WbTokenEndpointsTests(ApiFactory factory)
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
-        var after = (await LoadDefaultAccountAsync())!.EncryptedCredentials;
+        var after = CiphertextFingerprint(await LoadDefaultAccountAsync());
         Assert.Equal(before, after);
-        Assert.Equal("keep-existing-token", UnprotectToken(after!));
+        Assert.Equal("keep-existing-token", UnprotectToken((await LoadDefaultAccountAsync())!));
     }
 
     [Fact]
@@ -123,7 +133,7 @@ public sealed class WbTokenEndpointsTests(ApiFactory factory)
     {
         using var mainClient = await WbTestApi.CreateAuthorizedClientAsync(factory);
         await WbTestApi.EnsureWbTokenConfiguredAsync(mainClient, "keep-existing-token");
-        var before = (await LoadDefaultAccountAsync())!.EncryptedCredentials;
+        var before = CiphertextFingerprint(await LoadDefaultAccountAsync());
 
         using var rejectingFactory = factory.WithWebHostBuilder(builder =>
         {
@@ -147,7 +157,7 @@ public sealed class WbTokenEndpointsTests(ApiFactory factory)
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
-        var after = (await LoadDefaultAccountAsync())!.EncryptedCredentials;
+        var after = CiphertextFingerprint(await LoadDefaultAccountAsync());
         Assert.Equal(before, after);
     }
 
@@ -156,7 +166,7 @@ public sealed class WbTokenEndpointsTests(ApiFactory factory)
     {
         using var mainClient = await WbTestApi.CreateAuthorizedClientAsync(factory);
         await WbTestApi.EnsureWbTokenConfiguredAsync(mainClient, "keep-existing-token");
-        var before = (await LoadDefaultAccountAsync())!.EncryptedCredentials;
+        var before = CiphertextFingerprint(await LoadDefaultAccountAsync());
 
         using var unavailableFactory = factory.WithWebHostBuilder(builder =>
         {
@@ -182,7 +192,7 @@ public sealed class WbTokenEndpointsTests(ApiFactory factory)
 
         Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
-        var after = (await LoadDefaultAccountAsync())!.EncryptedCredentials;
+        var after = CiphertextFingerprint(await LoadDefaultAccountAsync());
         Assert.Equal(before, after);
     }
 
@@ -197,18 +207,30 @@ public sealed class WbTokenEndpointsTests(ApiFactory factory)
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var workspaceId = await TestWorkspaces.GetDevWorkspaceIdAsync(factory);
         return await dbContext.Accounts
             .AsNoTracking()
             .FirstOrDefaultAsync(account =>
-                account.Marketplace == Marketplace.Wb
+                account.WorkspaceId == workspaceId
+                && account.Marketplace == Marketplace.Wb
                 && account.Name == Account.DefaultName);
     }
 
-    private string? UnprotectToken(string protectedValue)
+    private static string? CiphertextFingerprint(Account? account)
+        => account?.Credential is { } credential
+            ? Convert.ToBase64String(credential.Ciphertext)
+            : null;
+
+    private string? UnprotectToken(Account account)
     {
+        if (account.Credential is null)
+        {
+            return null;
+        }
+
         using var scope = factory.Services.CreateScope();
-        var protector = scope.ServiceProvider.GetRequiredService<ISecretProtector>();
-        Assert.True(protector.TryUnprotect(protectedValue, out var json));
+        var protector = scope.ServiceProvider.GetRequiredService<IAccountCredentialProtector>();
+        Assert.True(AccountCredentialAccess.TryUnprotect(protector, account, out var json));
         return WbCredentialsCodec.TryParseToken(json);
     }
 

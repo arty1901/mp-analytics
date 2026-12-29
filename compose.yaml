@@ -63,6 +63,7 @@ services:
       Telegram__WebhookSecret: ${TELEGRAM_WEBHOOK_SECRET:-dev-webhook-secret-not-for-production}
       Telegram__ApiBaseUrl: ${TELEGRAM_API_BASE_URL:-}
       Jwt__SigningKey: ${JWT_SIGNING_KEY:-dev-only-jwt-signing-key-change-me-0123456789}
+      Jwt__Lifetime: "${JWT_LIFETIME:-00:15:00}"
       Security__TokenEncryptionKey: ${TOKEN_ENCRYPTION_KEY:-bXAtYW5hbHl0aWNzLWRldi1vbmx5LTMyYnl0ZS1rZXk=}
       Storage__Endpoint: http://s3:9000
       Storage__PublicEndpoint: ${S3_PUBLIC_ENDPOINT:-http://localhost:9000}
@@ -76,6 +77,8 @@ services:
       Ai__Mode: ${AI_MODE:-Mock}
       Ai__BaseUrl: ${AI_BASE_URL:-https://api.deepseek.com/v1}
       Ai__ApiKey: ${AI_API_KEY:-}
+      Reports__DownloadUrlTtlMinutes: "${REPORT_DOWNLOAD_URL_TTL_MINUTES:-5}"
+      Reports__BotMaxFileBytes: "${REPORT_BOT_MAX_FILE_BYTES:-52428800}"
     ports:
       - "127.0.0.1:${API_PORT:-5080}:8080"
     depends_on:

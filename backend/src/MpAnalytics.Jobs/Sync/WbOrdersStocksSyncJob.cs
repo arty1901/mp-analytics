@@ -10,24 +10,27 @@ public sealed partial class WbOrdersStocksSyncJob(
     IServiceScopeFactory scopeFactory,
     ILogger<WbOrdersStocksSyncJob> logger) : IJob
 {
-    public async Task Execute(IJobExecutionContext context)
-    {
-        await using var scope = scopeFactory.CreateAsyncScope();
-        var runner = scope.ServiceProvider.GetRequiredService<IWbSyncRunner>();
-        var result = await runner.RunNowAsync(
-            SyncRunType.OrdersStocks,
-            SyncTrigger.Scheduled,
-            context.CancellationToken);
+    public Task Execute(IJobExecutionContext context)
+        => WorkspaceJobScope.ForEachActiveWorkspaceAsync(
+            scopeFactory,
+            async (services, _, cancellationToken) =>
+            {
+                var runner = services.GetRequiredService<IWbSyncRunner>();
+                var result = await runner.RunNowAsync(
+                    SyncRunType.OrdersStocks,
+                    SyncTrigger.Scheduled,
+                    cancellationToken);
 
-        if (result.Status == SyncStartStatus.Started)
-        {
-            LogCompleted(logger, result.Run?.Id);
-        }
-        else
-        {
-            LogSkipped(logger, result.Status);
-        }
-    }
+                if (result.Status == SyncStartStatus.Started)
+                {
+                    LogCompleted(logger, result.Run?.Id);
+                }
+                else
+                {
+                    LogSkipped(logger, result.Status);
+                }
+            },
+            context.CancellationToken);
 
     [LoggerMessage(EventId = 2042, Level = LogLevel.Information,
         Message = "Scheduled WB orders/stocks sync finished for run {RunId}")]

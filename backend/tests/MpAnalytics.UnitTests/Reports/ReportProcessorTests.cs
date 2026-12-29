@@ -8,6 +8,7 @@ namespace MpAnalytics.UnitTests.Reports;
 
 public sealed class ReportProcessorTests
 {
+    private static readonly Guid WorkspaceId = Guid.Parse("018f6b8e-2f5b-7c34-9c2e-2d3c4b5a6978");
     private static readonly DateTimeOffset Now = new(2026, 12, 27, 10, 0, 0, TimeSpan.Zero);
     private static readonly DateOnly From = new(2026, 12, 1);
     private static readonly DateOnly To = new(2026, 12, 7);
@@ -20,7 +21,7 @@ public sealed class ReportProcessorTests
         var storage = new FakeFileStorage();
         var exporter = new StubReportExporter([1, 2, 3, 4]);
         var time = new FixedTimeProvider(Now);
-        var job = ReportJob.Create("summary", Marketplace.Wb, From, To, null, null, Now);
+        var job = ReportJob.Create("summary", Marketplace.Wb, From, To, null, null, Now, workspaceId: WorkspaceId);
         repository.Jobs.Add(job);
         var processor = CreateProcessor(repository, metricsRepository, exporter, storage, time);
 
@@ -30,7 +31,7 @@ public sealed class ReportProcessorTests
         Assert.Equal(new byte[] { 1, 2, 3, 4 }, result.Content);
         Assert.Null(result.Failure);
         Assert.Equal(ReportStatus.Succeeded, job.Status);
-        Assert.Equal($"reports/2026/12/{job.Id}.xlsx", job.ObjectKey);
+        Assert.Equal($"workspaces/{WorkspaceId:D}/reports/2026/12/{job.Id}.xlsx", job.ObjectKey);
         Assert.Equal("report-summary-2026-12-01_2026-12-07-wb.xlsx", job.FileName);
         Assert.Equal(4, job.SizeBytes);
         Assert.Equal(Now, job.StartedAt);
@@ -102,7 +103,7 @@ public sealed class ReportProcessorTests
             null,
             null,
             Now,
-            category: "Одежда");
+            category: "Одежда", workspaceId: WorkspaceId);
         var skuJob = ReportJob.Create(
             ReportJob.SummaryType,
             Marketplace.Wb,
@@ -111,7 +112,7 @@ public sealed class ReportProcessorTests
             null,
             null,
             Now,
-            sku: "SKU-B");
+            sku: "SKU-B", workspaceId: WorkspaceId);
         repository.Jobs.AddRange(categoryJob, skuJob);
         var processor = CreateProcessor(
             repository,
@@ -148,7 +149,7 @@ public sealed class ReportProcessorTests
             null,
             Now,
             category: "Футболки",
-            sku: "SKU-A");
+            sku: "SKU-A", workspaceId: WorkspaceId);
         repository.Jobs.Add(job);
         var processor = CreateProcessor(
             repository,
@@ -192,7 +193,7 @@ public sealed class ReportProcessorTests
             Now,
             category: "Кружки",
             sku: "SKU-B",
-            warehouse: "FBO");
+            warehouse: "FBO", workspaceId: WorkspaceId);
         repository.Jobs.Add(job);
         var processor = CreateProcessor(
             repository,
@@ -237,7 +238,7 @@ public sealed class ReportProcessorTests
             Now,
             category: "Футболки",
             sku: "SKU-A",
-            campaign: "camp-1");
+            campaign: "camp-1", workspaceId: WorkspaceId);
         repository.Jobs.Add(job);
         var processor = CreateProcessor(
             repository,
@@ -308,7 +309,7 @@ public sealed class ReportProcessorTests
                 null,
                 Now,
                 category: "Футболки",
-                sku: "SKU-A");
+                sku: "SKU-A", workspaceId: WorkspaceId);
             repository.Jobs.Add(job);
             var result = await processor.ProcessAsync(job.Id, CancellationToken.None);
 
@@ -387,7 +388,7 @@ public sealed class ReportProcessorTests
             null,
             Now,
             category: "Футболки",
-            sku: "SKU-B");
+            sku: "SKU-B", workspaceId: WorkspaceId);
         var suppliesJob = ReportJob.Create(
             ReportJob.SuppliesType,
             Marketplace.Wb,
@@ -396,7 +397,7 @@ public sealed class ReportProcessorTests
             null,
             null,
             Now,
-            warehouse: "Коледино");
+            warehouse: "Коледино", workspaceId: WorkspaceId);
         repository.Jobs.AddRange(financeJob, suppliesJob);
 
         var financeResult = await processor.ProcessAsync(financeJob.Id, CancellationToken.None);
@@ -432,7 +433,7 @@ public sealed class ReportProcessorTests
         var repository = new FakeReportJobRepository();
         var exporter = new StubReportExporter([1]);
         var storage = new FakeFileStorage();
-        var job = ReportJob.Create("bogus", null, From, To, null, null, Now);
+        var job = ReportJob.Create("bogus", null, From, To, null, null, Now, workspaceId: WorkspaceId);
         repository.Jobs.Add(job);
         var processor = CreateProcessor(
             repository,
@@ -453,7 +454,7 @@ public sealed class ReportProcessorTests
     [Fact]
     public void BuildFileName_OmitsMarketplaceSuffixWhenNotFiltered()
     {
-        var job = ReportJob.Create("summary", marketplace: null, From, To, null, null, Now);
+        var job = ReportJob.Create("summary", marketplace: null, From, To, null, null, Now, workspaceId: WorkspaceId);
 
         Assert.Equal("report-summary-2026-12-01_2026-12-07.xlsx", ReportProcessor.BuildFileName(job));
     }
@@ -464,7 +465,7 @@ public sealed class ReportProcessorTests
         var repository = new FakeReportJobRepository();
         var storage = new FakeFileStorage();
         var exporter = new StubReportExporter([], new InvalidOperationException("boom-secret"));
-        var job = ReportJob.Create("summary", null, From, To, null, null, Now);
+        var job = ReportJob.Create("summary", null, From, To, null, null, Now, workspaceId: WorkspaceId);
         repository.Jobs.Add(job);
         var processor = CreateProcessor(
             repository,
@@ -491,7 +492,7 @@ public sealed class ReportProcessorTests
     {
         var repository = new FakeReportJobRepository();
         var storage = new FakeFileStorage();
-        var job = ReportJob.Create("summary", null, From, To, null, null, Now);
+        var job = ReportJob.Create("summary", null, From, To, null, null, Now, workspaceId: WorkspaceId);
         repository.Jobs.Add(job);
         repository.SaveException = new InvalidOperationException("db down");
         var processor = CreateProcessor(
@@ -517,7 +518,7 @@ public sealed class ReportProcessorTests
         {
             PutFailure = _ => new StorageException("File storage write failed."),
         };
-        var job = ReportJob.Create("summary", null, From, To, null, null, Now);
+        var job = ReportJob.Create("summary", null, From, To, null, null, Now, workspaceId: WorkspaceId);
         repository.Jobs.Add(job);
         var processor = CreateProcessor(
             repository,
@@ -542,7 +543,7 @@ public sealed class ReportProcessorTests
         var exporter = new StubReportExporter([1]);
         var storage = new FakeFileStorage();
         var time = new FixedTimeProvider(Now);
-        var done = ReportJob.Create("summary", null, From, To, null, null, Now);
+        var done = ReportJob.Create("summary", null, From, To, null, null, Now, workspaceId: WorkspaceId);
         done.Start(Now);
         done.Complete("reports/a.xlsx", "a.xlsx", 1, Now.AddDays(1), Now);
         repository.Jobs.Add(done);

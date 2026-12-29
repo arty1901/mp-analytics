@@ -12,9 +12,15 @@ public sealed partial class WeeklyReportJob(
 {
     public async Task Execute(IJobExecutionContext context)
     {
-        await using var scope = scopeFactory.CreateAsyncScope();
-        var digestService = scope.ServiceProvider.GetRequiredService<TelegramDigestService>();
-        var count = await digestService.ScheduleWeeklyReportsAsync(context.CancellationToken);
+        var count = 0;
+        await WorkspaceJobScope.ForEachActiveWorkspaceAsync(
+            scopeFactory,
+            async (services, _, cancellationToken) =>
+            {
+                var digestService = services.GetRequiredService<TelegramDigestService>();
+                count += await digestService.ScheduleWeeklyReportsAsync(cancellationToken);
+            },
+            context.CancellationToken);
         LogQueued(logger, count);
     }
 

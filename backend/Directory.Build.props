@@ -10,6 +10,8 @@
     <NoWarn>$(NoWarn);CS1591</NoWarn>
     <IsPackable>false</IsPackable>
     <Deterministic>true</Deterministic>
+    <!-- The repository uses SHA-256 git objects; SourceLink expects a SHA-1 revision id. -->
+    <EnableSourceLink>false</EnableSourceLink>
     <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
   </PropertyGroup>
 </Project>

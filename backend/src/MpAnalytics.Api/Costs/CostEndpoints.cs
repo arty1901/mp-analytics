@@ -1,11 +1,13 @@
 using System.Globalization;
 using System.Security.Claims;
 using MpAnalytics.Api.Audit;
+using MpAnalytics.Api.Workspaces;
 using MpAnalytics.Contracts.Costs;
 using MpAnalytics.Core.Audit;
 using MpAnalytics.Core.Auth;
 using MpAnalytics.Core.Costs;
 using MpAnalytics.Core.Metrics;
+using MpAnalytics.Core.Workspaces;
 
 namespace MpAnalytics.Api.Costs;
 
@@ -23,6 +25,7 @@ public static partial class CostEndpoints
             .WithName("GetCurrentCosts")
             .WithTags("Costs");
         costs.MapPost("/import", ImportCostsAsync)
+            .RequireWorkspaceRole(WorkspaceRole.Editor)
             .WithName("ImportCosts")
             .WithTags("Costs");
         costs.MapGet("/imports", ListCostImportsAsync)
@@ -35,6 +38,7 @@ public static partial class CostEndpoints
             .WithName("GetCostSku")
             .WithTags("Costs");
         costs.MapPut("/{sku}", SetCostAsync)
+            .RequireWorkspaceRole(WorkspaceRole.Editor)
             .WithName("SetCost")
             .WithTags("Costs");
 

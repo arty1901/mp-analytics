@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using MpAnalytics.Core.Auth;
 using MpAnalytics.Core.Bot;
 using MpAnalytics.Core.Reports;
+using MpAnalytics.Core.Workspaces;
 using MpAnalytics.Infrastructure.Persistence;
 
 namespace MpAnalytics.IntegrationTests.Ai;
@@ -18,7 +19,7 @@ public sealed class WeeklyDigestIntegrationTests(ApiFactory factory)
     {
         var alice = AllowedUser.Create("weekly_alice", 7001, DateTimeOffset.UtcNow);
         var bob = AllowedUser.Create("weekly_bob", 7002, DateTimeOffset.UtcNow);
-        var allowlist = new FakeDigestAllowlistRepository([alice, bob]);
+        var allowlist = new FakeDigestAllowlistRepository(factory, [alice, bob]);
         var messenger = new RecordingDigestMessenger();
         var queue = new RecordingReportQueue();
         using var digestHost = factory.WithWebHostBuilder(builder =>
@@ -37,11 +38,16 @@ public sealed class WeeklyDigestIntegrationTests(ApiFactory factory)
                 services.AddSingleton<IReportJobEnqueuer>(queue);
             }));
         var startedAt = DateTimeOffset.UtcNow.AddSeconds(-1);
+        Guid workspaceId;
         try
         {
             int created;
             await using (var scope = digestHost.Services.CreateAsyncScope())
             {
+                workspaceId = (await scope.ServiceProvider
+                    .GetRequiredService<IWorkspaceRepository>()
+                    .ListActiveWorkspaceIdsAsync(CancellationToken.None))[0];
+                scope.ServiceProvider.GetRequiredService<IWorkspaceContext>().EnterSystem(workspaceId);
                 var digestService = scope.ServiceProvider.GetRequiredService<TelegramDigestService>();
                 created = await digestService.ScheduleWeeklyReportsAsync(CancellationToken.None);
             }
@@ -63,9 +69,13 @@ public sealed class WeeklyDigestIntegrationTests(ApiFactory factory)
             var db = verifyScope.ServiceProvider.GetRequiredService<AppDbContext>();
             var journal = await db.AiMessages
                 .AsNoTracking()
-                .Where(row => row.Context == "weekly_digest" && row.CreatedAt >= startedAt)
+                .Where(row =>
+                    row.WorkspaceId == workspaceId
+                    && row.Context == "weekly_digest"
+                    && row.CreatedAt >= startedAt)
                 .ToListAsync();
             var message = Assert.Single(journal);
+            Assert.Equal(workspaceId, message.WorkspaceId);
             Assert.Null(message.UserId);
             Assert.False(message.Cached);
             Assert.False(message.Fallback);
@@ -96,9 +106,17 @@ public sealed class WeeklyDigestIntegrationTests(ApiFactory factory)
         }
     }
 
-    private sealed class FakeDigestAllowlistRepository(IReadOnlyList<AllowedUser> recipients)
+    private sealed class FakeDigestAllowlistRepository(
+        ApiFactory factory,
+        IReadOnlyList<AllowedUser> recipients)
         : IAllowlistRepository
     {
+        public Task<IReadOnlyList<AllowedUser>> ListActiveTelegramRecipientsAsync(
+            Guid workspaceId,
+            CancellationToken cancellationToken)
+            => Task.FromResult<IReadOnlyList<AllowedUser>>(
+                recipients.Where(user => user.IsActive && user.TelegramUserId != null).ToList());
+
         public Task<AllowedUser?> FindByIdAsync(
             Guid id,
             CancellationToken cancellationToken)
@@ -120,11 +138,23 @@ public sealed class WeeklyDigestIntegrationTests(ApiFactory factory)
             CancellationToken cancellationToken)
             => Task.FromResult<AllowedUser?>(null);
 
-        public Task<AllowedUser> GetOrCreateAsync(
+        public async Task<AllowedUser> GetOrCreateAsync(
             string normalizedUsername,
             DateTimeOffset now,
             CancellationToken cancellationToken)
-            => Task.FromResult(AllowedUser.Create(normalizedUsername, 7000L, now));
+        {
+            await using var scope = factory.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            return await db.AllowedUsers.SingleAsync(
+                user => user.Username == normalizedUsername,
+                cancellationToken);
+        }
+
+        public Task<bool> RevokeTokensAsync(
+            Guid userId,
+            DateTimeOffset now,
+            CancellationToken cancellationToken)
+            => Task.FromResult(false);
     }
 
     private sealed class RecordingDigestMessenger : ITelegramMessenger

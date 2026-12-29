@@ -14,6 +14,8 @@ public interface IFileStorage
 
     Task DeleteAsync(string key, CancellationToken cancellationToken);
 
+    Task DeletePrefixAsync(string prefix, CancellationToken cancellationToken);
+
     string GetPresignedDownloadUrl(string key, TimeSpan ttl);
 
     Task SetPrefixExpirationAsync(

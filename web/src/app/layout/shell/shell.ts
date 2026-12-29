@@ -12,6 +12,9 @@ import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router
 import { filter } from 'rxjs';
 import { TokenStore } from '../../core/auth/token-store';
 import { PreferencesService } from '../../core/preferences/preferences.service';
+import { PAGE_RELOAD } from '../../core/workspace/page-reload';
+import { WorkspaceService } from '../../core/workspace/workspace.service';
+import { WorkspaceStore } from '../../core/workspace/workspace-store';
 import { SavedViewsService, type SavedView } from '../../core/saved-views/saved-views.service';
 import { TelegramService } from '../../core/telegram/telegram.service';
 import { CommandPalette } from '../command-palette/command-palette';
@@ -149,10 +152,22 @@ export class Shell {
   private readonly tokens = inject(TokenStore);
   private readonly preferences = inject(PreferencesService);
   private readonly savedViews = inject(SavedViewsService);
+  private readonly workspaceService = inject(WorkspaceService);
+  private readonly reloadPage = inject(PAGE_RELOAD);
+  protected readonly workspaceStore = inject(WorkspaceStore);
 
   protected readonly iconPaths = ICON_PATHS;
   protected readonly analyticsTemplates = ANALYTICS_TEMPLATES;
   protected readonly username = computed(() => this.tokens.user()?.username ?? '');
+  protected readonly workspaceName = computed(
+    () => this.workspaceStore.currentMembership()?.name ?? 'MP Analytics',
+  );
+  protected readonly workspaceRole = computed(() => this.workspaceStore.role() ?? '');
+  protected readonly workspaces = this.workspaceStore.memberships;
+  protected readonly currentWorkspaceId = this.workspaceStore.currentWorkspaceId;
+  protected readonly workspaceCreateName = signal('');
+  protected readonly workspaceBusy = signal(false);
+  protected readonly workspaceError = signal<string | null>(null);
   protected readonly userInitial = computed(
     () => this.username().trim().charAt(0).toUpperCase() || 'U',
   );
@@ -259,7 +274,70 @@ export class Shell {
   protected toggleWorkspaceMenu(): void {
     const next = !this.workspaceMenuOpen();
     this.closePopovers();
+    this.workspaceError.set(null);
     this.workspaceMenuOpen.set(next);
+  }
+
+  protected workspaceRoleLabel(role: string): string {
+    switch (role) {
+      case 'owner':
+        return 'Владелец';
+      case 'admin':
+        return 'Администратор';
+      case 'editor':
+        return 'Редактор';
+      case 'viewer':
+        return 'Наблюдатель';
+      default:
+        return role;
+    }
+  }
+
+  protected selectWorkspace(workspaceId: string): void {
+    if (workspaceId === this.currentWorkspaceId()) {
+      this.workspaceMenuOpen.set(false);
+      return;
+    }
+    if (!this.workspaceService.selectWorkspace(workspaceId)) {
+      return;
+    }
+    this.workspaceMenuOpen.set(false);
+    this.reloadAfterWorkspaceChange();
+  }
+
+  protected onWorkspaceCreateInput(event: Event): void {
+    this.workspaceCreateName.set((event.target as HTMLInputElement).value);
+    this.workspaceError.set(null);
+  }
+
+  protected createWorkspace(event: Event): void {
+    event.preventDefault();
+    if (this.workspaceBusy()) {
+      return;
+    }
+    const name = this.workspaceCreateName().trim();
+    if (!name) {
+      this.workspaceError.set('Укажите название рабочего пространства.');
+      return;
+    }
+    this.workspaceBusy.set(true);
+    this.workspaceError.set(null);
+    this.workspaceService.createWorkspace(name).subscribe({
+      next: () => {
+        this.workspaceBusy.set(false);
+        this.workspaceCreateName.set('');
+        this.workspaceMenuOpen.set(false);
+        this.reloadAfterWorkspaceChange();
+      },
+      error: () => {
+        this.workspaceBusy.set(false);
+        this.workspaceError.set('Не удалось создать рабочее пространство.');
+      },
+    });
+  }
+
+  private reloadAfterWorkspaceChange(): void {
+    this.reloadPage();
   }
 
   protected toggleProfileMenu(): void {

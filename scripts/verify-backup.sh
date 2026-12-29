@@ -109,7 +109,7 @@ query_temp_db() {
 
 migrations="$(query_temp_db "SELECT count(*) FROM \"__EFMigrationsHistory\"")"
 tables="$(query_temp_db "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'")"
-required="$(query_temp_db "SELECT to_regclass('public.allowed_users') IS NOT NULL AND to_regclass('public.accounts') IS NOT NULL AND to_regclass('public.products') IS NOT NULL AND to_regclass('public.sync_runs') IS NOT NULL AND to_regclass('public.report_jobs') IS NOT NULL AND to_regclass('public.cost_history') IS NOT NULL AND to_regclass('public.audit_log') IS NOT NULL")"
+required="$(query_temp_db "SELECT to_regclass('public.allowed_users') IS NOT NULL AND to_regclass('public.workspaces') IS NOT NULL AND to_regclass('public.workspace_members') IS NOT NULL AND to_regclass('public.account_credentials') IS NOT NULL AND to_regclass('public.accounts') IS NOT NULL AND to_regclass('public.products') IS NOT NULL AND to_regclass('public.sync_runs') IS NOT NULL AND to_regclass('public.report_jobs') IS NOT NULL AND to_regclass('public.cost_history') IS NOT NULL AND to_regclass('public.audit_log') IS NOT NULL")"
 allowed_users="$(query_temp_db "SELECT count(*) FROM allowed_users")"
 sync_runs="$(query_temp_db "SELECT count(*) FROM sync_runs")"
 

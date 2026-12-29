@@ -10,24 +10,27 @@ public sealed partial class WbFullSyncJob(
     IServiceScopeFactory scopeFactory,
     ILogger<WbFullSyncJob> logger) : IJob
 {
-    public async Task Execute(IJobExecutionContext context)
-    {
-        await using var scope = scopeFactory.CreateAsyncScope();
-        var runner = scope.ServiceProvider.GetRequiredService<IWbSyncRunner>();
-        var result = await runner.RunNowAsync(
-            SyncRunType.Full,
-            SyncTrigger.Scheduled,
-            context.CancellationToken);
+    public Task Execute(IJobExecutionContext context)
+        => WorkspaceJobScope.ForEachActiveWorkspaceAsync(
+            scopeFactory,
+            async (services, _, cancellationToken) =>
+            {
+                var runner = services.GetRequiredService<IWbSyncRunner>();
+                var result = await runner.RunNowAsync(
+                    SyncRunType.Full,
+                    SyncTrigger.Scheduled,
+                    cancellationToken);
 
-        if (result.Status == SyncStartStatus.Started)
-        {
-            LogCompleted(logger, result.Run?.Id);
-        }
-        else
-        {
-            LogSkipped(logger, result.Status);
-        }
-    }
+                if (result.Status == SyncStartStatus.Started)
+                {
+                    LogCompleted(logger, result.Run?.Id);
+                }
+                else
+                {
+                    LogSkipped(logger, result.Status);
+                }
+            },
+            context.CancellationToken);
 
     [LoggerMessage(EventId = 2040, Level = LogLevel.Information,
         Message = "Scheduled WB full sync finished for run {RunId}")]

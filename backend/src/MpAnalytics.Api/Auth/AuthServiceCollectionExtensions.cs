@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Mvc;
@@ -43,22 +44,9 @@ public static class AuthServiceCollectionExtensions
 
         services.AddOptions<JwtOptions>()
             .Bind(configuration.GetSection(JwtOptions.SectionName))
-            .Validate(
-                options => !string.IsNullOrWhiteSpace(options.Issuer),
-                "Jwt:Issuer is required.")
-            .Validate(
-                options => !string.IsNullOrWhiteSpace(options.Audience),
-                "Jwt:Audience is required.")
-            .Validate(
-                options => Encoding.UTF8.GetByteCount(options.SigningKey) >= 32,
-                "Jwt:SigningKey must be at least 32 bytes.")
-            .Validate(
-                options => isDevelopment || !SecretPlaceholderGuard.IsPlaceholder(options.SigningKey),
-                "Jwt:SigningKey must not be a development placeholder in Production.")
-            .Validate(
-                options => options.Lifetime > TimeSpan.Zero,
-                "Jwt:Lifetime must be positive.")
             .ValidateOnStart();
+        services.AddSingleton<IValidateOptions<JwtOptions>>(
+            new JwtOptionsValidator(isDevelopment));
 
         services.AddOptions<DevOptions>()
             .Bind(configuration.GetSection(DevOptions.SectionName))
@@ -94,8 +82,8 @@ public static class AuthServiceCollectionExtensions
                     ValidAudience = jwt.Audience,
                     ValidateLifetime = true,
                     ValidateIssuerSigningKey = true,
-                    IssuerSigningKey = new SymmetricSecurityKey(
-                        Encoding.UTF8.GetBytes(jwt.SigningKey)),
+                    IssuerSigningKeyResolver = (_, _, keyId, _) =>
+                        ResolveSigningKeys(jwt, keyId),
                     NameClaimType = JwtClaimNames.Name,
                     RoleClaimType = "role",
                     ClockSkew = TimeSpan.FromSeconds(30),
@@ -120,6 +108,19 @@ public static class AuthServiceCollectionExtensions
                         if (user is null || !user.IsActive)
                         {
                             context.Fail("Allowlist user is not active.");
+                            return;
+                        }
+
+                        var tokenVersionClaim = context.Principal?
+                            .FindFirst(JwtClaimNames.TokenVersion)?.Value;
+                        if (!int.TryParse(
+                                tokenVersionClaim,
+                                NumberStyles.None,
+                                CultureInfo.InvariantCulture,
+                                out var tokenVersion)
+                            || tokenVersion != user.TokenVersion)
+                        {
+                            context.Fail("Token has been revoked.");
                         }
                     },
                     OnChallenge = async context =>
@@ -140,6 +141,31 @@ public static class AuthServiceCollectionExtensions
         services.AddAuthorization();
 
         return services;
+    }
+
+    private static IEnumerable<SecurityKey> ResolveSigningKeys(
+        JwtOptions jwt,
+        string? keyId)
+    {
+        if (string.IsNullOrWhiteSpace(keyId))
+        {
+            return [];
+        }
+
+        var signingKeys = jwt.ResolveSigningKeys();
+        if (!signingKeys.TryGetValue(keyId, out var signingKey)
+            || string.IsNullOrWhiteSpace(signingKey))
+        {
+            return [];
+        }
+
+        return
+        [
+            new SymmetricSecurityKey(Encoding.UTF8.GetBytes(signingKey))
+            {
+                KeyId = keyId,
+            },
+        ];
     }
 
     private static async Task WriteProblemAsync(

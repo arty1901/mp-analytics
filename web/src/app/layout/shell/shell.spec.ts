@@ -7,6 +7,8 @@ import { vi } from 'vitest';
 import { TokenStore } from '../../core/auth/token-store';
 import { PreferencesService } from '../../core/preferences/preferences.service';
 import { SavedViewsService } from '../../core/saved-views/saved-views.service';
+import { PAGE_RELOAD } from '../../core/workspace/page-reload';
+import { WorkspaceStore } from '../../core/workspace/workspace-store';
 import { periodForPreset } from '../../shared/format/period';
 import { Shell } from './shell';
 
@@ -53,10 +55,11 @@ describe('Shell', () => {
     }
   });
 
-  function configure(): void {
+  function configure(extraProviders: unknown[] = []): void {
     TestBed.configureTestingModule({
       imports: [Shell],
       providers: [
+        ...(extraProviders as never[]),
         provideHttpClient(),
         provideHttpClientTesting(),
         provideRouter([
@@ -441,6 +444,45 @@ describe('Shell', () => {
     sheet.querySelector<HTMLButtonElement>('.mobile-more-close')!.click();
     fixture.detectChanges();
     expect(element.querySelector('.mobile-more-layer')).toBeNull();
+    fixture.destroy();
+  });
+
+  it('lists workspaces with roles and switches the active workspace', async () => {
+    installTelegram();
+    const reloadSpy = vi.fn();
+    configure([{ provide: PAGE_RELOAD, useValue: reloadSpy }]);
+    const workspace = TestBed.inject(WorkspaceStore);
+    workspace.set(
+      [
+        { workspaceId: 'ws-1', name: 'Основное', role: 'owner' },
+        { workspaceId: 'ws-2', name: 'Магазин', role: 'editor' },
+      ],
+      'ws-1',
+    );
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/overview');
+    const fixture = TestBed.createComponent(Shell);
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+
+    expect(element.querySelector('.workspace-button')?.textContent).toContain('Основное');
+    element.querySelector<HTMLButtonElement>('.workspace-button')!.click();
+    fixture.detectChanges();
+
+    const options = Array.from(element.querySelectorAll<HTMLButtonElement>('.workspace-option'));
+    expect(options.map((option) => option.textContent?.trim())).toEqual([
+      'ОсновноеВладелец',
+      'МагазинРедактор',
+    ]);
+    expect(options[0]?.getAttribute('aria-checked')).toBe('true');
+    expect(element.querySelector('#shell-workspace-name')).not.toBeNull();
+
+    options[1]!.click();
+    fixture.detectChanges();
+
+    expect(workspace.currentWorkspaceId()).toBe('ws-2');
+    expect(element.querySelector('.workspace-button')?.textContent).toContain('Магазин');
+    expect(reloadSpy).toHaveBeenCalledTimes(1);
     fixture.destroy();
   });
 

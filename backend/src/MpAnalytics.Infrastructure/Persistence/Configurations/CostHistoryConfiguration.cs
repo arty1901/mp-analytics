@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using MpAnalytics.Core.Costs;
+using MpAnalytics.Core.Workspaces;
 
 namespace MpAnalytics.Infrastructure.Persistence.Configurations;
 
@@ -13,6 +14,9 @@ public sealed class CostHistoryConfiguration : IEntityTypeConfiguration<CostHist
         builder.Property(cost => cost.Id)
             .HasColumnName("id")
             .ValueGeneratedNever();
+        builder.Property(cost => cost.WorkspaceId)
+            .HasColumnName("workspace_id")
+            .IsRequired();
         builder.Property(cost => cost.Sku)
             .HasColumnName("sku")
             .HasMaxLength(CostHistory.MaxSkuLength)
@@ -46,9 +50,13 @@ public sealed class CostHistoryConfiguration : IEntityTypeConfiguration<CostHist
             .HasColumnName("updated_at")
             .HasColumnType("timestamptz");
 
-        builder.HasIndex(cost => new { cost.Sku, cost.EffectiveFrom })
+        builder.HasIndex(cost => new { cost.WorkspaceId, cost.Sku, cost.EffectiveFrom })
             .IsUnique()
-            .HasDatabaseName("ux_cost_history_sku_effective");
+            .HasDatabaseName("ux_cost_history_workspace_sku_effective");
+        builder.HasOne<Workspace>()
+    .WithMany()
+    .HasForeignKey(cost => cost.WorkspaceId)
+    .OnDelete(DeleteBehavior.Cascade);
         builder.Ignore(cost => cost.TotalUnitCost);
     }
 }

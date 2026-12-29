@@ -19,8 +19,11 @@ public sealed class RawPayloadCleanupTests(ApiFactory factory)
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var workspaceId = await TestWorkspaces.GetDevWorkspaceIdAsync(factory);
             var account = await db.Accounts.SingleAsync(candidate =>
-                candidate.Marketplace == Marketplace.Wb && candidate.Name == Account.DefaultName);
+                candidate.WorkspaceId == workspaceId
+                && candidate.Marketplace == Marketplace.Wb
+                && candidate.Name == Account.DefaultName);
             var expired = RawPayload.Create(
                 account.Id,
                 syncRunId: null,

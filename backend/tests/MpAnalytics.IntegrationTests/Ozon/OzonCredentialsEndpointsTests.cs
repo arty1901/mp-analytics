@@ -64,14 +64,17 @@ public sealed class OzonCredentialsEndpointsTests(ApiFactory factory)
             var firstStored = await LoadDefaultAccountAsync();
             Assert.NotNull(firstStored);
             Assert.True(firstStored.HasCredentials);
-            Assert.NotNull(firstStored.EncryptedCredentials);
-            Assert.StartsWith("v1.", firstStored.EncryptedCredentials, StringComparison.Ordinal);
-            Assert.DoesNotContain(clientId, firstStored.EncryptedCredentials, StringComparison.Ordinal);
-            Assert.DoesNotContain(apiKey, firstStored.EncryptedCredentials, StringComparison.Ordinal);
-            Assert.DoesNotContain(performanceKey, firstStored.EncryptedCredentials, StringComparison.Ordinal);
+            Assert.NotNull(firstStored.Credential);
+            Assert.Equal(AccountCredentialEnvelope.CurrentCipherVersion, firstStored.Credential.CipherVersion);
+            Assert.Equal("primary", firstStored.Credential.KeyId);
+            Assert.NotEmpty(firstStored.Credential.WrappedDek);
+            var firstCiphertext = Convert.ToBase64String(firstStored.Credential.Ciphertext);
+            Assert.DoesNotContain(clientId, firstCiphertext, StringComparison.Ordinal);
+            Assert.DoesNotContain(apiKey, firstCiphertext, StringComparison.Ordinal);
+            Assert.DoesNotContain(performanceKey, firstCiphertext, StringComparison.Ordinal);
             Assert.Equal(
                 new OzonCredentials(clientId, apiKey, performanceKey),
-                UnprotectCredentials(firstStored.EncryptedCredentials));
+                UnprotectCredentials(firstStored));
 
             using var statusResponse = await client.GetAsync("/api/v1/settings/ozon/credentials");
             Assert.Equal(HttpStatusCode.OK, statusResponse.StatusCode);
@@ -91,10 +94,12 @@ public sealed class OzonCredentialsEndpointsTests(ApiFactory factory)
 
             var replacedStored = await LoadDefaultAccountAsync();
             Assert.NotNull(replacedStored);
-            Assert.NotEqual(firstStored.EncryptedCredentials, replacedStored.EncryptedCredentials);
+            Assert.NotEqual(
+                CiphertextFingerprint(firstStored),
+                CiphertextFingerprint(replacedStored));
             Assert.Equal(
                 new OzonCredentials("ozon-client-lifecycle-2", "ozon-api-key-lifecycle-secret-2"),
-                UnprotectCredentials(replacedStored.EncryptedCredentials!));
+                UnprotectCredentials(replacedStored));
 
             using var deleteResponse = await client.DeleteAsync("/api/v1/settings/ozon/credentials");
             Assert.Equal(HttpStatusCode.NoContent, deleteResponse.StatusCode);
@@ -102,7 +107,7 @@ public sealed class OzonCredentialsEndpointsTests(ApiFactory factory)
             var deletedStored = await LoadDefaultAccountAsync();
             Assert.NotNull(deletedStored);
             Assert.False(deletedStored.HasCredentials);
-            Assert.Null(deletedStored.EncryptedCredentials);
+            Assert.Null(deletedStored.Credential);
             Assert.False(deletedStored.IsActive);
 
             using var deletedStatusResponse = await client.GetAsync("/api/v1/settings/ozon/credentials");
@@ -126,7 +131,7 @@ public sealed class OzonCredentialsEndpointsTests(ApiFactory factory)
     {
         using var client = await OzonTestApi.CreateAuthorizedClientAsync(factory);
         await OzonTestApi.EnsureOzonCredentialsConfiguredAsync(client, "keep-client", "keep-api-key");
-        var before = (await LoadDefaultAccountAsync())!.EncryptedCredentials;
+        var before = CiphertextFingerprint(await LoadDefaultAccountAsync());
 
         using var response = await client.PutAsJsonAsync(
             "/api/v1/settings/ozon/credentials",
@@ -134,11 +139,11 @@ public sealed class OzonCredentialsEndpointsTests(ApiFactory factory)
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
-        var after = (await LoadDefaultAccountAsync())!.EncryptedCredentials;
+        var after = CiphertextFingerprint(await LoadDefaultAccountAsync());
         Assert.Equal(before, after);
         Assert.Equal(
             new OzonCredentials("keep-client", "keep-api-key"),
-            UnprotectCredentials(after!));
+            UnprotectCredentials((await LoadDefaultAccountAsync())!));
     }
 
     [Fact]
@@ -146,7 +151,7 @@ public sealed class OzonCredentialsEndpointsTests(ApiFactory factory)
     {
         using var mainClient = await OzonTestApi.CreateAuthorizedClientAsync(factory);
         await OzonTestApi.EnsureOzonCredentialsConfiguredAsync(mainClient, "keep-client", "keep-api-key");
-        var before = (await LoadDefaultAccountAsync())!.EncryptedCredentials;
+        var before = CiphertextFingerprint(await LoadDefaultAccountAsync());
 
         using var rejectingFactory = factory.WithWebHostBuilder(builder =>
         {
@@ -170,7 +175,7 @@ public sealed class OzonCredentialsEndpointsTests(ApiFactory factory)
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
-        var after = (await LoadDefaultAccountAsync())!.EncryptedCredentials;
+        var after = CiphertextFingerprint(await LoadDefaultAccountAsync());
         Assert.Equal(before, after);
     }
 
@@ -179,7 +184,7 @@ public sealed class OzonCredentialsEndpointsTests(ApiFactory factory)
     {
         using var mainClient = await OzonTestApi.CreateAuthorizedClientAsync(factory);
         await OzonTestApi.EnsureOzonCredentialsConfiguredAsync(mainClient, "keep-client", "keep-api-key");
-        var before = (await LoadDefaultAccountAsync())!.EncryptedCredentials;
+        var before = CiphertextFingerprint(await LoadDefaultAccountAsync());
 
         using var unavailableFactory = factory.WithWebHostBuilder(builder =>
         {
@@ -205,7 +210,7 @@ public sealed class OzonCredentialsEndpointsTests(ApiFactory factory)
 
         Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
-        var after = (await LoadDefaultAccountAsync())!.EncryptedCredentials;
+        var after = CiphertextFingerprint(await LoadDefaultAccountAsync());
         Assert.Equal(before, after);
     }
 
@@ -259,18 +264,30 @@ public sealed class OzonCredentialsEndpointsTests(ApiFactory factory)
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var workspaceId = await TestWorkspaces.GetDevWorkspaceIdAsync(factory);
         return await dbContext.Accounts
             .AsNoTracking()
             .FirstOrDefaultAsync(account =>
-                account.Marketplace == Marketplace.Ozon
+                account.WorkspaceId == workspaceId
+                && account.Marketplace == Marketplace.Ozon
                 && account.Name == Account.DefaultName);
     }
 
-    private OzonCredentials? UnprotectCredentials(string protectedValue)
+    private static string? CiphertextFingerprint(Account? account)
+        => account?.Credential is { } credential
+            ? Convert.ToBase64String(credential.Ciphertext)
+            : null;
+
+    private OzonCredentials? UnprotectCredentials(Account account)
     {
+        if (account.Credential is null)
+        {
+            return null;
+        }
+
         using var scope = factory.Services.CreateScope();
-        var protector = scope.ServiceProvider.GetRequiredService<ISecretProtector>();
-        Assert.True(protector.TryUnprotect(protectedValue, out var json));
+        var protector = scope.ServiceProvider.GetRequiredService<IAccountCredentialProtector>();
+        Assert.True(AccountCredentialAccess.TryUnprotect(protector, account, out var json));
         return OzonCredentialsCodec.TryParse(json);
     }
 

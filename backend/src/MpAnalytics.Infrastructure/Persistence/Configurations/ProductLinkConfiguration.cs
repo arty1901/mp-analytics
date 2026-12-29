@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using MpAnalytics.Core.Catalog;
+using MpAnalytics.Core.Workspaces;
 
 namespace MpAnalytics.Infrastructure.Persistence.Configurations;
 
@@ -13,6 +14,9 @@ public sealed class ProductLinkConfiguration : IEntityTypeConfiguration<ProductL
         builder.Property(link => link.Id)
             .HasColumnName("id")
             .ValueGeneratedNever();
+        builder.Property(link => link.WorkspaceId)
+            .HasColumnName("workspace_id")
+            .IsRequired();
         builder.Property(link => link.WbProductId)
             .HasColumnName("wb_product_id")
             .IsRequired();
@@ -48,21 +52,25 @@ public sealed class ProductLinkConfiguration : IEntityTypeConfiguration<ProductL
         builder.HasOne<Product>()
             .WithMany()
             .HasForeignKey(link => link.WbProductId)
-            .OnDelete(DeleteBehavior.Restrict);
+            .OnDelete(DeleteBehavior.Cascade);
         builder.HasOne<Product>()
             .WithMany()
             .HasForeignKey(link => link.OzonProductId)
-            .OnDelete(DeleteBehavior.Restrict);
-        builder.HasIndex(link => link.WbProductId)
+            .OnDelete(DeleteBehavior.Cascade);
+        builder.HasIndex(link => new { link.WorkspaceId, link.WbProductId })
             .IsUnique()
             .HasFilter("status <> 'unlinked'")
             .HasDatabaseName("ux_product_links_active_wb");
-        builder.HasIndex(link => link.OzonProductId)
+        builder.HasIndex(link => new { link.WorkspaceId, link.OzonProductId })
             .IsUnique()
             .HasFilter("status <> 'unlinked'")
             .HasDatabaseName("ux_product_links_active_ozon");
-        builder.HasIndex(link => link.Status)
+        builder.HasIndex(link => new { link.WorkspaceId, link.Status })
             .HasDatabaseName("ix_product_links_status");
+        builder.HasOne<Workspace>()
+    .WithMany()
+    .HasForeignKey(link => link.WorkspaceId)
+    .OnDelete(DeleteBehavior.Cascade);
         builder.Ignore(link => link.IsActive);
     }
 }

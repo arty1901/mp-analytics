@@ -8,6 +8,7 @@ using MpAnalytics.Core.Bot;
 using MpAnalytics.Core.Metrics;
 using MpAnalytics.Core.Reports;
 using MpAnalytics.Core.Storage;
+using MpAnalytics.Core.Workspaces;
 using MpAnalytics.Infrastructure.Persistence;
 
 namespace MpAnalytics.Infrastructure.Reports;
@@ -27,11 +28,11 @@ public static class ReportingServiceCollectionExtensions
                 options => options.MaxPeriodDays is >= 1 and <= MetricsLimits.MaxPeriodDays,
                 "Reports:MaxPeriodDays must be between 1 and 366.")
             .Validate(
-                options => options.DownloadUrlTtlHours >= 1,
-                "Reports:DownloadUrlTtlHours must be positive.")
+                options => options.DownloadUrlTtlMinutes is >= 1 and <= 5,
+                "Reports:DownloadUrlTtlMinutes must be between 1 and 5.")
             .Validate(
-                options => options.BotMaxFileBytes > 0,
-                "Reports:BotMaxFileBytes must be positive.")
+                options => options.BotMaxFileBytes is > 0 and <= 50L * 1024 * 1024,
+                "Reports:BotMaxFileBytes must be between 1 byte and 50 MB.")
             .Validate(
                 options => options.Scheduling is not null
                     && !string.IsNullOrWhiteSpace(options.Scheduling.DailyDigestCron)
@@ -74,6 +75,7 @@ public static class ReportingServiceCollectionExtensions
             sp.GetRequiredService<ReportService>(),
             sp.GetRequiredService<IWeeklyInsightsGenerator>(),
             sp.GetRequiredService<ITelegramMessenger>(),
+            sp.GetRequiredService<IWorkspaceContext>(),
             sp.GetRequiredService<TimeProvider>()));
 
         return services;

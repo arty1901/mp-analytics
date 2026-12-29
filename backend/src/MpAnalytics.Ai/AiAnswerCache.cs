@@ -46,6 +46,7 @@ internal sealed class AiAnswerCache
     }
 
     public static string BuildKey(
+        Guid workspaceId,
         string question,
         string? context,
         DateOnly from,
@@ -62,6 +63,7 @@ internal sealed class AiAnswerCache
             : "all";
         return string.Join(
             '|',
+            workspaceId.ToString("D"),
             model.Trim().ToLowerInvariant(),
             normalized,
             context?.Trim().ToLowerInvariant() ?? string.Empty,

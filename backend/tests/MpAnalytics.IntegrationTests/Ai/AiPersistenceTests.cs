@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using MpAnalytics.Core.Accounts;
 using MpAnalytics.Core.Ai;
+using MpAnalytics.Core.Workspaces;
 using MpAnalytics.Infrastructure.Persistence;
 using Npgsql;
 
@@ -11,9 +12,9 @@ namespace MpAnalytics.IntegrationTests.Ai;
 public sealed class AiPersistenceTests(ApiFactory factory)
 {
     [Theory]
-    [InlineData("ix_ai_messages_user_created_at")]
-    [InlineData("ix_ai_messages_created_at")]
-    [InlineData("ux_ai_usage_user_date")]
+    [InlineData("ix_ai_messages_workspace_user_created_at")]
+    [InlineData("ix_ai_messages_workspace_created_at")]
+    [InlineData("ux_ai_usage_workspace_user_date")]
     public async Task RequiredIndexesExist(string indexName)
     {
         await using var connection = new NpgsqlConnection(factory.ConnectionString);
@@ -33,9 +34,12 @@ public sealed class AiPersistenceTests(ApiFactory factory)
         Assert.True(exists, $"Expected index '{indexName}' to exist.");
     }
 
+    private Guid workspaceId;
+
     [Fact]
     public async Task TryConsumeQuestionAsync_EnforcesDailyLimitAtomically()
     {
+        await EnsureWorkspaceAsync();
         var userId = Guid.NewGuid();
         var day = new DateOnly(2026, 12, 27);
         var now = new DateTimeOffset(2026, 12, 27, 10, 0, 0, TimeSpan.Zero);
@@ -57,6 +61,7 @@ public sealed class AiPersistenceTests(ApiFactory factory)
         var usage = await db.AiUsage
             .AsNoTracking()
             .SingleAsync(row => row.UserId == userId && row.UsageDate == day);
+        Assert.Equal(workspaceId, usage.WorkspaceId);
         Assert.Equal(5, usage.QuestionCount);
         Assert.Equal(0, usage.TotalTokens);
     }
@@ -64,6 +69,7 @@ public sealed class AiPersistenceTests(ApiFactory factory)
     [Fact]
     public async Task AddTokensAsync_IncrementsUsageCounters()
     {
+        await EnsureWorkspaceAsync();
         var userId = Guid.NewGuid();
         var day = new DateOnly(2026, 12, 27);
         var now = new DateTimeOffset(2026, 12, 27, 10, 0, 0, TimeSpan.Zero);
@@ -72,8 +78,10 @@ public sealed class AiPersistenceTests(ApiFactory factory)
 
         await using (var scope = factory.Services.CreateAsyncScope())
         {
+            scope.ServiceProvider.GetRequiredService<IWorkspaceContext>().EnterSystem(workspaceId);
             var repository = scope.ServiceProvider.GetRequiredService<IAiUsageRepository>();
             await repository.AddTokensAsync(
+                workspaceId,
                 userId,
                 day,
                 12,
@@ -81,6 +89,7 @@ public sealed class AiPersistenceTests(ApiFactory factory)
                 now.AddSeconds(1),
                 CancellationToken.None);
             await repository.AddTokensAsync(
+                workspaceId,
                 userId,
                 day,
                 3,
@@ -104,7 +113,9 @@ public sealed class AiPersistenceTests(ApiFactory factory)
     [Fact]
     public async Task AddAsync_PersistsMessageJournal()
     {
+        await EnsureWorkspaceAsync();
         var message = AiMessage.Create(
+            workspaceId,
             userId: null,
             question: "Почему упала выручка?",
             context: "weekly_digest",
@@ -122,6 +133,7 @@ public sealed class AiPersistenceTests(ApiFactory factory)
 
         await using (var scope = factory.Services.CreateAsyncScope())
         {
+            scope.ServiceProvider.GetRequiredService<IWorkspaceContext>().EnterSystem(workspaceId);
             var repository = scope.ServiceProvider.GetRequiredService<IAiMessageRepository>();
             await repository.AddAsync(message, CancellationToken.None);
         }
@@ -131,6 +143,7 @@ public sealed class AiPersistenceTests(ApiFactory factory)
         var stored = await db.AiMessages
             .AsNoTracking()
             .SingleAsync(row => row.Id == message.Id);
+        Assert.Equal(workspaceId, stored.WorkspaceId);
         Assert.Null(stored.UserId);
         Assert.Equal("Почему упала выручка?", stored.Question);
         Assert.Equal("weekly_digest", stored.Context);
@@ -156,12 +169,24 @@ public sealed class AiPersistenceTests(ApiFactory factory)
         DateTimeOffset now)
     {
         await using var scope = factory.Services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<IWorkspaceContext>().EnterSystem(workspaceId);
         var repository = scope.ServiceProvider.GetRequiredService<IAiUsageRepository>();
         return await repository.TryConsumeQuestionAsync(
+            workspaceId,
             userId,
             day,
             dailyLimit,
             now,
             CancellationToken.None);
+    }
+
+    private async Task EnsureWorkspaceAsync()
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var workspace = Workspace.Create("AI test workspace", createdBy: null, DateTimeOffset.UtcNow);
+        db.Workspaces.Add(workspace);
+        await db.SaveChangesAsync();
+        workspaceId = workspace.Id;
     }
 }

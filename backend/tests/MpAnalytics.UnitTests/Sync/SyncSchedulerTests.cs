@@ -11,6 +11,7 @@ using MpAnalytics.Core.Raw;
 using MpAnalytics.Core.Reports;
 using MpAnalytics.Core.Storage;
 using MpAnalytics.Core.Sync;
+using MpAnalytics.Core.Workspaces;
 using MpAnalytics.Jobs.Sync;
 using MpAnalytics.UnitTests.Bot;
 using MpAnalytics.UnitTests.Reports;
@@ -21,6 +22,7 @@ namespace MpAnalytics.UnitTests.Sync;
 
 public sealed class SyncSchedulerTests
 {
+    private static readonly Guid WorkspaceId = Guid.Parse("018f6b8e-2f5b-7c34-9c2e-2d3c4b5a6978");
     [Fact]
     public async Task Scheduler_StartsSchedulesJobsAndExecutesJobsThroughDi()
     {
@@ -42,7 +44,7 @@ public sealed class SyncSchedulerTests
             new DateOnly(2026, 1, 2),
             null,
             null,
-            now.AddDays(-31));
+            now.AddDays(-31), workspaceId: WorkspaceId);
         expiredReport.Start(now.AddDays(-31));
         expiredReport.Complete("reports/test/expired.xlsx", "expired.xlsx", 1, now.AddDays(-1), now.AddDays(-31));
         reportJobs.Jobs.Add(expiredReport);
@@ -60,6 +62,10 @@ public sealed class SyncSchedulerTests
         services.AddSingleton<IReportJobEnqueuer>(reportQueue);
         services.AddSingleton<ITelegramMessenger>(messenger);
         services.AddSingleton<IWeeklyInsightsGenerator>(new FakeWeeklyInsightsGenerator());
+        var workspaces = new FakeWorkspaceRepository();
+        workspaces.ActiveWorkspaceIds.Add(WorkspaceId);
+        services.AddSingleton<IWorkspaceRepository>(workspaces);
+        services.AddScoped<IWorkspaceContext, WorkspaceContext>();
         services.AddScoped<SummaryMetricsService>();
         services.AddScoped<ReportService>();
         services.AddScoped<TelegramDigestService>();
@@ -88,7 +94,7 @@ public sealed class SyncSchedulerTests
             var jobKeys = await scheduler.GetJobKeys(
                 GroupMatcher<JobKey>.AnyGroup(),
                 CancellationToken.None);
-            Assert.Equal(9, jobKeys.Count);
+            Assert.Equal(10, jobKeys.Count);
             Assert.Contains(jobKeys, key => key.Name == "wb-full-sync");
             Assert.Contains(jobKeys, key => key.Name == "wb-orders-stocks-sync");
             Assert.Contains(jobKeys, key => key.Name == "ozon-full-sync");
@@ -98,6 +104,7 @@ public sealed class SyncSchedulerTests
             Assert.Contains(jobKeys, key => key.Name == "weekly-report");
             Assert.Contains(jobKeys, key => key.Name == "report-cleanup");
             Assert.Contains(jobKeys, key => key.Name == "alert-check");
+            Assert.Contains(jobKeys, key => key.Name == "workspace-deletion");
 
             await scheduler.TriggerJob(new JobKey("wb-orders-stocks-sync"), CancellationToken.None);
             await scheduler.TriggerJob(new JobKey("ozon-orders-stocks-sync"), CancellationToken.None);
@@ -244,6 +251,7 @@ public sealed class SyncSchedulerTests
     private sealed class FakeWeeklyInsightsGenerator : IWeeklyInsightsGenerator
     {
         public Task<AiInsightResult> GenerateWeeklyInsightsAsync(
+            Guid workspaceId,
             DateOnly fromDate,
             DateOnly toDate,
             CancellationToken cancellationToken)

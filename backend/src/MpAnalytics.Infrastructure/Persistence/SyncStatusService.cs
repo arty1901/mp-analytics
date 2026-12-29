@@ -49,8 +49,7 @@ public sealed class SyncStatusService(AppDbContext dbContext) : ISyncStatusServi
                 candidate.Id,
                 candidate.Marketplace,
                 candidate.IsActive,
-                HasCredentials = candidate.EncryptedCredentials != null
-                    && candidate.EncryptedCredentials != "",
+                HasCredentials = candidate.Credential != null,
                 ProductsUpdatedAt = dbContext.Products
                     .Where(product => product.AccountId == candidate.Id)
                     .Max(product => (DateTimeOffset?)product.UpdatedAt),

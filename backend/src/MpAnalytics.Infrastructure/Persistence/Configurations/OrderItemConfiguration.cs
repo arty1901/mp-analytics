@@ -97,11 +97,11 @@ public sealed class OrderItemConfiguration : IEntityTypeConfiguration<OrderItem>
         builder.HasOne<Account>()
             .WithMany()
             .HasForeignKey(item => item.AccountId)
-            .OnDelete(DeleteBehavior.Restrict);
+            .OnDelete(DeleteBehavior.Cascade);
         builder.HasOne<Product>()
             .WithMany()
             .HasForeignKey(item => item.ProductId)
-            .OnDelete(DeleteBehavior.Restrict);
+            .OnDelete(DeleteBehavior.Cascade);
         builder.HasIndex(item => new { item.OrderId, item.ExternalId })
             .IsUnique()
             .HasDatabaseName("ux_order_items_order_external");

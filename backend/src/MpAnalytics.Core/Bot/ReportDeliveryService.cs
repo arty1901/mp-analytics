@@ -64,8 +64,12 @@ public sealed class ReportDeliveryService(
                 ?? throw new StorageException("Report file is missing.");
             var url = storage.GetPresignedDownloadUrl(
                 objectKey,
-                TimeSpan.FromHours(options.DownloadUrlTtlHours));
-            await messenger.SendMessageAsync(chatId, $"{caption}: {url}", cancellationToken);
+                TimeSpan.FromMinutes(options.DownloadUrlTtlMinutes));
+            await messenger.SendMessageAsync(
+                chatId,
+                $"{caption}: {url}\nСсылка действует {options.DownloadUrlTtlMinutes} мин. "
+                + $"Чтобы получить новую, отправьте /report {job.Id}.",
+                cancellationToken);
             job.RecordDelivery(now);
             await repository.SaveChangesAsync(cancellationToken);
             return ReportDeliveryOutcome.DeliveredLink;

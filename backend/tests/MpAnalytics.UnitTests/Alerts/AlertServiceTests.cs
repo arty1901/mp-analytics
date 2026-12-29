@@ -4,6 +4,7 @@ using MpAnalytics.Core.Analytics;
 using MpAnalytics.Core.Auth;
 using MpAnalytics.Core.Metrics;
 using MpAnalytics.Core.Sync;
+using MpAnalytics.Core.Workspaces;
 using MpAnalytics.UnitTests.Bot;
 
 namespace MpAnalytics.UnitTests.Alerts;
@@ -284,7 +285,7 @@ public sealed class AlertServiceTests
             CancellationToken.None);
 
         Assert.Equal(AlertRuleSaveStatus.Invalid, unknown.Status);
-        Assert.Equal("Получатель не найден среди активных пользователей allowlist", unknown.Error);
+        Assert.Equal("Получатель не найден среди активных участников рабочего пространства", unknown.Error);
         Assert.Equal(AlertRuleSaveStatus.Invalid, inactive.Status);
         Assert.Equal(AlertRuleSaveStatus.Invalid, unknownUpdate.Status);
         Assert.Empty(harness.Repository.Rules);
@@ -364,6 +365,8 @@ public sealed class AlertServiceTests
             FinanceService = new FinanceMetricsService(Finance, Metrics, Ads);
             PricesService = new PricesMetricsService(Prices);
             SyncRuns = new FakeSyncRunRepository { FailedCount = 2 };
+            WorkspaceContext = new WorkspaceContext();
+            WorkspaceContext.EnterSystem(WorkspaceId);
             Service = new AlertService(
                 Repository,
                 Allowlist,
@@ -375,10 +378,15 @@ public sealed class AlertServiceTests
                 FinanceService,
                 PricesService,
                 SyncRuns,
+                WorkspaceContext,
                 Time);
         }
 
+        public static readonly Guid WorkspaceId = Guid.Parse("018f6b8e-2f5b-7c34-9c2e-2d3c4b5a6978");
+
         public Guid ProductId { get; }
+
+        public WorkspaceContext WorkspaceContext { get; }
 
         public FixedTimeProvider Time { get; }
 

@@ -1,6 +1,9 @@
+using Microsoft.EntityFrameworkCore;
 using MpAnalytics.Core.Bot;
 using MpAnalytics.Core.Reports;
 using MpAnalytics.Core.Storage;
+using MpAnalytics.Core.Workspaces;
+using MpAnalytics.Infrastructure.Persistence;
 
 namespace MpAnalytics.Api.Reports;
 
@@ -50,32 +53,40 @@ public sealed partial class ReportBackgroundWorker(
 
     private async Task FailReportsAsync(IReadOnlyCollection<Guid> reportIds)
     {
-        try
+        var failed = 0;
+        foreach (var reportId in reportIds)
         {
-            await using var scope = scopeFactory.CreateAsyncScope();
-            var repository = scope.ServiceProvider.GetRequiredService<IReportJobRepository>();
-            var timeProvider = scope.ServiceProvider.GetRequiredService<TimeProvider>();
-            var now = timeProvider.GetUtcNow();
-            var failed = 0;
-            foreach (var reportId in reportIds)
+            try
             {
+                await using var scope = scopeFactory.CreateAsyncScope();
+                var services = scope.ServiceProvider;
+                var repository = services.GetRequiredService<IReportJobRepository>();
                 var job = await repository.FindByIdAsync(reportId, CancellationToken.None);
-                if (job is not null && job.Status is ReportStatus.Queued or ReportStatus.Running)
+                if (job is null
+                    || job.Status is not (ReportStatus.Queued or ReportStatus.Running))
                 {
-                    job.FailAbandoned(ReportJob.ShutdownFailureMessage, now);
-                    failed++;
+                    continue;
                 }
-            }
 
-            if (failed > 0)
-            {
+                if (job.WorkspaceId != Guid.Empty)
+                {
+                    services.GetRequiredService<IWorkspaceContext>().EnterSystem(job.WorkspaceId);
+                }
+
+                var timeProvider = services.GetRequiredService<TimeProvider>();
+                job.FailAbandoned(ReportJob.ShutdownFailureMessage, timeProvider.GetUtcNow());
                 await repository.SaveChangesAsync(CancellationToken.None);
-                LogPendingFailed(logger, failed);
+                failed++;
+            }
+            catch (Exception exception)
+            {
+                LogPendingFailureError(logger, exception.GetType().Name);
             }
         }
-        catch (Exception exception)
+
+        if (failed > 0)
         {
-            LogPendingFailureError(logger, exception.GetType().Name);
+            LogPendingFailed(logger, failed);
         }
     }
 
@@ -83,17 +94,40 @@ public sealed partial class ReportBackgroundWorker(
     {
         try
         {
-            await using var scope = scopeFactory.CreateAsyncScope();
-            var repository = scope.ServiceProvider.GetRequiredService<IReportJobRepository>();
-            var pending = await repository.ListPendingDeliveriesAsync(200, cancellationToken);
-            foreach (var job in pending)
+            IReadOnlyList<Guid> workspaceIds;
+            await using (var discoveryScope = scopeFactory.CreateAsyncScope())
+            {
+                var workspaceRepository = discoveryScope.ServiceProvider
+                    .GetRequiredService<IWorkspaceRepository>();
+                workspaceIds = await workspaceRepository.ListActiveWorkspaceIdsAsync(cancellationToken);
+            }
+
+            foreach (var workspaceId in workspaceIds)
             {
                 if (cancellationToken.IsCancellationRequested)
                 {
                     break;
                 }
 
-                await ProcessAsync(job.Id, cancellationToken);
+                List<Guid> pendingIds;
+                await using (var scope = scopeFactory.CreateAsyncScope())
+                {
+                    scope.ServiceProvider.GetRequiredService<IWorkspaceContext>()
+                        .EnterSystem(workspaceId);
+                    var repository = scope.ServiceProvider.GetRequiredService<IReportJobRepository>();
+                    var pending = await repository.ListPendingDeliveriesAsync(200, cancellationToken);
+                    pendingIds = pending.Select(job => job.Id).ToList();
+                }
+
+                foreach (var reportId in pendingIds)
+                {
+                    if (cancellationToken.IsCancellationRequested)
+                    {
+                        break;
+                    }
+
+                    await ProcessAsync(reportId, cancellationToken);
+                }
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -111,6 +145,23 @@ public sealed partial class ReportBackgroundWorker(
         {
             await using var scope = scopeFactory.CreateAsyncScope();
             var services = scope.ServiceProvider;
+            var dbContext = services.GetRequiredService<AppDbContext>();
+            var workspaceId = await dbContext.ReportJobs
+                .AsNoTracking()
+                .Where(job => job.Id == reportId)
+                .Select(job => (Guid?)job.WorkspaceId)
+                .FirstOrDefaultAsync(cancellationToken);
+            if (workspaceId is null)
+            {
+                LogUnexpectedFailure(logger, reportId, "NotFound");
+                return;
+            }
+
+            if (workspaceId != Guid.Empty)
+            {
+                services.GetRequiredService<IWorkspaceContext>().EnterSystem(workspaceId.Value);
+            }
+
             var processor = services.GetRequiredService<ReportProcessor>();
             var timeProvider = services.GetRequiredService<TimeProvider>();
             var startedAt = timeProvider.GetUtcNow();
@@ -162,8 +213,15 @@ public sealed partial class ReportBackgroundWorker(
         try
         {
             await using var scope = scopeFactory.CreateAsyncScope();
-            var repository = scope.ServiceProvider.GetRequiredService<IReportJobRepository>();
-            var timeProvider = scope.ServiceProvider.GetRequiredService<TimeProvider>();
+            var services = scope.ServiceProvider;
+            var repository = services.GetRequiredService<IReportJobRepository>();
+            var job = await repository.FindByIdAsync(reportId, CancellationToken.None);
+            if (job is not null && job.WorkspaceId != Guid.Empty)
+            {
+                services.GetRequiredService<IWorkspaceContext>().EnterSystem(job.WorkspaceId);
+            }
+
+            var timeProvider = services.GetRequiredService<TimeProvider>();
             await repository.TryFailAsync(
                 reportId,
                 ReportJob.DefaultFailureMessage,

@@ -62,6 +62,7 @@ internal sealed partial class AiAssistant(
         }
 
         var consume = await usageRepository.TryConsumeQuestionAsync(
+            command.WorkspaceId,
             command.UserId,
             today,
             settings.DailyQuestionLimit,
@@ -73,6 +74,7 @@ internal sealed partial class AiAssistant(
         }
 
         var cacheKey = AiAnswerCache.BuildKey(
+            command.WorkspaceId,
             question,
             context,
             command.From,
@@ -94,6 +96,7 @@ internal sealed partial class AiAssistant(
                     consume.DailyLimit),
             };
             await PersistAskAsync(
+                command.WorkspaceId,
                 command.UserId,
                 today,
                 question,
@@ -214,6 +217,7 @@ internal sealed partial class AiAssistant(
                 now);
             cache.Set(cacheKey, answer, now, settings.CacheTtlMinutes);
             await PersistAskAsync(
+                command.WorkspaceId,
                 command.UserId,
                 today,
                 question,
@@ -239,10 +243,16 @@ internal sealed partial class AiAssistant(
     }
 
     public async Task<AiInsightResult> GenerateWeeklyInsightsAsync(
+        Guid workspaceId,
         DateOnly fromDate,
         DateOnly toDate,
         CancellationToken cancellationToken)
     {
+        if (workspaceId == Guid.Empty)
+        {
+            throw new ArgumentException("Workspace id must not be empty.", nameof(workspaceId));
+        }
+
         if (fromDate > toDate)
         {
             throw new ArgumentOutOfRangeException(
@@ -332,6 +342,7 @@ internal sealed partial class AiAssistant(
         ];
         await PersistMessageAsync(
             AiMessage.Create(
+                workspaceId,
                 userId: null,
                 $"Недельные инсайты {AiFormat.Period(fromDate, toDate)}",
                 WeeklyDigestContext,
@@ -353,6 +364,7 @@ internal sealed partial class AiAssistant(
 
     private AiToolSession CreateSession(AiAskCommand command)
         => toolCatalog.CreateSession(new AiSessionContext(
+            command.WorkspaceId,
             command.UserId,
             command.NotifyChatId,
             command.From,
@@ -387,6 +399,7 @@ internal sealed partial class AiAssistant(
             command.Marketplace,
             now);
         await PersistAskAsync(
+            command.WorkspaceId,
             command.UserId,
             MoscowTime.Today(now),
             question,
@@ -399,6 +412,7 @@ internal sealed partial class AiAssistant(
     }
 
     private async Task PersistAskAsync(
+        Guid workspaceId,
         Guid userId,
         DateOnly day,
         string question,
@@ -422,6 +436,7 @@ internal sealed partial class AiAssistant(
             if (tokens.PromptTokens > 0 || tokens.CompletionTokens > 0)
             {
                 await usageRepository.AddTokensAsync(
+                    workspaceId,
                     userId,
                     day,
                     tokens.PromptTokens,
@@ -432,6 +447,7 @@ internal sealed partial class AiAssistant(
 
             await messageRepository.AddAsync(
                 AiMessage.Create(
+                    workspaceId,
                     userId,
                     question,
                     context,
@@ -497,6 +513,11 @@ internal sealed partial class AiAssistant(
         string? context,
         AiOptions settings)
     {
+        if (command.WorkspaceId == Guid.Empty)
+        {
+            return false;
+        }
+
         if (question.Length == 0 || question.Length > settings.MaxQuestionLength)
         {
             return false;

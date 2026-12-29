@@ -20,8 +20,9 @@ public sealed class MultiAccountMetricsTests(ApiFactory factory)
         var now = DateTimeOffset.UtcNow;
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var accountA = Account.Create(Marketplace.Wb, $"wb-a-{suffix}", now);
-        var accountB = Account.Create(Marketplace.Wb, $"wb-b-{suffix}", now);
+        var workspaceId = await TestWorkspaces.GetDevWorkspaceIdAsync(factory);
+        var accountA = Account.Create(Marketplace.Wb, $"wb-a-{suffix}", now, workspaceId: workspaceId);
+        var accountB = Account.Create(Marketplace.Wb, $"wb-b-{suffix}", now, workspaceId: workspaceId);
         db.Accounts.AddRange(accountA, accountB);
         var productA = Product.Create(
             accountA.Id,

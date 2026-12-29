@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using MpAnalytics.Core.Accounts;
+using MpAnalytics.Core.Workspaces;
 using MpAnalytics.Infrastructure.Persistence;
 
 namespace MpAnalytics.IntegrationTests.Sync;
@@ -15,6 +16,8 @@ public sealed class SyncStatusServiceTests(ApiFactory factory)
     {
         await using (var scope = factory.Services.CreateAsyncScope())
         {
+            var workspaceId = await TestWorkspaces.GetDevWorkspaceIdAsync(factory);
+            scope.ServiceProvider.GetRequiredService<IWorkspaceContext>().EnterSystem(workspaceId);
             var accounts = scope.ServiceProvider.GetRequiredService<IAccountRepository>();
             await accounts.GetOrCreateDefaultAsync(
                 Marketplace.Wb,

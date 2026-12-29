@@ -1,11 +1,13 @@
 using System.Security.Claims;
 using MpAnalytics.Api.Audit;
 using MpAnalytics.Api.Sync;
+using MpAnalytics.Api.Workspaces;
 using MpAnalytics.Contracts.Alerts;
 using MpAnalytics.Core.Accounts;
 using MpAnalytics.Core.Alerts;
 using MpAnalytics.Core.Audit;
 using MpAnalytics.Core.Auth;
+using MpAnalytics.Core.Workspaces;
 
 namespace MpAnalytics.Api.Alerts;
 
@@ -19,15 +21,19 @@ public static partial class AlertEndpoints
             .WithName("ListAlertRules")
             .WithTags("Alerts");
         alerts.MapPost("/rules", CreateRuleAsync)
+            .RequireWorkspaceRole(WorkspaceRole.Editor)
             .WithName("CreateAlertRule")
             .WithTags("Alerts");
         alerts.MapPut("/rules/{id:guid}", UpdateRuleAsync)
+            .RequireWorkspaceRole(WorkspaceRole.Editor)
             .WithName("UpdateAlertRule")
             .WithTags("Alerts");
         alerts.MapDelete("/rules/{id:guid}", DeleteRuleAsync)
+            .RequireWorkspaceRole(WorkspaceRole.Editor)
             .WithName("DeleteAlertRule")
             .WithTags("Alerts");
         alerts.MapPost("/check", CheckAlertsAsync)
+            .RequireWorkspaceRole(WorkspaceRole.Editor)
             .WithName("CheckAlerts")
             .WithTags("Alerts");
         alerts.MapGet("/events", ListEventsAsync)
