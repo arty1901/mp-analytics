@@ -1,21 +1,24 @@
 :host {
   display: block;
-  padding: calc(24px + env(safe-area-inset-top, 0px)) 16px 24px;
+  padding: calc(var(--space-6) + env(safe-area-inset-top, 0px)) var(--space-4) var(--space-6);
 }
 
 .access-denied {
-  max-width: 480px;
+  max-width: var(--layout-access-denied-max);
   margin: 0 auto;
 }
 
 mat-card {
-  border-radius: 16px;
+  border-radius: var(--card-radius);
 }
 
 .access-denied h1 {
   margin: 0;
+  font: var(--type-page-title);
+  letter-spacing: var(--primitive-font-tracking-tight);
+  text-wrap: balance;
 }
 
 .access-denied-error {
-  color: var(--app-error);
+  color: var(--color-danger);
 }

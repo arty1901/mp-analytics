@@ -4,14 +4,14 @@
 
 .line-chart {
   position: relative;
-  height: 260px;
+  height: var(--chart-height);
 }
 
 .line-chart-empty {
   margin: 0;
-  padding: 24px 0;
-  color: var(--app-hint);
-  font: var(--mat-sys-body-medium);
+  padding: var(--space-6) 0;
+  color: var(--chart-empty-fg);
+  font: var(--type-body);
   text-align: center;
 }
 

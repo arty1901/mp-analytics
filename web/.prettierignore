@@ -3,3 +3,5 @@ dist
 .angular
 coverage
 package-lock.json
+# Generated from design-tokens.json via `npm run tokens:generate`
+src/design-tokens.css

@@ -5,18 +5,20 @@
 .summary {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--layout-page-gap);
 }
 
 h1 {
   margin: 0;
-  font: var(--mat-sys-headline-medium);
+  font: var(--type-page-title);
+  letter-spacing: var(--primitive-font-tracking-tight);
+  text-wrap: balance;
 }
 
 .summary-filters {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 .marketplace-filter {
@@ -25,74 +27,81 @@ h1 {
 
 .summary-period {
   margin: 0;
-  color: var(--app-hint);
-  font: var(--mat-sys-body-small);
+  color: var(--color-text-muted);
+  font: var(--type-body-sm);
 }
 
 .summary-loading {
   display: flex;
   align-items: center;
-  gap: 10px;
-  color: var(--app-hint);
-  font: var(--mat-sys-body-medium);
+  gap: var(--space-2-5);
+  color: var(--color-text-muted);
+  font: var(--type-body);
 }
 
 .kpi-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(var(--layout-grid-kpi-min-compact), 1fr));
+  gap: var(--layout-kpi-gap);
 }
 
 .kpi-card {
   min-width: 0;
-  border-radius: 16px;
-  background: var(--app-card-bg);
+  border-radius: var(--kpi-radius);
+  background: var(--kpi-bg);
+  border-color: var(--kpi-border);
 }
 
 .kpi-card mat-card-content {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--kpi-gap);
+  padding: var(--kpi-padding);
 }
 
 .kpi-label {
-  color: var(--app-hint);
-  font: var(--mat-sys-label-medium);
+  color: var(--kpi-label-fg);
+  font: var(--type-kpi-label);
 }
 
 .kpi-value {
-  font: var(--mat-sys-title-large);
+  color: var(--kpi-value-fg);
+  font-family: var(--primitive-font-family-sans);
+  font-size: var(--kpi-value-size);
+  font-weight: var(--primitive-font-weight-bold);
+  line-height: var(--kpi-value-line-height);
+  letter-spacing: var(--primitive-font-tracking-tight);
   font-variant-numeric: tabular-nums;
-  font-weight: 700;
   overflow-wrap: anywhere;
 }
 
 .kpi-change {
-  color: var(--app-hint);
-  font: var(--mat-sys-body-small);
+  color: var(--kpi-sub-fg);
+  font: var(--type-kpi-sub);
   font-variant-numeric: tabular-nums;
 }
 
 .summary-warning {
   margin: 0;
-  padding: 10px 12px;
-  border-radius: 12px;
-  background: color-mix(in srgb, #e58e26 16%, transparent);
-  color: var(--app-text);
-  font: var(--mat-sys-body-small);
+  padding: var(--alert-padding);
+  border: 1px solid var(--alert-warning-border);
+  border-radius: var(--alert-radius);
+  background: var(--alert-warning-bg);
+  color: var(--alert-warning-fg);
+  font: var(--alert-font);
 }
 
 .summary-formula,
 .summary-sort-note {
   margin: 0;
-  color: var(--app-hint);
-  font: var(--mat-sys-body-small);
+  color: var(--color-text-muted);
+  font: var(--type-body-sm);
 }
 
 .summary-empty-card mat-card-content {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .summary-empty-card p {
@@ -100,101 +109,43 @@ h1 {
 }
 
 .summary-section {
-  border-radius: 16px;
-  background: var(--app-card-bg);
+  border-radius: var(--card-radius);
+  background: var(--card-bg);
+  border-color: var(--card-border);
 }
 
 .summary-section mat-card-content {
-  padding-top: 8px;
+  padding-top: var(--space-2);
 }
 
-.table-scroll-hint {
-  display: none;
-  margin: 0 0 8px;
-  color: var(--app-hint);
-  font: var(--mat-sys-body-small);
+.summary-error {
+  border-color: var(--alert-danger-border);
 }
 
-.table-scroll {
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-}
-
-.table-scroll:focus-visible {
-  outline: 2px solid var(--app-accent);
-  outline-offset: 2px;
-}
-
-.summary-table {
-  width: 100%;
-  border-collapse: collapse;
-  font: var(--mat-sys-body-small);
-  white-space: nowrap;
-}
-
-.summary-table th,
-.summary-table td {
-  padding: 8px 10px;
-  border-bottom: 1px solid var(--app-border);
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-}
-
-.summary-table th:first-child,
-.summary-table td:first-child {
-  position: sticky;
-  left: 0;
-  z-index: 1;
-  background: var(--app-card-bg);
-  box-shadow: 1px 0 0 var(--app-border);
-  text-align: left;
-}
-
-.summary-table th {
-  color: var(--app-hint);
-  font: var(--mat-sys-label-small);
-}
-
-.summary-table .cell-ellipsis {
-  max-width: 180px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.summary-table .cell-wrap {
-  min-width: 120px;
-  white-space: normal;
+.summary-error mat-card-content p {
+  margin: 0;
+  color: var(--color-danger);
 }
 
 .summary-unavailable ul {
-  margin: 8px 0 0;
-  padding-left: 20px;
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-5);
   columns: 2;
-  font: var(--mat-sys-body-small);
+  font: var(--type-body-sm);
 }
 
 .summary-error-text {
   margin: 0;
-  color: var(--app-error);
-  font: var(--mat-sys-body-small);
+  color: var(--color-danger);
+  font: var(--type-body-sm);
 }
 
 .summary-actions {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
   align-items: flex-start;
-  padding-bottom: 8px;
-}
-
-.summary-error mat-card-content p {
-  margin: 0;
-}
-
-@media (max-width: 600px) {
-  .table-scroll-hint {
-    display: block;
-  }
+  padding-bottom: var(--space-2);
 }
 
 @media (max-width: 480px) {
@@ -203,12 +154,12 @@ h1 {
   }
 
   .kpi-card mat-card-content {
-    padding: 10px 12px;
+    padding: var(--kpi-padding-compact);
   }
 
   .kpi-value {
-    font-size: clamp(16px, 4.5vw, 20px);
-    line-height: 1.3;
+    font-size: var(--kpi-value-size-compact);
+    line-height: var(--kpi-value-line-height-compact);
   }
 
   .summary-unavailable ul {
@@ -224,14 +175,14 @@ h1 {
 
 @media (min-width: 1024px) {
   .summary {
-    gap: 20px;
+    gap: var(--layout-page-gap-wide);
   }
 
   .summary-filters {
     flex-direction: row;
     flex-wrap: wrap;
     align-items: flex-end;
-    gap: 12px 16px;
+    gap: var(--space-3) var(--space-4);
   }
 
   .summary-filters .marketplace-filter {
@@ -240,7 +191,7 @@ h1 {
 
   .summary-formula,
   .summary-sort-note {
-    max-width: 72ch;
+    max-width: var(--layout-reading-max);
   }
 
   .kpi-card {
@@ -248,8 +199,8 @@ h1 {
   }
 
   .kpi-value {
-    font-size: clamp(18px, 10.5cqi, 22px);
-    line-height: 1.25;
+    font-size: var(--kpi-value-size-wide);
+    line-height: var(--kpi-value-line-height-wide);
     white-space: nowrap;
   }
 }
