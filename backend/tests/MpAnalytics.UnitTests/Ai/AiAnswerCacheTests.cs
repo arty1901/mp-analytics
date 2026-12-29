@@ -43,16 +43,19 @@ public sealed class AiAnswerCacheTests
         var from = new DateOnly(2026, 12, 4);
         var to = new DateOnly(2026, 12, 10);
 
-        var baseline = AiAnswerCache.BuildKey("  Топ   SKU ", "summary", from, to, Marketplace.Wb, "Model");
-        var same = AiAnswerCache.BuildKey("топ sku", " SUMMARY ", from, to, Marketplace.Wb, " model ");
+        var workspaceId = Guid.Parse("018f6b8e-2f5b-7c34-9c2e-2d3c4b5a6978");
+        var otherWorkspaceId = Guid.Parse("018f6b8e-2f5b-7c34-9c2e-2d3c4b5a6979");
+        var baseline = AiAnswerCache.BuildKey(workspaceId, "  Топ   SKU ", "summary", from, to, Marketplace.Wb, "Model");
+        var same = AiAnswerCache.BuildKey(workspaceId, "топ sku", " SUMMARY ", from, to, Marketplace.Wb, " model ");
 
         Assert.Equal(baseline, same);
-        Assert.NotEqual(baseline, AiAnswerCache.BuildKey("топ sku", "ads", from, to, Marketplace.Wb, "Model"));
-        Assert.NotEqual(baseline, AiAnswerCache.BuildKey("топ sku", "summary", from.AddDays(-1), to, Marketplace.Wb, "Model"));
-        Assert.NotEqual(baseline, AiAnswerCache.BuildKey("топ sku", "summary", from, to.AddDays(1), Marketplace.Wb, "Model"));
-        Assert.NotEqual(baseline, AiAnswerCache.BuildKey("топ sku", "summary", from, to, Marketplace.Ozon, "Model"));
-        Assert.NotEqual(baseline, AiAnswerCache.BuildKey("топ sku", "summary", from, to, null, "Model"));
-        Assert.NotEqual(baseline, AiAnswerCache.BuildKey("топ sku", "summary", from, to, Marketplace.Wb, "OtherModel"));
+        Assert.NotEqual(baseline, AiAnswerCache.BuildKey(otherWorkspaceId, "топ sku", "summary", from, to, Marketplace.Wb, "Model"));
+        Assert.NotEqual(baseline, AiAnswerCache.BuildKey(workspaceId, "топ sku", "ads", from, to, Marketplace.Wb, "Model"));
+        Assert.NotEqual(baseline, AiAnswerCache.BuildKey(workspaceId, "топ sku", "summary", from.AddDays(-1), to, Marketplace.Wb, "Model"));
+        Assert.NotEqual(baseline, AiAnswerCache.BuildKey(workspaceId, "топ sku", "summary", from, to.AddDays(1), Marketplace.Wb, "Model"));
+        Assert.NotEqual(baseline, AiAnswerCache.BuildKey(workspaceId, "топ sku", "summary", from, to, Marketplace.Ozon, "Model"));
+        Assert.NotEqual(baseline, AiAnswerCache.BuildKey(workspaceId, "топ sku", "summary", from, to, null, "Model"));
+        Assert.NotEqual(baseline, AiAnswerCache.BuildKey(workspaceId, "топ sku", "summary", from, to, Marketplace.Wb, "OtherModel"));
     }
 
     private static AiAnswer BuildAnswer()

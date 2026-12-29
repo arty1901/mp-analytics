@@ -56,7 +56,7 @@ public sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
         builder.HasOne<Account>()
             .WithMany()
             .HasForeignKey(product => product.AccountId)
-            .OnDelete(DeleteBehavior.Restrict);
+            .OnDelete(DeleteBehavior.Cascade);
         builder.HasIndex(product => new { product.AccountId, product.Marketplace, product.ExternalId })
             .IsUnique()
             .HasDatabaseName("ux_products_account_marketplace_external");

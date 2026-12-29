@@ -69,6 +69,15 @@ describe('authGuard', () => {
     return isObservable(result) ? await firstValueFrom(result) : result;
   }
 
+  function flushMe(http: HttpTestingController): void {
+    http.expectOne('/api/v1/me').flush({
+      id: 'u1',
+      username: 'dev',
+      telegramUserId: 42,
+      workspaces: [{ workspaceId: 'ws-1', name: 'Основное', role: 'owner' }],
+    });
+  }
+
   it('allows access when a valid session already exists', async () => {
     const { http, tokens } = configure({ initData: TELEGRAM_INIT_DATA, devAuth: false });
     tokens.setSession({
@@ -77,7 +86,9 @@ describe('authGuard', () => {
       user: { id: 'u1', username: 'dev', telegramUserId: 42 },
     });
 
-    await expect(runGuard()).resolves.toBe(true);
+    const resultPromise = runGuard();
+    flushMe(http);
+    await expect(resultPromise).resolves.toBe(true);
     http.expectNone('/api/v1/auth/telegram');
   });
 
@@ -90,6 +101,7 @@ describe('authGuard', () => {
       expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
       user: { id: 'u1', username: 'dev', telegramUserId: 42 },
     });
+    flushMe(http);
 
     await expect(resultPromise).resolves.toBe(true);
   });
@@ -111,6 +123,7 @@ describe('authGuard', () => {
       expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
       user: { id: 'u1', username: 'dev', telegramUserId: null },
     });
+    flushMe(http);
 
     await expect(resultPromise).resolves.toBe(true);
   });

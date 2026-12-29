@@ -38,6 +38,8 @@ internal static class AiTestApi
         var accessToken = document.RootElement.GetProperty("accessToken").GetString()
             ?? throw new InvalidOperationException("Auth response did not contain an access token.");
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        var workspaceId = await Wb.WbTestApi.GetPrimaryWorkspaceIdAsync(client, accessToken);
+        client.DefaultRequestHeaders.Add("X-Workspace-Id", workspaceId.ToString());
         return new AuthorizedClient(client, allowed.Id, accessToken);
     }
 

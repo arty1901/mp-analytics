@@ -49,6 +49,7 @@ public sealed class ReportJob
 
     private ReportJob(
         Guid id,
+        Guid workspaceId,
         string type,
         Marketplace? marketplace,
         DateOnly periodFrom,
@@ -62,6 +63,7 @@ public sealed class ReportJob
         string? campaign)
     {
         Id = id;
+        WorkspaceId = workspaceId;
         Type = type;
         Marketplace = marketplace;
         PeriodFrom = periodFrom;
@@ -77,6 +79,8 @@ public sealed class ReportJob
     }
 
     public Guid Id { get; private set; }
+
+    public Guid WorkspaceId { get; private set; }
 
     public string Type { get; private set; }
 
@@ -131,7 +135,8 @@ public sealed class ReportJob
         string? category = null,
         string? sku = null,
         string? warehouse = null,
-        string? campaign = null)
+        string? campaign = null,
+        Guid workspaceId = default)
     {
         if (string.IsNullOrWhiteSpace(type))
         {
@@ -164,6 +169,7 @@ public sealed class ReportJob
 
         return new ReportJob(
             Guid.CreateVersion7(),
+            workspaceId,
             normalizedType,
             marketplace,
             periodFrom,
@@ -257,6 +263,46 @@ public sealed class ReportJob
 
         Status = ReportStatus.Expired;
         ObjectKey = null;
+    }
+
+    public void RewriteObjectKey(string objectKey)
+    {
+        if (Status != ReportStatus.Succeeded)
+        {
+            throw new InvalidOperationException(
+                $"Report job in status '{Status}' cannot have its object key rewritten.");
+        }
+
+        if (string.IsNullOrWhiteSpace(objectKey))
+        {
+            throw new ArgumentException("Object key must not be empty.", nameof(objectKey));
+        }
+
+        ObjectKey = objectKey.Trim();
+    }
+
+    public void ClearExpiredObjectKey()
+    {
+        if (Status != ReportStatus.Expired)
+        {
+            throw new InvalidOperationException(
+                $"Report job in status '{Status}' cannot clear its expired object key.");
+        }
+
+        ObjectKey = null;
+    }
+
+    public void MarkFailedForMigration(string error, DateTimeOffset now)
+    {
+        if (Status == ReportStatus.Expired)
+        {
+            return;
+        }
+
+        Status = ReportStatus.Failed;
+        Error = NormalizeError(error);
+        ObjectKey = null;
+        CompletedAt = now;
     }
 
     public void RecordDelivery(DateTimeOffset now)

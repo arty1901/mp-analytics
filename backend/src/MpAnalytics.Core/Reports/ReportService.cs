@@ -17,6 +17,11 @@ public sealed class ReportService(
     {
         ArgumentNullException.ThrowIfNull(request);
 
+        if (request.WorkspaceId == Guid.Empty)
+        {
+            return new ReportCreateResult(ReportCreateStatus.WorkspaceRequired, null);
+        }
+
         var type = NormalizeType(request.Type);
         if (type is null)
         {
@@ -48,7 +53,8 @@ public sealed class ReportService(
             request.Category,
             request.Sku,
             request.Warehouse,
-            request.Campaign);
+            request.Campaign,
+            request.WorkspaceId);
         var auditDetails = string.IsNullOrWhiteSpace(request.AuditSource)
             ? $"type={type}"
             : $"type={type};source={request.AuditSource.Trim()}";
@@ -59,7 +65,8 @@ public sealed class ReportService(
             entityType: "report",
             entityId: job.Id.ToString(),
             details: auditDetails,
-            correlationId: request.CorrelationId);
+            correlationId: request.CorrelationId,
+            workspaceId: request.WorkspaceId);
         await repository.AddAsync(job, cancellationToken, auditEntry);
         if (!queue.TryEnqueue(job.Id))
         {
@@ -94,7 +101,7 @@ public sealed class ReportService(
 
         return storage.GetPresignedDownloadUrl(
             job.ObjectKey,
-            TimeSpan.FromHours(options.DownloadUrlTtlHours));
+            TimeSpan.FromMinutes(options.DownloadUrlTtlMinutes));
     }
 
     private static string? NormalizeType(string? type)

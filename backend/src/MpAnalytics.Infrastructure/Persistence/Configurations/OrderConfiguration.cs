@@ -45,7 +45,7 @@ public sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.HasOne<Account>()
             .WithMany()
             .HasForeignKey(order => order.AccountId)
-            .OnDelete(DeleteBehavior.Restrict);
+            .OnDelete(DeleteBehavior.Cascade);
         builder.HasIndex(order => new { order.AccountId, order.ExternalId })
             .IsUnique()
             .HasDatabaseName("ux_orders_account_external");

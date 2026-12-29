@@ -172,7 +172,7 @@ public sealed class TelegramWebhookTests(ApiFactory factory)
         Assert.Equal(user.Id, job.RequestedBy);
         Assert.Equal(chatId, job.NotifyChatId);
         Assert.Equal(6, job.PeriodTo.DayNumber - job.PeriodFrom.DayNumber);
-        Assert.StartsWith("reports/", job.ObjectKey, StringComparison.Ordinal);
+        Assert.StartsWith($"workspaces/{job.WorkspaceId:D}/reports/", job.ObjectKey, StringComparison.Ordinal);
         Assert.NotNull(job.DeliveredAt);
         Assert.Null(job.DeliveryError);
 

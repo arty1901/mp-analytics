@@ -26,6 +26,20 @@ public sealed class AllowedUserTests
         Assert.Equal(7, user.Id.Version);
         Assert.Equal(Now, user.CreatedAt);
         Assert.Equal(Now, user.UpdatedAt);
+        Assert.Equal(1, user.TokenVersion);
+    }
+
+    [Fact]
+    public void RevokeTokens_IncrementsVersionAndUpdatesTimestamp()
+    {
+        var user = AllowedUser.Create("alice", null, Now);
+        var later = Now.AddMinutes(5);
+
+        user.RevokeTokens(later);
+
+        Assert.Equal(2, user.TokenVersion);
+        Assert.Equal(later, user.UpdatedAt);
+        Assert.Equal(Now, user.CreatedAt);
     }
 
     [Fact]

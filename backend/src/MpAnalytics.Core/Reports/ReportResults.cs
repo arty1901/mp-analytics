@@ -14,7 +14,8 @@ public sealed record ReportCreateRequest(
     string? Warehouse = null,
     string? Campaign = null,
     string? CorrelationId = null,
-    string? AuditSource = null);
+    string? AuditSource = null,
+    Guid WorkspaceId = default);
 
 public enum ReportCreateStatus
 {
@@ -23,6 +24,7 @@ public enum ReportCreateStatus
     InvalidPeriod,
     InvalidFilter,
     QueueUnavailable,
+    WorkspaceRequired,
 }
 
 public sealed record ReportCreateResult(ReportCreateStatus Status, ReportJob? Job);

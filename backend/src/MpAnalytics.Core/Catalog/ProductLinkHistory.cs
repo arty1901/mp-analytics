@@ -24,6 +24,8 @@ public sealed class ProductLinkHistory
 
     public Guid Id { get; private set; }
 
+    public Guid WorkspaceId { get; private set; }
+
     public Guid LinkId { get; private set; }
 
     public ProductLinkHistoryAction Action { get; private set; }

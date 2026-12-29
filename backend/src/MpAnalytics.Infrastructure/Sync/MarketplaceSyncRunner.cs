@@ -21,7 +21,7 @@ internal abstract partial class MarketplaceSyncRunner(
     AppDbContext dbContext,
     IAccountRepository accountRepository,
     ISyncRunRepository syncRunRepository,
-    ISecretProtector secretProtector,
+    IAccountCredentialProtector credentialProtector,
     SyncUpsertStore upsertStore,
     ProductCatalogService catalogService,
     IOptions<SyncOptions> syncOptions,
@@ -204,8 +204,7 @@ internal abstract partial class MarketplaceSyncRunner(
     private bool TryDecryptCredentials(Account account, out string credentialsJson)
     {
         credentialsJson = string.Empty;
-        if (account.EncryptedCredentials is null
-            || !secretProtector.TryUnprotect(account.EncryptedCredentials, out var json)
+        if (!AccountCredentialAccess.TryUnprotect(credentialProtector, account, out var json)
             || !TryValidateCredentialsJson(json))
         {
             return false;

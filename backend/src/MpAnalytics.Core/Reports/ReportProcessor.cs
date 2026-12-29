@@ -321,8 +321,14 @@ public sealed class ReportProcessor(
 
     private static string BuildObjectKey(ReportJob job, DateTimeOffset now)
     {
+        if (job.WorkspaceId == Guid.Empty)
+        {
+            throw new InvalidOperationException(
+                "Report job workspace must be set before storing the report.");
+        }
+
         var year = now.UtcDateTime.ToString("yyyy", CultureInfo.InvariantCulture);
         var month = now.UtcDateTime.ToString("MM", CultureInfo.InvariantCulture);
-        return $"reports/{year}/{month}/{job.Id}.xlsx";
+        return $"workspaces/{job.WorkspaceId:D}/reports/{year}/{month}/{job.Id}.xlsx";
     }
 }

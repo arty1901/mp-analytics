@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using MpAnalytics.Core.Auth;
 using MpAnalytics.Core.Reports;
+using MpAnalytics.Core.Workspaces;
 using MpAnalytics.Infrastructure.Persistence;
 using WireMock.RequestBuilders;
 using WireMock.ResponseBuilders;
@@ -98,12 +99,21 @@ internal static class BotTestApi
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var now = DateTimeOffset.UtcNow;
         var user = AllowedUser.Create(
             $"bot_test_{Guid.NewGuid():N}",
             telegramUserId,
-            DateTimeOffset.UtcNow,
+            now,
             isActive);
         db.AllowedUsers.Add(user);
+        var workspace = Workspace.Create(Workspace.DefaultPersonalName, user.Id, now);
+        db.Workspaces.Add(workspace);
+        db.WorkspaceMembers.Add(WorkspaceMember.Create(
+            workspace.Id,
+            user.Id,
+            WorkspaceRole.Owner,
+            user.Id,
+            now));
         await db.SaveChangesAsync();
         return user;
     }

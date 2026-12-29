@@ -15,7 +15,7 @@ ADR 0013. Production-стек: PostgreSQL 17 (внутренняя сеть), on
   `sudo usermod -aG docker "$USER"` и повторный вход в сессию; проверка —
   `docker compose version`. Без группы `docker` скрипты придётся запускать
   через `sudo`, но тогда переменные окружения передавайте явно (см. раздел
-  5): `sudo -E` может не сохранить `COMPOSE_FILE`/`BACKUP_DIR`.
+  6): `sudo -E` может не сохранить `COMPOSE_FILE`/`BACKUP_DIR`.
 - DNS: A-запись домена (например, `analytics.example.ru`) на IP сервера;
   открыты входящие 80/tcp и 443/tcp+udp. SSH ограничить по ключам/адресам.
 - Имена Compose-проектов разделены: production — `mp-analytics-prod`
@@ -28,11 +28,15 @@ ADR 0013. Production-стек: PostgreSQL 17 (внутренняя сеть), on
   секрет вебхука (`TELEGRAM_WEBHOOK_SECRET`, генерируется случайно).
 - Внешнее S3-совместимое хранилище (например, Yandex Object Storage):
   - бакет создан заранее (API в Production его не создаёт), доступ по
-    ключу с правами чтения/записи/удаления/списка только на этот бакет;
+    ключу с правами чтения/записи/удаления/списка только на этот бакет
+    (удаление workspace требует `ListBucket` и `DeleteObject` на префикс
+    `workspaces/`);
   - `STORAGE_ENDPOINT` и `STORAGE_PUBLIC_ENDPOINT` — публичный HTTPS
     endpoint S3 (он же используется в presigned-ссылках);
-  - lifecycle-правило на префикс `reports/`: удаление объектов через 30
-    дней (дублирует `report-cleanup`, но защищает при простое API).
+  - lifecycle-правило на префикс `workspaces/`: удаление объектов через 30
+    дней (дублирует `report-cleanup`, но защищает при простое API). Старые
+    объекты `reports/` переносятся миграцией в `workspaces/{id}/reports/`;
+    после успешной миграции правило на `reports/` можно удалить.
 - Ключ DeepSeek, если `AI_ENABLED=true` и `AI_MODE=Live`; иначе
   `AI_ENABLED=false`.
 
@@ -63,6 +67,15 @@ openssl rand -base64 32   # TOKEN_ENCRYPTION_KEY
 openssl rand -hex 32      # TELEGRAM_WEBHOOK_SECRET
 openssl rand -base64 36   # POSTGRES_PASSWORD (без ';' и кавычек)
 ```
+
+Срок жизни JWT по умолчанию — 15 минут (`JWT_LIFETIME=00:15:00`, допустимо
+5–30 минут). Ссылки на отчёты живут 5 минут по умолчанию
+(`REPORT_DOWNLOAD_URL_TTL_MINUTES`, допустимо 1–5), документ в Telegram
+отправляется до 50 МБ (`REPORT_BOT_MAX_FILE_BYTES`, не больше 52428800).
+Сохраните копии `JWT_SIGNING_KEY` и `TOKEN_ENCRYPTION_KEY` (или всех ключей
+колец) в защищённом офлайн-хранилище: без KEK восстановленная из дампа БД
+не сможет расшифровать токены WB/Ozon. Для ротации ключей используйте
+override-файл compose (см. раздел 5).
 
 Проверьте конфигурацию (значения из примера проходят только как
 синтаксическая проверка, но не запустят Production из-за валидации
@@ -119,6 +132,14 @@ docker compose -f deploy/compose.prod.yaml \
 #   run --rm --no-deps migrate --allow-user <telegram_username>
 ```
 
+Первый вход пользователя создаёт его личное рабочее пространство с ролью
+Owner. Другие пользователи allowlist не получают доступ к этому
+пространству автоматически: Owner добавляет их в разделе «Настройки →
+Рабочее пространство» с ролью Viewer, Editor, Admin или Owner (передача
+владения — отдельным действием). Если база обновляется с версии до
+workspace-модели, сначала выполните миграцию из раздела 5, не запуская
+API-воркеры.
+
 Проверка после старта:
 
 ```bash
@@ -151,10 +172,190 @@ curl -fsS "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getWebhookInfo"
 
 Webhook идёт по цепочке Caddy → web/nginx (`/telegram/webhook`) → API, где
 проверяется `X-Telegram-Bot-Api-Secret-Token`. После входа в Mini App
-токены WB/Ozon вводятся в разделе «Настройки» и шифруются at rest ключом
-`TOKEN_ENCRYPTION_KEY`.
+токены WB/Ozon вводятся в разделе «Настройки» (только Owner/Admin) и
+шифруются at rest конвертной схемой: отдельный DEK кабинета и KEK из
+`TOKEN_ENCRYPTION_KEY` / `Security:KeyEncryptionKeys`. Команда `/workspace`
+в боте выбирает рабочее пространство, если у пользователя их несколько.
 
-## 5. Бэкапы и проверенное восстановление (NFR-6)
+## 5. Рабочие пространства, секреты, JWT и миграция v1
+
+### 5.1. Кольца ключей и ротация
+
+По умолчанию `JWT_SIGNING_KEY` и `TOKEN_ENCRYPTION_KEY` работают как
+одиночные ключи с key id `primary`. Для ротации без простоя и без
+разлогина используйте override-файл compose (в git не коммитьте; значения
+берите из `deploy/env/production.env` или защищённых переменных):
+
+```yaml
+# /opt/mp-analytics/deploy/compose.prod.override.yaml, chmod 600
+services:
+  api:
+    environment:
+      Jwt__ActiveKeyId: k2026b
+      Jwt__SigningKeys__k2026a: ${JWT_SIGNING_KEY_A:?set JWT_SIGNING_KEY_A}
+      Jwt__SigningKeys__k2026b: ${JWT_SIGNING_KEY_B:?set JWT_SIGNING_KEY_B}
+      Security__ActiveKeyId: kek2026b
+      Security__KeyEncryptionKeys__kek2026a: ${KEK_A:?set KEK_A}
+      Security__KeyEncryptionKeys__kek2026b: ${KEK_B:?set KEK_B}
+  migrate:
+    environment:
+      Jwt__ActiveKeyId: k2026b
+      Jwt__SigningKeys__k2026a: ${JWT_SIGNING_KEY_A:?set JWT_SIGNING_KEY_A}
+      Jwt__SigningKeys__k2026b: ${JWT_SIGNING_KEY_B:?set JWT_SIGNING_KEY_B}
+      Security__ActiveKeyId: kek2026b
+      Security__KeyEncryptionKeys__kek2026a: ${KEK_A:?set KEK_A}
+      Security__KeyEncryptionKeys__kek2026b: ${KEK_B:?set KEK_B}
+```
+
+```bash
+export COMPOSE="docker compose -f deploy/compose.prod.yaml -f deploy/compose.prod.override.yaml --env-file deploy/env/production.env"
+```
+
+При наличии `Jwt:SigningKeys` одиночный `Jwt:SigningKey` игнорируется, а
+при наличии `Security:KeyEncryptionKeys` — `Security:TokenEncryptionKey`.
+Все ключи кольца должны быть валидны; production-заглушки отклоняются при
+старте.
+
+**Ротация ключей подписи JWT:**
+
+1. Сгенерируйте новый ключ (`openssl rand -base64 48`) и добавьте его в
+   кольцо рядом со старым, переключив `Jwt__ActiveKeyId` на новый key id.
+2. Примените конфигурацию: `$COMPOSE up -d --wait`. Старые токены
+   продолжают проверяться по старому `kid`, новые подписываются новым.
+3. Выждите не меньше 30 минут (максимальный срок жизни JWT 30 минут плюс
+   clock skew; при `JWT_LIFETIME=00:15:00` достаточно 30 минут).
+4. Удалите старый ключ из кольца и снова выполните `$COMPOSE up -d --wait`.
+   Токены со старым `kid` после этого получают `401`, клиент Mini App
+   переавторизуется через `initData` незаметно для пользователя.
+
+**Ротация KEK (без смены токенов WB/Ozon):**
+
+1. Сгенерируйте новый ключ (`openssl rand -base64 32`) и добавьте его в
+   `Security__KeyEncryptionKeys` рядом со старым, переключив
+   `Security__ActiveKeyId`; примените `$COMPOSE up -d --wait`.
+2. Перепакуйте DEK активным ключом (идемпотентно и возобновляемо):
+   `$COMPOSE run --rm --no-deps migrate --secrets-rewrap`. В логе
+   `rewrapped` — число обновлённых кабинетов, `failed` должен быть `0`.
+3. Проверьте статус: `$COMPOSE run --rm --no-deps migrate --secrets-status`.
+   Ожидается `activeKey` = новый id, `legacy=0`, `unreadable=0`. Повторный
+   `--secrets-rewrap` должен показать `rewrapped=0` и
+   `alreadyCurrent=<все кабинеты>`.
+4. Только после этого удалите старый KEK из кольца и примените конфигурацию.
+   Пока идёт ротация, старый ключ должен оставаться доступен для чтения.
+
+**Компрометация KEK или DEK.** Компрометация KEK требует немедленной
+ротации (шаги выше), а также замены ключей WB/Ozon у маркетплейсов.
+`--secrets-rewrap` перепаковывает только DEK и не меняет ciphertext;
+чтобы перевыпустить DEK и ciphertext с новым nonce, Owner/Admin должен
+заново сохранить ключи WB/Ozon в «Настройках → Подключения» (каждое
+сохранение создаёт новый DEK) либо удалить и подключить кабинет заново.
+
+**Потеря KEK.** Без ключа соответствующие кабинеты не расшифровать:
+`--secrets-status` покажет `unreadable > 0`. Восстановите старый ключ с
+тем же key id из защищённой офлайн-копии и добавьте его в кольцо. Если
+ключ утрачен безвозвратно, восстановление ciphertext невозможно —
+Owner/Admin должен заново ввести токены WB/Ozon в настройках под активным
+ключом (кабинеты без валидных credentials не синхронизируются). Не
+удаляйте KEK из кольца, пока `secrets-status` не подтвердил отсутствие
+зависимых кабинетов.
+
+### 5.2. Миграция существующих данных v1 в рабочее пространство «Основное»
+
+Миграция выполняется в согласованном окне, пока API и его воркеры
+остановлены. Все команды идемпотентны; при сбое устраните причину и
+запустите команду повторно.
+
+1. Остановите сервисы, работающие с БД, кроме PostgreSQL (воркеры
+   синхронизации, отчётов, алертов и бот живут внутри `api`):
+
+   ```bash
+   $COMPOSE stop api web caddy
+   ```
+
+2. Снимите свежий бэкап БД (`./scripts/backup-db.sh`) и убедитесь, что
+   сохранены все KEK и ключи подписи JWT. Для отката после записи новых
+   данных потребуется именно этот дамп.
+3. Убедитесь, что будущий Owner (и перечисленные участники) существуют в
+   `allowed_users` и активны; при необходимости добавьте/привяжите их
+   командами `--allow-user`/`--bind-user` (раздел 3). Если в базе есть
+   legacy-данные, владелец должен быть задан явно; без него миграция
+   завершится ошибкой. Дополнительные пользователи allowlist доступ не
+   получают автоматически.
+4. Задайте параметры миграции в `deploy/env/production.env`:
+   `LEGACY_WORKSPACE_OWNER=<username>` и при необходимости
+   `LEGACY_CLEAR_UNBOUND_ALERT_CHATS=true`. Дополнительных участников
+   перечислите в override-файле compose (например,
+   `Workspaces__LegacyMigration__Members__0__Username` и
+   `Workspaces__LegacyMigration__Members__0__Role=Admin`, далее `__1__`
+   и т. д. в блоках `api` и `migrate`); Owner в списке `Members`
+   запрещён.
+5. Примените схему БД:
+   `$COMPOSE run --rm --no-deps migrate --migrate`.
+6. Зафиксируйте исходное состояние секретов:
+   `$COMPOSE run --rm --no-deps migrate --secrets-status` (legacy-кабинеты
+   должны быть видны как `legacy`).
+7. Выполните миграцию пространства:
+   `$COMPOSE run --rm --no-deps migrate --migrate-legacy-workspace`.
+   Команда создаёт/назначает участников «Основного», проверяет
+   `alert_rules.chat_id`, переносит неистёкшие объекты отчётов из
+   `reports/...` в `workspaces/{legacyId}/reports/...` с проверкой размера
+   и обновляет `object_key` только после успешного копирования, удаляет
+   истёкшие отчёты и обнуляет их ключ, помечает отчёты с отсутствующим
+   исходным объектом как `failed` и пишет аудит.
+   - Если команда остановилась на непривязанных `chat_id`, добавьте
+     владельцев этих чатов в участники (активный `allowed_users` с
+     Telegram ID) либо явно разрешите очистку
+     `LEGACY_CLEAR_UNBOUND_ALERT_CHATS=true` — тогда `chat_id` будут
+     очищены (останутся получатели по умолчанию — активные участники) с
+     предупреждением в аудите. Затем повторите команду.
+   - Если в логе есть `Legacy report objects failed migration` со списком
+     `reportIds`, исходные объекты отсутствуют в S3: записи помечены
+     `failed` и требуют повторного формирования пользователем.
+8. Перешифруйте оставшиеся legacy-секреты в v2:
+   `$COMPOSE run --rm --no-deps migrate --secrets-migrate`; в логе
+   `failed` должен быть `0`.
+9. Проверьте `$COMPOSE run --rm --no-deps migrate --secrets-status`:
+   `legacy=0`, `unreadable=0`. Поднимите стек `$COMPOSE up -d --wait` и
+   проверьте `/health`, вход в Mini App и `/api/v1/audit`.
+10. После миграции все объекты отчётов имеют workspace-префикс; старые
+    правила lifecycle для `reports/` больше не нужны. Клиенты без
+    `X-Workspace-Id` получают `400 workspace_required` и должны быть
+    обновлены вместе с backend.
+
+**Откат.** После применения миграции `AddAccountCredentials` старая
+колонка `accounts.encrypted_credentials` удаляется, а после появления
+данных v2 downgrade не поддерживается: откатывайтесь только восстановлением
+дампа БД, снятого до миграции (`scripts/restore-db.sh`), с прежними KEK и
+ключом подписи. Секреты, перешифрованные в v2, без KEK не восстановить даже
+из дампа.
+
+### 5.3. Удаление рабочего пространства
+
+Удалить пространство может только Owner через
+`DELETE /api/v1/workspaces/{id}` (в Mini App — «Настройки → Рабочее
+пространство» с вводом точного названия). Запрос сразу выставляет
+`workspaces.deleted_at` и возвращает `202 Accepted`: доступ к пространству
+и его данным прекращается немедленно. Фоновая Quartz-задача
+`workspace-deletion` раз в минуту удаляет S3-префикс
+`workspaces/{workspaceId}/`, затем в транзакции каскадно удаляет строку
+пространства и его данные; записи аудита сохраняются (nullable-снимок
+`workspace_id`/`workspace_name` без FK).
+
+Если S3 недоступен, задача логирует ошибку и повторяет попытку на
+следующем запуске; пространство остаётся недоступным и не открывается
+повторно. Для аудита удалённых пространств можно проверить ожидающие
+строки:
+
+```bash
+$COMPOSE exec -T postgres sh -c \
+  'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT id, name, deleted_at FROM workspaces WHERE deleted_at IS NOT NULL;"'
+```
+
+После удаления отозванные presigned-ссылки на отчёты могут оставаться
+доступными не дольше своего TTL (максимум 5 минут). Восстановление
+удалённого пространства возможно только из резервной копии.
+
+## 6. Бэкапы и проверенное восстановление (NFR-6)
 
 Скрипты работают через Docker Compose и умеют dev-, и prod-стек:
 
@@ -173,6 +374,16 @@ Webhook идёт по цепочке Caddy → web/nginx (`/telegram/webhook`) �
   PostgreSQL, восстановление последнего штатного (или указанного) дампа во
   временную БД, проверка истории EF-миграций и ключевых таблиц, удаление
   временной БД.
+
+Дамп БД содержит только ciphertext ключей WB/Ozon и wrapped DEK. Для
+восстановления секретов нужны те же KEK (кольцо
+`TOKEN_ENCRYPTION_KEY`/`Security:KeyEncryptionKeys`) и ключи подписи JWT;
+храните их резервную копию отдельно от дампов БД и от сервера. После
+восстановления дампа перед запуском API проверьте
+`$COMPOSE run --rm --no-deps migrate --secrets-status`: `unreadable`
+должен быть `0`. Дампы, снятые до миграции `AddAccountCredentials`,
+содержат legacy v1 и требуют исходный `TOKEN_ENCRYPTION_KEY` для
+последующей команды `--secrets-migrate`.
 
 Переменные для prod-стека:
 
@@ -282,7 +493,7 @@ curl -fsS "https://<DOMAIN>/health"
 checksum завершилась ошибкой, файл повреждён — используйте другой дамп или
 offsite-копию.
 
-## 6. Обновление и откат
+## 7. Обновление и откат
 
 Обновление:
 
@@ -298,6 +509,15 @@ docker compose -f deploy/compose.prod.yaml \
 `docker compose ... ps -a` (`migrate` — `Exited (0)`). Для трассировки
 обновляйте `APP_VERSION` в env.
 
+При обновлении с версии до multi-user workspaces (ADR 0020) не запускайте
+API до выполнения процедуры из раздела 5.2: остановите воркеры, снимите
+бэкап, примените схему, выполните `--migrate-legacy-workspace`,
+`--secrets-migrate` и только затем поднимайте стек. В
+`deploy/env/production.env` замените устаревший параметр
+`DownloadUrlTtlHours` на `REPORT_DOWNLOAD_URL_TTL_MINUTES` (1–5 минут) и
+при необходимости задайте `REPORT_BOT_MAX_FILE_BYTES` (не больше 50 МБ).
+Для ротации ключей подписи и KEK используйте override-файл из раздела 5.1.
+
 Откат:
 
 1. Верните предыдущий тег/коммит в git.
@@ -306,10 +526,12 @@ docker compose -f deploy/compose.prod.yaml \
    `run --rm --no-deps migrate` и поднимите предыдущую версию.
 3. Если миграция совместима — достаточно `up -d --build --wait` на
    предыдущем теге; `migrate` увидит применённые миграции и завершится 0.
+   После записи секретов v2 downgrade до версии без workspace-модели не
+   поддерживается: используйте только восстановление дампа с прежними KEK.
 
 Перед обновлением рекомендуется ручной бэкап: `./scripts/backup-db.sh`.
 
-## 7. Наблюдаемость и эксплуатация
+## 8. Наблюдаемость и эксплуатация
 
 ```bash
 cd /opt/mp-analytics
@@ -325,15 +547,23 @@ $COMPOSE logs --since=1h web caddy migrate
   Секреты, `initData` и JWT в логи не попадают.
 - `/health` проверяет PostgreSQL; Docker healthcheck’и контролируют
   `api`, `web`, `postgres`.
-- Журнал аудита: `GET /api/v1/audit?limit=200` с JWT пользователя; в БД —
-  таблица `audit_log`. Retention аудита не ограничен (v1).
+- Журнал аудита: `GET /api/v1/audit?limit=200` с JWT пользователя и
+  заголовком `X-Workspace-Id`; возвращаются только события выбранного
+  рабочего пространства, глобальные `auth.*`/`admin.*` записи в него не
+  входят. В БД — таблица `audit_log`; аудит переживает удаление
+  пространства. Retention аудита не ограничен (v1).
+- Состояние ключей и секретов проверяется командой
+  `$COMPOSE run --rm --no-deps migrate --secrets-status` (`legacy=0`,
+  `unreadable=0`). Фоновая задача `workspace-deletion` раз в минуту
+  очищает удалённые пространства; при ошибках S3 следите за логами API
+  (события `WorkspaceDeletionJob`) — задача повторяется автоматически.
 - Сбои синхронизации и алерты видны в `/api/v1/sync/status` и журнале
   алертов; при необходимости настройте внешний мониторинг на `/health` и
   лог-агрегатор (journald/Docker json-file с ротацией 5×10 МБ задана в
   compose).
 - Лимиты Docker-логов уже заданы (`max-size=10m`, `max-file=5`).
 
-## 8. Нагрузочная и security-проверка
+## 9. Нагрузочная и security-проверка
 
 Локально/на стенде после `./scripts/seed-demo.sh`:
 
@@ -341,6 +571,10 @@ $COMPOSE logs --since=1h web caddy migrate
 ./scripts/load-check.py --api-url http://localhost:5080 --iterations 20
 ./scripts/check-security-headers.sh http://localhost:4200
 ```
+
+`load-check.py` автоматически выбирает первое доступное рабочее
+пространство из `/api/v1/me` и передаёт `X-Workspace-Id`; для проверки
+другого пространства укажите `--workspace <uuid>`.
 
 `load-check.py` проверяет p95 `/dashboard/summary` ≤ 5 с, остальных
 дашбордов ≤ 3 с при concurrency 3 (квантиль — линейная интерполяция; при
@@ -368,7 +602,8 @@ shell/логи. С `--token` скрипт работает в Live-режиме 
 Security-чек-лист перед публичным запуском:
 
 - [ ] `deploy/env/production.env` имеет права 600, не в git; все
-      `CHANGE_ME*` заменены; ключи сгенерированы `openssl`.
+      `CHANGE_ME*` заменены; ключи сгенерированы `openssl`; копии KEK и
+      ключей подписи JWT сохранены в защищённом офлайн-хранилище.
 - [ ] Наружу опубликованы только 80/443 Caddy; PostgreSQL/API/web недоступны
       с хоста (нет `ports`); SSH ограничен; в production compose у сервисов
       включён `no-new-privileges`, а `AllowedHosts` API ограничен доменом.
@@ -381,25 +616,45 @@ Security-чек-лист перед публичным запуском:
       HTTPS URL; бот отвечает только пользователям allowlist.
 - [ ] `--bind-user` (предпочтительно) или `--allow-user` добавлен только
       нужный Telegram username; проверьте `allowed_users` и Telegram ID.
+- [ ] Для обновления с v1 выполнен раздел 5.2: legacy Owner задан явно,
+      `--migrate-legacy-workspace` завершён без непривязанных `chat_id`,
+      `--secrets-status` показывает `legacy=0` и `unreadable=0`, старые
+      S3-отчёты перенесены под `workspaces/`.
 - [ ] `/openapi/` и `/api/v1/auth/dev` недоступны в Production (404).
+- [ ] Проверены роли и изоляция рабочих пространств: пользователь без
+      членства получает `404`/`403` при чужом `X-Workspace-Id`, Viewer не
+      может менять подключения/синхронизацию/алерты, последний Owner
+      защищён, `/api/v1/auth/logout-all` отзывает прежние JWT.
 - [ ] Бэкап выполнен, `verify-backup.sh` прошёл, cron и offsite-копирование
-      настроены; проведено пробное восстановление.
-- [ ] В `/api/v1/audit` видны входы и изменения настроек; токены WB/Ozon
-      не отображаются в API и логах.
+      настроены; проведено пробное восстановление с проверкой
+      `--secrets-status`.
+- [ ] В `/api/v1/audit` видны арендаторские изменения настроек; глобальные
+      `auth.*`/`admin.*` события не раскрываются в пространстве; токены
+      WB/Ozon не отображаются в API и логах.
+- [ ] `REPORT_DOWNLOAD_URL_TTL_MINUTES` в диапазоне 1–5,
+      `REPORT_BOT_MAX_FILE_BYTES` ≤ 50 МБ, `JWT_LIFETIME` в диапазоне
+      5–30 минут; бот для больших отчётов выдаёт ссылку с `/report <id>`.
 - [ ] Зависимости проверены (`dotnet list ... --vulnerable`, `npm audit`),
       Dependabot и CodeQL включены в GitHub.
 - [ ] Реальные токены WB/Ozon и DeepSeek проверены на тестовом кабинете;
       реальный Telegram iOS/Android/Desktop проверен вручную (в v1 это
       остаётся обязательным шагом приёмки, см. `docs/acceptance.md`).
 
-## 9. Известные ограничения production-стека
+## 10. Известные ограничения production-стека
 
 - Один инстанс API/web/Caddy и один PostgreSQL; горизонтального
   масштабирования и HA нет (NFR-3 — 99% в рабочее время на одной VM).
 - Фоновые очереди отчётов/бот-апдейтов и Quartz job store — in-memory на
   инстанс; при рестарте зависшие задачи помечаются `failed`.
-- S3-бакет и lifecycle `reports/` создаются оператором; API проверяет
+- S3-бакет и lifecycle `workspaces/` создаются оператором; API проверяет
   доступность S3 при работе, но не создаёт бакет в Production.
+- Удаление рабочего пространства выполняется фоновой задачей с интервалом
+  в минуту; при недоступности S3 очистка и удаление БД повторяются, а
+  пространство остаётся недоступным (без повторного открытия).
+- Потеря KEK без резервной копии означает безвозвратную потерю
+  зашифрованных токенов WB/Ozon; presigned-ссылки на отчёты являются
+  bearer-URL и после отзыва доступа остаются действительными до TTL
+  (максимум 5 минут).
 - Аудит-журнал без UI и retention; allowlist управляется CLI-командой.
 - Caddy получает сертификат только при доступном публичном DNS; для
   закрытого контура потребуется внутренний ACME/self-signed (вне v1).

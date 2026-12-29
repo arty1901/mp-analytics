@@ -6,6 +6,7 @@ using MpAnalytics.Core.Ads;
 using MpAnalytics.Core.Catalog;
 using MpAnalytics.Core.Costs;
 using MpAnalytics.Core.Sales;
+using MpAnalytics.Core.Workspaces;
 using MpAnalytics.Infrastructure.Persistence;
 using MpAnalytics.IntegrationTests.Ozon;
 
@@ -346,8 +347,10 @@ public sealed class DashboardAnalyticsEndpointsTests(ApiFactory factory)
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var now = DateTimeOffset.UtcNow;
-        var wbAccount = Account.Create(Marketplace.Wb, $"s5a-wb-{suffix}", now);
-        var ozonAccount = Account.Create(Marketplace.Ozon, $"s5a-ozon-{suffix}", now);
+        var workspaceId = await TestWorkspaces.GetDevWorkspaceIdAsync(factory);
+        scope.ServiceProvider.GetRequiredService<IWorkspaceContext>().EnterSystem(workspaceId);
+        var wbAccount = Account.Create(Marketplace.Wb, $"s5a-wb-{suffix}", now, workspaceId: workspaceId);
+        var ozonAccount = Account.Create(Marketplace.Ozon, $"s5a-ozon-{suffix}", now, workspaceId: workspaceId);
         db.Accounts.AddRange(wbAccount, ozonAccount);
         var skuA = $"S5A-{suffix}";
         var skuB = $"S5B-{suffix}";
@@ -419,8 +422,10 @@ public sealed class DashboardAnalyticsEndpointsTests(ApiFactory factory)
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var now = DateTimeOffset.UtcNow;
-        var wbAccount = Account.Create(Marketplace.Wb, $"s5s-wb-{suffix}", now);
-        var ozonAccount = Account.Create(Marketplace.Ozon, $"s5s-ozon-{suffix}", now);
+        var workspaceId = await TestWorkspaces.GetDevWorkspaceIdAsync(factory);
+        scope.ServiceProvider.GetRequiredService<IWorkspaceContext>().EnterSystem(workspaceId);
+        var wbAccount = Account.Create(Marketplace.Wb, $"s5s-wb-{suffix}", now, workspaceId: workspaceId);
+        var ozonAccount = Account.Create(Marketplace.Ozon, $"s5s-ozon-{suffix}", now, workspaceId: workspaceId);
         db.Accounts.AddRange(wbAccount, ozonAccount);
         var skuA = $"S5S-A-{suffix}";
         var skuB = $"S5S-B-{suffix}";
@@ -465,8 +470,10 @@ public sealed class DashboardAnalyticsEndpointsTests(ApiFactory factory)
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var now = DateTimeOffset.UtcNow;
-        var wbAccount = Account.Create(Marketplace.Wb, $"s5ad-wb-{suffix}", now);
-        var ozonAccount = Account.Create(Marketplace.Ozon, $"s5ad-ozon-{suffix}", now);
+        var workspaceId = await TestWorkspaces.GetDevWorkspaceIdAsync(factory);
+        scope.ServiceProvider.GetRequiredService<IWorkspaceContext>().EnterSystem(workspaceId);
+        var wbAccount = Account.Create(Marketplace.Wb, $"s5ad-wb-{suffix}", now, workspaceId: workspaceId);
+        var ozonAccount = Account.Create(Marketplace.Ozon, $"s5ad-ozon-{suffix}", now, workspaceId: workspaceId);
         db.Accounts.AddRange(wbAccount, ozonAccount);
         var skuA = $"S5AD-A-{suffix}";
         var skuB = $"S5AD-B-{suffix}";

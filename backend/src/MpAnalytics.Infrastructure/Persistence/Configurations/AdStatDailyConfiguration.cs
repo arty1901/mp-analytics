@@ -67,7 +67,7 @@ public sealed class AdStatDailyConfiguration : IEntityTypeConfiguration<AdStatDa
         builder.HasOne<Account>()
             .WithMany()
             .HasForeignKey(stat => stat.AccountId)
-            .OnDelete(DeleteBehavior.Restrict);
+            .OnDelete(DeleteBehavior.Cascade);
         builder.HasOne<Product>()
             .WithMany()
             .HasForeignKey(stat => stat.ProductId)

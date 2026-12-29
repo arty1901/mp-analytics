@@ -5,6 +5,7 @@ using MpAnalytics.Core.Alerts;
 using MpAnalytics.Core.Analytics;
 using MpAnalytics.Core.Catalog;
 using MpAnalytics.Core.Costs;
+using MpAnalytics.Core.Workspaces;
 
 namespace MpAnalytics.Infrastructure.Persistence.Configurations;
 
@@ -30,7 +31,7 @@ public sealed class FunnelDailyConfiguration : IEntityTypeConfiguration<FunnelDa
         builder.Property(entity => entity.Buyouts).HasColumnName("buyouts").IsRequired();
         builder.Property(entity => entity.UpdatedAt).HasColumnName("updated_at").HasColumnType("timestamptz").IsRequired();
         builder.HasOne<Account>().WithMany().HasForeignKey(entity => entity.AccountId)
-            .OnDelete(DeleteBehavior.Restrict);
+            .OnDelete(DeleteBehavior.Cascade);
         builder.HasOne<Product>().WithMany().HasForeignKey(entity => entity.ProductId)
             .OnDelete(DeleteBehavior.SetNull);
         builder.HasIndex(entity => new { entity.AccountId, entity.StatDate, entity.ProductExternalId })
@@ -74,7 +75,7 @@ public sealed class CustomerReviewConfiguration : IEntityTypeConfiguration<Custo
         builder.Property(entity => entity.RespondedAt).HasColumnName("responded_at").HasColumnType("timestamptz");
         builder.Property(entity => entity.UpdatedAt).HasColumnName("updated_at").HasColumnType("timestamptz").IsRequired();
         builder.HasOne<Account>().WithMany().HasForeignKey(entity => entity.AccountId)
-            .OnDelete(DeleteBehavior.Restrict);
+            .OnDelete(DeleteBehavior.Cascade);
         builder.HasOne<Product>().WithMany().HasForeignKey(entity => entity.ProductId)
             .OnDelete(DeleteBehavior.SetNull);
         builder.HasIndex(entity => new { entity.AccountId, entity.Marketplace, entity.ExternalId })
@@ -122,7 +123,7 @@ public sealed class CustomerQuestionConfiguration : IEntityTypeConfiguration<Cus
         builder.Property(entity => entity.AnsweredAt).HasColumnName("answered_at").HasColumnType("timestamptz");
         builder.Property(entity => entity.UpdatedAt).HasColumnName("updated_at").HasColumnType("timestamptz").IsRequired();
         builder.HasOne<Account>().WithMany().HasForeignKey(entity => entity.AccountId)
-            .OnDelete(DeleteBehavior.Restrict);
+            .OnDelete(DeleteBehavior.Cascade);
         builder.HasOne<Product>().WithMany().HasForeignKey(entity => entity.ProductId)
             .OnDelete(DeleteBehavior.SetNull);
         builder.HasIndex(entity => new { entity.AccountId, entity.Marketplace, entity.ExternalId })
@@ -176,7 +177,7 @@ public sealed class SearchQueryDailyConfiguration : IEntityTypeConfiguration<Sea
         builder.Property(entity => entity.Revenue).HasColumnName("revenue").HasColumnType("numeric(18,2)").IsRequired();
         builder.Property(entity => entity.UpdatedAt).HasColumnName("updated_at").HasColumnType("timestamptz").IsRequired();
         builder.HasOne<Account>().WithMany().HasForeignKey(entity => entity.AccountId)
-            .OnDelete(DeleteBehavior.Restrict);
+            .OnDelete(DeleteBehavior.Cascade);
         builder.HasOne<Product>().WithMany().HasForeignKey(entity => entity.ProductId)
             .OnDelete(DeleteBehavior.SetNull);
         builder.HasIndex(entity => new
@@ -227,7 +228,7 @@ public sealed class FinanceOperationConfiguration : IEntityTypeConfiguration<Fin
         builder.Property(entity => entity.Description).HasColumnName("description").HasMaxLength(512);
         builder.Property(entity => entity.UpdatedAt).HasColumnName("updated_at").HasColumnType("timestamptz").IsRequired();
         builder.HasOne<Account>().WithMany().HasForeignKey(entity => entity.AccountId)
-            .OnDelete(DeleteBehavior.Restrict);
+            .OnDelete(DeleteBehavior.Cascade);
         builder.HasOne<Product>().WithMany().HasForeignKey(entity => entity.ProductId)
             .OnDelete(DeleteBehavior.SetNull);
         builder.HasIndex(entity => new { entity.AccountId, entity.ExternalId })
@@ -271,7 +272,7 @@ public sealed class SupplyConfiguration : IEntityTypeConfiguration<Supply>
         builder.Property(entity => entity.RejectedUnits).HasColumnName("rejected_units").IsRequired();
         builder.Property(entity => entity.UpdatedAt).HasColumnName("updated_at").HasColumnType("timestamptz").IsRequired();
         builder.HasOne<Account>().WithMany().HasForeignKey(entity => entity.AccountId)
-            .OnDelete(DeleteBehavior.Restrict);
+            .OnDelete(DeleteBehavior.Cascade);
         builder.HasIndex(entity => new { entity.AccountId, entity.ExternalId })
             .IsUnique().HasDatabaseName("ux_supplies_account_external");
         builder.HasIndex(entity => new { entity.AccountId, entity.PlannedAt })
@@ -314,7 +315,7 @@ public sealed class CompetitorPriceConfiguration : IEntityTypeConfiguration<Comp
             .HasColumnName("competitor_price").HasColumnType("numeric(18,2)").IsRequired();
         builder.Property(entity => entity.UpdatedAt).HasColumnName("updated_at").HasColumnType("timestamptz").IsRequired();
         builder.HasOne<Account>().WithMany().HasForeignKey(entity => entity.AccountId)
-            .OnDelete(DeleteBehavior.Restrict);
+            .OnDelete(DeleteBehavior.Cascade);
         builder.HasOne<Product>().WithMany().HasForeignKey(entity => entity.ProductId)
             .OnDelete(DeleteBehavior.SetNull);
         builder.HasIndex(entity => new
@@ -342,6 +343,7 @@ public sealed class AlertRuleConfiguration : IEntityTypeConfiguration<AlertRule>
         builder.ToTable("alert_rules");
         builder.HasKey(entity => entity.Id);
         builder.Property(entity => entity.Id).HasColumnName("id").ValueGeneratedNever();
+        builder.Property(entity => entity.WorkspaceId).HasColumnName("workspace_id").IsRequired();
         builder.Property(entity => entity.Type).HasColumnName("type").HasMaxLength(32).IsRequired();
         builder.Property(entity => entity.Name).HasColumnName("name")
             .HasMaxLength(AlertRule.MaxNameLength).IsRequired();
@@ -360,8 +362,12 @@ public sealed class AlertRuleConfiguration : IEntityTypeConfiguration<AlertRule>
         builder.Property(entity => entity.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz").IsRequired();
         builder.Property(entity => entity.UpdatedAt).HasColumnName("updated_at").HasColumnType("timestamptz").IsRequired();
         builder.Property(entity => entity.LastTriggeredAt).HasColumnName("last_triggered_at").HasColumnType("timestamptz");
-        builder.HasIndex(entity => new { entity.IsEnabled, entity.Type })
-            .HasDatabaseName("ix_alert_rules_enabled_type");
+        builder.HasOne<Workspace>()
+    .WithMany()
+    .HasForeignKey(entity => entity.WorkspaceId)
+    .OnDelete(DeleteBehavior.Cascade);
+        builder.HasIndex(entity => new { entity.WorkspaceId, entity.IsEnabled, entity.Type })
+                    .HasDatabaseName("ix_alert_rules_workspace_enabled_type");
     }
 }
 
@@ -372,6 +378,7 @@ public sealed class AlertEventConfiguration : IEntityTypeConfiguration<AlertEven
         builder.ToTable("alerts");
         builder.HasKey(entity => entity.Id);
         builder.Property(entity => entity.Id).HasColumnName("id").ValueGeneratedNever();
+        builder.Property(entity => entity.WorkspaceId).HasColumnName("workspace_id").IsRequired();
         builder.Property(entity => entity.RuleId).HasColumnName("rule_id");
         builder.Property(entity => entity.Type).HasColumnName("type").HasMaxLength(32).IsRequired();
         builder.Property(entity => entity.Severity).HasColumnName("severity").HasMaxLength(16).IsRequired();
@@ -392,13 +399,18 @@ public sealed class AlertEventConfiguration : IEntityTypeConfiguration<AlertEven
         builder.Property(entity => entity.DeliveredAt).HasColumnName("delivered_at").HasColumnType("timestamptz");
         builder.Property(entity => entity.DeliveryError).HasColumnName("delivery_error")
             .HasMaxLength(AlertEvent.MaxDeliveryErrorLength);
+        builder.HasOne<Workspace>()
+    .WithMany()
+    .HasForeignKey(entity => entity.WorkspaceId)
+    .OnDelete(DeleteBehavior.Cascade);
         builder.HasOne<AlertRule>().WithMany().HasForeignKey(entity => entity.RuleId)
-            .OnDelete(DeleteBehavior.SetNull);
-        builder.HasIndex(entity => entity.TriggeredAt).HasDatabaseName("ix_alerts_triggered_at");
-        builder.HasIndex(entity => new { entity.RuleId, entity.TriggeredAt })
-            .HasDatabaseName("ix_alerts_rule_triggered");
-        builder.HasIndex(entity => new { entity.Type, entity.TriggeredAt })
-            .HasDatabaseName("ix_alerts_type_triggered");
+                    .OnDelete(DeleteBehavior.SetNull);
+        builder.HasIndex(entity => new { entity.WorkspaceId, entity.TriggeredAt })
+            .HasDatabaseName("ix_alerts_workspace_triggered_at");
+        builder.HasIndex(entity => new { entity.WorkspaceId, entity.RuleId, entity.TriggeredAt })
+            .HasDatabaseName("ix_alerts_workspace_rule_triggered");
+        builder.HasIndex(entity => new { entity.WorkspaceId, entity.Type, entity.TriggeredAt })
+            .HasDatabaseName("ix_alerts_workspace_type_triggered");
     }
 }
 
@@ -409,6 +421,7 @@ public sealed class CostImportConfiguration : IEntityTypeConfiguration<CostImpor
         builder.ToTable("cost_imports");
         builder.HasKey(entity => entity.Id);
         builder.Property(entity => entity.Id).HasColumnName("id").ValueGeneratedNever();
+        builder.Property(entity => entity.WorkspaceId).HasColumnName("workspace_id").IsRequired();
         builder.Property(entity => entity.FileName).HasColumnName("file_name")
             .HasMaxLength(CostImport.MaxFileNameLength).IsRequired();
         builder.Property(entity => entity.Format).HasColumnName("format").HasMaxLength(16).IsRequired();
@@ -419,6 +432,11 @@ public sealed class CostImportConfiguration : IEntityTypeConfiguration<CostImpor
         builder.Property(entity => entity.FailedCount).HasColumnName("failed_count").IsRequired();
         builder.Property(entity => entity.ErrorsJson).HasColumnName("errors_json").HasColumnType("jsonb");
         builder.Property(entity => entity.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz").IsRequired();
-        builder.HasIndex(entity => entity.CreatedAt).HasDatabaseName("ix_cost_imports_created_at");
+        builder.HasOne<Workspace>()
+    .WithMany()
+    .HasForeignKey(entity => entity.WorkspaceId)
+    .OnDelete(DeleteBehavior.Cascade);
+        builder.HasIndex(entity => new { entity.WorkspaceId, entity.CreatedAt })
+                    .HasDatabaseName("ix_cost_imports_workspace_created_at");
     }
 }

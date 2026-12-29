@@ -9,6 +9,7 @@ public sealed class ReportServiceTests
     private static readonly DateTimeOffset Now = new(2026, 12, 27, 10, 0, 0, TimeSpan.Zero);
     private static readonly DateOnly From = new(2026, 12, 1);
     private static readonly DateOnly To = new(2026, 12, 7);
+    private static readonly Guid WorkspaceId = Guid.Parse("018f6b8e-2f5b-7c34-9c2e-2d3c4b5a6978");
 
     [Fact]
     public async Task CreateAsync_CreatesQueuedSummaryJob()
@@ -21,7 +22,7 @@ public sealed class ReportServiceTests
         var requester = Guid.NewGuid();
 
         var result = await service.CreateAsync(
-            new ReportCreateRequest(null, Marketplace.Wb, From, To, requester, NotifyChatId: 99),
+            new ReportCreateRequest(null, Marketplace.Wb, From, To, requester, NotifyChatId: 99, WorkspaceId: WorkspaceId),
             CancellationToken.None);
 
         Assert.Equal(ReportCreateStatus.Created, result.Status);
@@ -60,7 +61,8 @@ public sealed class ReportServiceTests
                 requester,
                 NotifyChatId: 99,
                 CorrelationId: "trace-123",
-                AuditSource: "telegram_bot"),
+                AuditSource: "telegram_bot",
+                WorkspaceId: WorkspaceId),
             CancellationToken.None);
 
         Assert.Equal(ReportCreateStatus.Created, result.Status);
@@ -82,7 +84,7 @@ public sealed class ReportServiceTests
         var service = new ReportService(repository, new FakeFileStorage(), queue, new ReportOptions(), new FixedTimeProvider(Now));
 
         var result = await service.CreateAsync(
-            new ReportCreateRequest(ReportJob.SummaryType, null, From, To, null, null),
+            new ReportCreateRequest(ReportJob.SummaryType, null, From, To, null, null, WorkspaceId: WorkspaceId),
             CancellationToken.None);
 
         Assert.Equal(ReportCreateStatus.QueueUnavailable, result.Status);
@@ -112,7 +114,7 @@ public sealed class ReportServiceTests
             new FixedTimeProvider(Now));
 
         var result = await service.CreateAsync(
-            new ReportCreateRequest(type, null, From, To, null, null),
+            new ReportCreateRequest(type, null, From, To, null, null, WorkspaceId: WorkspaceId),
             CancellationToken.None);
 
         Assert.Equal(ReportCreateStatus.Created, result.Status);
@@ -129,7 +131,7 @@ public sealed class ReportServiceTests
         var service = new ReportService(repository, new FakeFileStorage(), queue, new ReportOptions(), new FixedTimeProvider(Now));
 
         var result = await service.CreateAsync(
-            new ReportCreateRequest("csv", null, From, To, null, null),
+            new ReportCreateRequest("csv", null, From, To, null, null, WorkspaceId: WorkspaceId),
             CancellationToken.None);
 
         Assert.Equal(ReportCreateStatus.InvalidType, result.Status);
@@ -146,10 +148,10 @@ public sealed class ReportServiceTests
         var service = new ReportService(repository, new FakeFileStorage(), new FakeReportJobEnqueuer(), options, new FixedTimeProvider(Now));
 
         var inverted = await service.CreateAsync(
-            new ReportCreateRequest("summary", null, To, From, null, null),
+            new ReportCreateRequest("summary", null, To, From, null, null, WorkspaceId: WorkspaceId),
             CancellationToken.None);
         var tooLong = await service.CreateAsync(
-            new ReportCreateRequest("summary", null, From, From.AddDays(30), null, null),
+            new ReportCreateRequest("summary", null, From, From.AddDays(30), null, null, WorkspaceId: WorkspaceId),
             CancellationToken.None);
 
         Assert.Equal(ReportCreateStatus.InvalidPeriod, inverted.Status);
@@ -163,7 +165,7 @@ public sealed class ReportServiceTests
         var repository = new FakeReportJobRepository();
         var service = new ReportService(repository, new FakeFileStorage(), new FakeReportJobEnqueuer(), new ReportOptions(), new FixedTimeProvider(Now));
         var created = await service.CreateAsync(
-            new ReportCreateRequest("summary", null, From, To, null, null),
+            new ReportCreateRequest("summary", null, From, To, null, null, WorkspaceId: WorkspaceId),
             CancellationToken.None);
 
         var loaded = await service.GetAsync(created.Job!.Id, CancellationToken.None);
@@ -180,7 +182,7 @@ public sealed class ReportServiceTests
     {
         var storage = new FakeFileStorage();
         var time = new FixedTimeProvider(Now);
-        var options = new ReportOptions { DownloadUrlTtlHours = 24 };
+        var options = new ReportOptions { DownloadUrlTtlMinutes = 5 };
         var service = new ReportService(new FakeReportJobRepository(), storage, new FakeReportJobEnqueuer(), options, time);
 
         var queued = await CreateJobAsync(service);
@@ -199,7 +201,7 @@ public sealed class ReportServiceTests
         succeeded.Start(Now);
         succeeded.Complete("reports/2026/12/a.xlsx", "a.xlsx", 10, Now.AddDays(1), Now);
         var url = service.GetDownloadUrl(succeeded);
-        Assert.Equal("https://storage.test/reports/2026/12/a.xlsx?ttl=86400", url);
+        Assert.Equal("https://storage.test/reports/2026/12/a.xlsx?ttl=300", url);
 
         var expired = await CreateJobAsync(service);
         expired.Start(Now);
@@ -207,13 +209,13 @@ public sealed class ReportServiceTests
         time.Now = Now.AddHours(1);
         Assert.Null(service.GetDownloadUrl(expired));
         Assert.Single(storage.PresignedRequests);
-        Assert.Equal(TimeSpan.FromHours(24), storage.PresignedRequests[0].Ttl);
+        Assert.Equal(TimeSpan.FromMinutes(5), storage.PresignedRequests[0].Ttl);
     }
 
     private static async Task<ReportJob> CreateJobAsync(ReportService service)
     {
         var result = await service.CreateAsync(
-            new ReportCreateRequest("summary", null, From, To, null, null),
+            new ReportCreateRequest("summary", null, From, To, null, null, WorkspaceId: WorkspaceId),
             CancellationToken.None);
         Assert.Equal(ReportCreateStatus.Created, result.Status);
         Assert.NotNull(result.Job);

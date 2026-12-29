@@ -31,11 +31,22 @@ public static class IntegrationsServiceCollectionExtensions
         services.AddOptions<SecurityOptions>()
             .Bind(configuration.GetSection(SecurityOptions.SectionName))
             .Validate(
-                options => AesGcmSecretProtector.IsValidKey(options.TokenEncryptionKey),
-                "Security:TokenEncryptionKey must be a base64-encoded 32-byte key.")
+                options => options.UsesKeyRing
+                    ? !string.IsNullOrWhiteSpace(options.ActiveKeyId)
+                        && options.KeyEncryptionKeys.ContainsKey(options.ActiveKeyId)
+                    : AesGcmSecretProtector.IsValidKey(options.TokenEncryptionKey),
+                "Security:TokenEncryptionKey must be a base64-encoded 32-byte key, or Security:ActiveKeyId must reference an entry in Security:KeyEncryptionKeys.")
             .Validate(
-                options => !isProduction || !SecretPlaceholderGuard.IsPlaceholder(options.TokenEncryptionKey),
-                "Security:TokenEncryptionKey must not be a development placeholder in Production.")
+                options => !options.UsesKeyRing
+                    || options.KeyEncryptionKeys.All(pair =>
+                        KeyRingEncryptionKeyProvider.IsValidKeyId(pair.Key)
+                        && AesGcmSecretProtector.IsValidKey(pair.Value)),
+                "Security:KeyEncryptionKeys entries must have valid key ids (1-64 letters, digits, '_' or '-') and base64-encoded 32-byte keys.")
+            .Validate(
+                options => !isProduction
+                    || options.ResolveKeys().Values.All(value =>
+                        !SecretPlaceholderGuard.IsPlaceholder(value)),
+                "Security:TokenEncryptionKey/Security:KeyEncryptionKeys must not be development placeholders in Production.")
             .ValidateOnStart();
 
         services.AddOptions<SyncOptions>()
@@ -80,7 +91,9 @@ public static class IntegrationsServiceCollectionExtensions
                 "Metrics:Assortment XYZ thresholds must satisfy 0 < X < Y.")
             .ValidateOnStart();
 
-        services.AddSingleton<ISecretProtector, AesGcmSecretProtector>();
+        services.AddSingleton<IKeyEncryptionKeyProvider, KeyRingEncryptionKeyProvider>();
+        services.AddSingleton<IAccountCredentialProtector, EnvelopeCredentialProtector>();
+        services.AddScoped<AccountCredentialMigrationService>();
         services.TryAddSingleton<TimeProvider>(TimeProvider.System);
         services.AddScoped<IAccountRepository, AccountRepository>();
         services.AddScoped<ISyncRunRepository, SyncRunRepository>();

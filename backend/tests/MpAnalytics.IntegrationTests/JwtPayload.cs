@@ -8,10 +8,20 @@ internal static class JwtPayload
     {
         var parts = accessToken.Split('.');
         Assert.Equal(3, parts.Length);
+        return ParsePart(parts[1]);
+    }
 
-        var payload = parts[1].Replace('-', '+').Replace('_', '/');
-        payload = payload.PadRight(payload.Length + ((4 - (payload.Length % 4)) % 4), '=');
+    internal static JsonDocument ParseHeader(string accessToken)
+    {
+        var parts = accessToken.Split('.');
+        Assert.Equal(3, parts.Length);
+        return ParsePart(parts[0]);
+    }
 
-        return JsonDocument.Parse(Convert.FromBase64String(payload));
+    private static JsonDocument ParsePart(string part)
+    {
+        var value = part.Replace('-', '+').Replace('_', '/');
+        value = value.PadRight(value.Length + ((4 - (value.Length % 4)) % 4), '=');
+        return JsonDocument.Parse(Convert.FromBase64String(value));
     }
 }

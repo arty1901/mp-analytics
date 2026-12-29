@@ -15,12 +15,21 @@ public sealed class JwtTokenService(IOptions<JwtOptions> options, TimeProvider t
         var jwt = options.Value;
         var issuedAt = timeProvider.GetUtcNow();
         var expiresAt = issuedAt.Add(jwt.Lifetime);
+        var activeKeyId = jwt.ResolveActiveKeyId();
+        var signingKeys = jwt.ResolveSigningKeys();
+        if (string.IsNullOrWhiteSpace(activeKeyId)
+            || !signingKeys.TryGetValue(activeKeyId, out var signingKey)
+            || string.IsNullOrWhiteSpace(signingKey))
+        {
+            throw new InvalidOperationException("JWT active signing key is not configured.");
+        }
 
         var claims = new List<Claim>
         {
             new(JwtClaimNames.Subject, user.Id.ToString()),
             new(JwtClaimNames.Name, user.Username),
             new(JwtClaimNames.Jti, Guid.NewGuid().ToString()),
+            new(JwtClaimNames.TokenVersion, user.TokenVersion.ToString(CultureInfo.InvariantCulture)),
         };
 
         if (user.TelegramUserId is { } telegramUserId)
@@ -39,7 +48,10 @@ public sealed class JwtTokenService(IOptions<JwtOptions> options, TimeProvider t
             NotBefore = issuedAt.UtcDateTime,
             Expires = expiresAt.UtcDateTime,
             SigningCredentials = new SigningCredentials(
-                new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt.SigningKey)),
+                new SymmetricSecurityKey(Encoding.UTF8.GetBytes(signingKey))
+                {
+                    KeyId = activeKeyId,
+                },
                 SecurityAlgorithms.HmacSha256),
         };
 

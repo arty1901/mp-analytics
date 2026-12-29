@@ -5,13 +5,21 @@ namespace MpAnalytics.Core.Ozon;
 public sealed class OzonCredentialsService(
     IAccountRepository accounts,
     IOzonCredentialsValidator validator,
-    ISecretProtector protector,
+    IAccountCredentialProtector protector,
     TimeProvider timeProvider)
 {
+    public Task<OzonCredentialsUpdateResult> SetCredentialsAsync(
+        string? clientId,
+        string? apiKey,
+        string? performanceApiKey,
+        CancellationToken cancellationToken)
+        => SetCredentialsAsync(clientId, apiKey, performanceApiKey, actorUserId: null, cancellationToken);
+
     public async Task<OzonCredentialsUpdateResult> SetCredentialsAsync(
         string? clientId,
         string? apiKey,
         string? performanceApiKey,
+        Guid? actorUserId,
         CancellationToken cancellationToken)
     {
         var trimmedClientId = clientId?.Trim();
@@ -41,8 +49,12 @@ public sealed class OzonCredentialsService(
 
         var now = timeProvider.GetUtcNow();
         var account = await accounts.GetOrCreateDefaultAsync(Marketplace.Ozon, now, cancellationToken);
-        var protectedCredentials = protector.Protect(OzonCredentialsCodec.Serialize(credentials));
-        account.SetCredentials(protectedCredentials, now);
+        var envelope = protector.Protect(
+            account.WorkspaceId,
+            account.Id,
+            account.Marketplace,
+            OzonCredentialsCodec.Serialize(credentials));
+        account.SetCredentials(envelope, now, actorUserId);
         await accounts.SaveAsync(account, cancellationToken);
 
         return new OzonCredentialsUpdateResult(
@@ -57,8 +69,7 @@ public sealed class OzonCredentialsService(
         var account = await accounts.FindDefaultAsync(Marketplace.Ozon, cancellationToken);
         var hasPerformanceKey = false;
         if (account?.HasCredentials == true
-            && account.EncryptedCredentials is not null
-            && protector.TryUnprotect(account.EncryptedCredentials, out var credentialsJson))
+            && AccountCredentialAccess.TryUnprotect(protector, account, out var credentialsJson))
         {
             hasPerformanceKey = OzonCredentialsCodec.TryParse(credentialsJson)?.PerformanceApiKey is not null;
         }

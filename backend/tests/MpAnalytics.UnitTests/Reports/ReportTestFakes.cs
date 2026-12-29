@@ -198,6 +198,27 @@ internal sealed class FakeFileStorage : IFileStorage
         return Task.CompletedTask;
     }
 
+    public List<string> DeletedPrefixes { get; } = [];
+
+    public Func<string, Exception?>? DeletePrefixFailure { get; set; }
+
+    public Task DeletePrefixAsync(string prefix, CancellationToken cancellationToken)
+    {
+        if (DeletePrefixFailure?.Invoke(prefix) is { } exception)
+        {
+            throw exception;
+        }
+
+        DeletedPrefixes.Add(prefix);
+        foreach (var key in Keys.Where(key => key.StartsWith(prefix, StringComparison.Ordinal)).ToList())
+        {
+            Keys.Remove(key);
+            Objects.Remove(key);
+        }
+
+        return Task.CompletedTask;
+    }
+
     public string GetPresignedDownloadUrl(string key, TimeSpan ttl)
     {
         PresignedRequests.Add((key, ttl));

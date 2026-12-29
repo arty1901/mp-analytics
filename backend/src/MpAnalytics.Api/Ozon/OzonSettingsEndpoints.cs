@@ -1,9 +1,11 @@
 using System.Security.Claims;
 using MpAnalytics.Api.Audit;
+using MpAnalytics.Api.Workspaces;
 using MpAnalytics.Contracts.Ozon;
 using MpAnalytics.Core.Audit;
 using MpAnalytics.Core.Auth;
 using MpAnalytics.Core.Ozon;
+using MpAnalytics.Core.Workspaces;
 
 namespace MpAnalytics.Api.Ozon;
 
@@ -17,9 +19,11 @@ public static partial class OzonSettingsEndpoints
             .WithName("GetOzonCredentialsStatus")
             .WithTags("Settings");
         ozon.MapPut("/credentials", UpdateCredentialsAsync)
+            .RequireWorkspaceRole(WorkspaceRole.Admin)
             .WithName("UpdateOzonCredentials")
             .WithTags("Settings");
         ozon.MapDelete("/credentials", DeleteCredentialsAsync)
+            .RequireWorkspaceRole(WorkspaceRole.Admin)
             .WithName("DeleteOzonCredentials")
             .WithTags("Settings");
 
@@ -53,6 +57,7 @@ public static partial class OzonSettingsEndpoints
                 request?.ClientId,
                 request?.ApiKey,
                 request?.PerformanceApiKey,
+                GetActorUserId(principal),
                 cancellationToken);
             switch (result.Status)
             {

@@ -16,6 +16,7 @@ using MpAnalytics.Api.Reports;
 using MpAnalytics.Api.Startup;
 using MpAnalytics.Api.Sync;
 using MpAnalytics.Api.Wb;
+using MpAnalytics.Api.Workspaces;
 using MpAnalytics.Core.Accounts;
 using MpAnalytics.Core.Ai;
 using MpAnalytics.Core.Alerts;
@@ -57,6 +58,7 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
     options.KnownProxies.Clear();
 });
 builder.Services.AddApiRateLimiting();
+builder.Services.AddWorkspaces(builder.Configuration);
 builder.Services.AddAppAuth(builder.Configuration, isDevelopment);
 builder.Services.AddScoped<AuditLogger>();
 builder.Services.AddSingleton<HealthCheckCache>();
@@ -118,8 +120,10 @@ if (isProduction)
 
 app.UseMiddleware<RequestContextMiddleware>();
 app.UseApiRequestSizeLimit(rateLimitingOptions);
+app.UseRouting();
 app.UseAuthentication();
 app.UseRateLimiter();
+app.UseMiddleware<WorkspaceContextMiddleware>();
 app.UseAuthorization();
 app.UseMiddleware<AuditTransactionMiddleware>();
 
@@ -134,6 +138,7 @@ app.MapGet("/health", GetHealthAsync)
 
 var api = app.MapGroup("/api/v1");
 api.MapAuthEndpoints(isDevelopment);
+api.MapWorkspaceEndpoints();
 api.MapAuditEndpoints();
 api.MapMeEndpoints();
 api.MapWbSettingsEndpoints();

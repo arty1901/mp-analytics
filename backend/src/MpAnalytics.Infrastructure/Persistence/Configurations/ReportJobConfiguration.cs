@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using MpAnalytics.Core.Reports;
+using MpAnalytics.Core.Workspaces;
 
 namespace MpAnalytics.Infrastructure.Persistence.Configurations;
 
@@ -13,6 +14,9 @@ public sealed class ReportJobConfiguration : IEntityTypeConfiguration<ReportJob>
         builder.Property(job => job.Id)
             .HasColumnName("id")
             .ValueGeneratedNever();
+        builder.Property(job => job.WorkspaceId)
+            .HasColumnName("workspace_id")
+            .IsRequired();
         builder.Property(job => job.Type)
             .HasColumnName("type")
             .HasMaxLength(ReportJob.MaxTypeLength)
@@ -85,9 +89,13 @@ public sealed class ReportJobConfiguration : IEntityTypeConfiguration<ReportJob>
             .HasColumnName("delivery_error")
             .HasColumnType("text");
 
-        builder.HasIndex(job => job.CreatedAt)
-            .HasDatabaseName("ix_report_jobs_created_at");
-        builder.HasIndex(job => new { job.Status, job.ExpiresAt })
-            .HasDatabaseName("ix_report_jobs_status_expires_at");
+        builder.HasOne<Workspace>()
+    .WithMany()
+    .HasForeignKey(job => job.WorkspaceId)
+    .OnDelete(DeleteBehavior.Cascade);
+        builder.HasIndex(job => new { job.WorkspaceId, job.CreatedAt })
+                    .HasDatabaseName("ix_report_jobs_workspace_created_at");
+        builder.HasIndex(job => new { job.WorkspaceId, job.Status, job.ExpiresAt })
+            .HasDatabaseName("ix_report_jobs_workspace_status_expires_at");
     }
 }

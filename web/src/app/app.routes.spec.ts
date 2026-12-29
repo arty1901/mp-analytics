@@ -9,6 +9,7 @@ import { vi } from 'vitest';
 import { routes } from './app.routes';
 import type { UserResponse } from './core/api/api.models';
 import { TokenStore } from './core/auth/token-store';
+import { WorkspaceService } from './core/workspace/workspace.service';
 import './core/telegram/telegram-web-app';
 import { periodForPreset } from './shared/format/period';
 
@@ -45,6 +46,13 @@ describe('App routes', () => {
       ],
     });
     http = TestBed.inject(HttpTestingController);
+    TestBed.inject(WorkspaceService).ensureLoaded().subscribe();
+    http.expectOne('/api/v1/me').flush({
+      id: 'user-1',
+      username: 'tester',
+      telegramUserId: 1,
+      workspaces: [{ workspaceId: 'ws-1', name: 'Основное', role: 'owner' }],
+    });
   });
 
   afterEach(() => {

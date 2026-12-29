@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using MpAnalytics.Core.Ai;
+using MpAnalytics.Core.Workspaces;
 
 namespace MpAnalytics.Infrastructure.Persistence.Configurations;
 
@@ -13,6 +14,9 @@ public sealed class AiMessageConfiguration : IEntityTypeConfiguration<AiMessage>
         builder.Property(message => message.Id)
             .HasColumnName("id")
             .ValueGeneratedNever();
+        builder.Property(message => message.WorkspaceId)
+            .HasColumnName("workspace_id")
+            .IsRequired();
         builder.Property(message => message.UserId)
             .HasColumnName("user_id");
         builder.Property(message => message.Question)
@@ -71,9 +75,13 @@ public sealed class AiMessageConfiguration : IEntityTypeConfiguration<AiMessage>
             .HasColumnType("timestamptz")
             .IsRequired();
 
-        builder.HasIndex(message => new { message.UserId, message.CreatedAt })
-            .HasDatabaseName("ix_ai_messages_user_created_at");
-        builder.HasIndex(message => message.CreatedAt)
-            .HasDatabaseName("ix_ai_messages_created_at");
+        builder.HasOne<Workspace>()
+    .WithMany()
+    .HasForeignKey(message => message.WorkspaceId)
+    .OnDelete(DeleteBehavior.Cascade);
+        builder.HasIndex(message => new { message.WorkspaceId, message.UserId, message.CreatedAt })
+                    .HasDatabaseName("ix_ai_messages_workspace_user_created_at");
+        builder.HasIndex(message => new { message.WorkspaceId, message.CreatedAt })
+            .HasDatabaseName("ix_ai_messages_workspace_created_at");
     }
 }

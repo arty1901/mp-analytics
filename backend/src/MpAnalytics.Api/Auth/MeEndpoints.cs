@@ -1,7 +1,8 @@
 using System.Globalization;
 using System.Security.Claims;
-using MpAnalytics.Contracts.Auth;
+using MpAnalytics.Contracts.Workspaces;
 using MpAnalytics.Core.Auth;
+using MpAnalytics.Core.Workspaces;
 
 namespace MpAnalytics.Api.Auth;
 
@@ -17,10 +18,13 @@ public static class MeEndpoints
         return group;
     }
 
-    private static IResult GetMe(ClaimsPrincipal principal)
+    private static async Task<IResult> GetMe(
+        ClaimsPrincipal principal,
+        WorkspaceService workspaceService,
+        CancellationToken cancellationToken)
     {
         var subject = principal.FindFirst(JwtClaimNames.Subject)?.Value;
-        if (!Guid.TryParse(subject, out var userId))
+        if (!Guid.TryParse(subject, out var userId) || userId == Guid.Empty)
         {
             return Results.Problem(
                 statusCode: StatusCodes.Status401Unauthorized,
@@ -39,6 +43,17 @@ public static class MeEndpoints
             telegramUserId = parsedTelegramUserId;
         }
 
-        return Results.Ok(new UserResponse(userId, username, telegramUserId));
+        await workspaceService.EnsurePersonalWorkspaceAsync(userId, cancellationToken);
+        var memberships = await workspaceService.ListMembershipsAsync(userId, cancellationToken);
+        return Results.Ok(new MeResponse(
+            userId,
+            username,
+            telegramUserId,
+            memberships
+                .Select(membership => new WorkspaceMembershipResponse(
+                    membership.WorkspaceId,
+                    membership.WorkspaceName,
+                    WorkspaceRoles.ToDbString(membership.Role)))
+                .ToList()));
     }
 }

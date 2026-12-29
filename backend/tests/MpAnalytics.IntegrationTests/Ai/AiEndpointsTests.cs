@@ -466,13 +466,12 @@ public sealed class AiEndpointsTests(ApiFactory factory)
     [Fact]
     public async Task Ask_FunnelAndReviewsAfterSync_UsesRealAnalyticsData()
     {
-        using var syncClient = await WbTestApi.CreateAuthorizedClientAsync(factory);
-        var run = await WbTestApi.RunFullSyncAsync(syncClient);
+        using var client = await WbTestApi.CreateAuthorizedClientAsync(factory);
+        var run = await WbTestApi.RunFullSyncAsync(client);
         Assert.Equal("succeeded", run.GetProperty("status").GetString());
-        using var authorized = await AiTestApi.CreateAuthorizedClientAsync(factory);
         var suffix = Guid.NewGuid().ToString("N");
 
-        using var funnelResponse = await authorized.Client.PostAsJsonAsync(
+        using var funnelResponse = await client.PostAsJsonAsync(
             "/api/v1/ai/ask",
             new { question = $"Покажи воронку продаж {suffix}", context = "dashboards" });
         Assert.Equal(HttpStatusCode.OK, funnelResponse.StatusCode);
@@ -491,7 +490,7 @@ public sealed class AiEndpointsTests(ApiFactory factory)
             StringComparison.Ordinal);
         Assert.True(funnelTable.GetProperty("rows").GetArrayLength() > 0);
 
-        using var reviewsResponse = await authorized.Client.PostAsJsonAsync(
+        using var reviewsResponse = await client.PostAsJsonAsync(
             "/api/v1/ai/ask",
             new { question = $"Что пишут в отзывах? {suffix}", context = "dashboards/reviews" });
         Assert.Equal(HttpStatusCode.OK, reviewsResponse.StatusCode);

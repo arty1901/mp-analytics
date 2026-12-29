@@ -1,5 +1,7 @@
+using MpAnalytics.Api.Workspaces;
 using MpAnalytics.Contracts.Audit;
 using MpAnalytics.Core.Audit;
+using MpAnalytics.Core.Workspaces;
 
 namespace MpAnalytics.Api.Audit;
 
@@ -13,6 +15,7 @@ public static class AuditEndpoints
         var audit = group.MapGroup("/audit").RequireAuthorization();
 
         audit.MapGet("/", ListAuditAsync)
+            .RequireWorkspaceRole(WorkspaceRole.Admin)
             .WithName("ListAuditLog")
             .WithTags("Audit");
 

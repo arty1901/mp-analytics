@@ -6,6 +6,7 @@ using MpAnalytics.Core.Reports;
 using MpAnalytics.Core.Sync;
 using MpAnalytics.Jobs.Alerts;
 using MpAnalytics.Jobs.Reports;
+using MpAnalytics.Jobs.Workspaces;
 using Quartz;
 
 namespace MpAnalytics.Jobs.Sync;
@@ -33,6 +34,7 @@ public static class JobsServiceCollectionExtensions
         services.AddTransient<WeeklyReportJob>();
         services.AddTransient<ReportCleanupJob>();
         services.AddTransient<AlertCheckJob>();
+        services.AddTransient<WorkspaceDeletionJob>();
         services.AddSingleton<IHostedService, SyncSchedulerHostedService>();
 
         return services;

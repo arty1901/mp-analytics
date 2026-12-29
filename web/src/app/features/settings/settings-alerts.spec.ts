@@ -5,6 +5,7 @@ import { provideRouter } from '@angular/router';
 import { vi } from 'vitest';
 import type { AlertEvent, AlertRule, SyncStatusResponse } from '../../core/api/api.models';
 import { TokenStore } from '../../core/auth/token-store';
+import { WorkspaceStore } from '../../core/workspace/workspace-store';
 import { SettingsPage } from './settings-page';
 
 function syncStatus(overrides: Partial<SyncStatusResponse> = {}): SyncStatusResponse {
@@ -88,6 +89,10 @@ describe('SettingsPage alerts', () => {
       expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
       user: { id: 'u1', username: 'dev', telegramUserId: 42 },
     });
+    TestBed.inject(WorkspaceStore).set(
+      [{ workspaceId: 'ws-1', name: 'Тестовое пространство', role: 'editor' }],
+      'ws-1',
+    );
   });
 
   afterEach(() => {

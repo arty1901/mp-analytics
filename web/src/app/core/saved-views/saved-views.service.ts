@@ -39,6 +39,7 @@ export class SavedViewsService {
   private readonly tokens = inject(TokenStore);
   private readonly viewsSignal = signal<SavedView[]>([]);
   private loadedOwner = '';
+  private workspaceId: string | null = null;
 
   readonly views = this.viewsSignal.asReadonly();
   readonly favorites = computed(() => this.viewsSignal().filter((view) => view.favorites));
@@ -47,10 +48,15 @@ export class SavedViewsService {
     this.reloadForOwner();
   }
 
+  useWorkspace(workspaceId: string | null): void {
+    this.workspaceId = workspaceId;
+    this.reloadForOwner();
+  }
+
   reloadForOwner(): void {
-    const ownerId = this.currentOwnerId();
-    this.loadedOwner = ownerId;
-    this.viewsSignal.set(loadViews(ownerId));
+    const ownerKey = this.storageOwnerKey();
+    this.loadedOwner = ownerKey;
+    this.viewsSignal.set(loadViews(ownerKey));
   }
 
   create(input: SavedViewInput): SavedView {
@@ -149,8 +155,8 @@ export class SavedViewsService {
   }
 
   private ensureOwner(): void {
-    const ownerId = this.currentOwnerId();
-    if (ownerId !== this.loadedOwner) {
+    const ownerKey = this.storageOwnerKey();
+    if (ownerKey !== this.loadedOwner) {
       this.reloadForOwner();
     }
   }
@@ -159,10 +165,15 @@ export class SavedViewsService {
     return this.tokens.user()?.id ?? 'local';
   }
 
+  private storageOwnerKey(): string {
+    const ownerId = this.currentOwnerId();
+    return this.workspaceId ? `${ownerId}:${this.workspaceId}` : ownerId;
+  }
+
   private persist(): void {
     try {
       localStorage.setItem(
-        savedViewsStorageKey(this.currentOwnerId()),
+        savedViewsStorageKey(this.storageOwnerKey()),
         JSON.stringify(this.viewsSignal()),
       );
     } catch {

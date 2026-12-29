@@ -41,6 +41,37 @@ export interface AuthTokenResponse {
   user: UserResponse;
 }
 
+export type WorkspaceRole = 'viewer' | 'editor' | 'admin' | 'owner';
+
+export interface WorkspaceMembership {
+  workspaceId: string;
+  name: string;
+  role: WorkspaceRole;
+}
+
+export interface MeResponse {
+  id: string;
+  username: string;
+  telegramUserId: number | null;
+  workspaces: WorkspaceMembership[];
+}
+
+export interface WorkspaceResponse {
+  id: string;
+  name: string;
+  role: WorkspaceRole;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WorkspaceMember {
+  userId: string;
+  username: string;
+  role: WorkspaceRole;
+  isActive: boolean;
+  joinedAt: string;
+}
+
 export interface PnlMetrics {
   gmvOrdered: number;
   gmvBought: number;

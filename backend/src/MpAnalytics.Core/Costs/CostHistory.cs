@@ -34,6 +34,8 @@ public sealed class CostHistory
 
     public Guid Id { get; private set; }
 
+    public Guid WorkspaceId { get; private set; }
+
     public string Sku { get; private set; }
 
     public decimal Cost { get; private set; }

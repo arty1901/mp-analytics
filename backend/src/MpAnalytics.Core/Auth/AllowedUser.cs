@@ -12,6 +12,7 @@ public sealed class AllowedUser
         string username,
         long? telegramUserId,
         bool isActive,
+        int tokenVersion,
         DateTimeOffset createdAt,
         DateTimeOffset updatedAt)
     {
@@ -19,6 +20,7 @@ public sealed class AllowedUser
         Username = username;
         TelegramUserId = telegramUserId;
         IsActive = isActive;
+        TokenVersion = tokenVersion;
         CreatedAt = createdAt;
         UpdatedAt = updatedAt;
     }
@@ -30,6 +32,8 @@ public sealed class AllowedUser
     public long? TelegramUserId { get; private set; }
 
     public bool IsActive { get; private set; }
+
+    public int TokenVersion { get; private set; }
 
     public DateTimeOffset CreatedAt { get; private set; }
 
@@ -56,8 +60,15 @@ public sealed class AllowedUser
             normalizedUsername,
             telegramUserId,
             isActive,
+            tokenVersion: 1,
             now,
             now);
+    }
+
+    public void RevokeTokens(DateTimeOffset now)
+    {
+        TokenVersion = checked(TokenVersion + 1);
+        UpdatedAt = now;
     }
 
     public void BindTelegramUserId(long telegramUserId, DateTimeOffset now)

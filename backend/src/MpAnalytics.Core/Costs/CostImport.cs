@@ -95,6 +95,8 @@ public sealed class CostImport
 
     public Guid Id { get; private set; }
 
+    public Guid WorkspaceId { get; private set; }
+
     public string FileName { get; private set; }
 
     public string Format { get; private set; }

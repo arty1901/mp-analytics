@@ -12,9 +12,15 @@ public sealed partial class DailyDigestJob(
 {
     public async Task Execute(IJobExecutionContext context)
     {
-        await using var scope = scopeFactory.CreateAsyncScope();
-        var digestService = scope.ServiceProvider.GetRequiredService<TelegramDigestService>();
-        var sent = await digestService.SendDailyDigestAsync(context.CancellationToken);
+        var sent = 0;
+        await WorkspaceJobScope.ForEachActiveWorkspaceAsync(
+            scopeFactory,
+            async (services, _, cancellationToken) =>
+            {
+                var digestService = services.GetRequiredService<TelegramDigestService>();
+                sent += await digestService.SendDailyDigestAsync(cancellationToken);
+            },
+            context.CancellationToken);
         LogFinished(logger, sent);
     }
 

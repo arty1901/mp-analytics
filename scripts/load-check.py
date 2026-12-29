@@ -67,6 +67,13 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Не считать fallback=true ошибкой в Live-режиме (например, при AI_ENABLED=false).",
     )
+    parser.add_argument(
+        "--workspace",
+        help=(
+            "UUID рабочего пространства для X-Workspace-Id. "
+            "По умолчанию выбирается первое пространство из GET /api/v1/me."
+        ),
+    )
     parser.add_argument("--from", dest="date_from", help="Начало периода yyyy-MM-dd (необязательно).")
     parser.add_argument("--to", dest="date_to", help="Конец периода yyyy-MM-dd (необязательно).")
     parser.add_argument("--skip-report", action="store_true", help="Не проверять XLSX-отчёт.")
@@ -88,6 +95,7 @@ class ApiClient:
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
         self.token: str | None = None
+        self.workspace_id: str | None = None
 
     def request(
         self,
@@ -105,6 +113,8 @@ class ApiClient:
             headers["Content-Type"] = "application/json"
         if authenticated and self.token:
             headers["Authorization"] = f"Bearer {self.token}"
+            if self.workspace_id:
+                headers["X-Workspace-Id"] = self.workspace_id
 
         request = urllib.request.Request(url, data=data, method=method, headers=headers)
         started = time.perf_counter()
@@ -142,6 +152,23 @@ class ApiClient:
     def get_json(self, path: str) -> tuple[dict | list, float]:
         _, body, elapsed = self.request("GET", path)
         return json.loads(body), elapsed * 1000.0
+
+    def select_workspace(self, workspace_id: str | None) -> None:
+        if workspace_id is not None:
+            selected = workspace_id.strip()
+            if not selected:
+                raise RuntimeError("--workspace не должен быть пустым.")
+            self.workspace_id = selected
+            return
+        _, body, _ = self.request("GET", "/api/v1/me")
+        payload = json.loads(body)
+        memberships = payload.get("workspaces") or []
+        if not memberships or not isinstance(memberships[0], dict):
+            raise RuntimeError("У пользователя нет доступных рабочих пространств.")
+        selected = memberships[0].get("workspaceId")
+        if not isinstance(selected, str) or not selected:
+            raise RuntimeError("GET /api/v1/me не вернул workspaceId.")
+        self.workspace_id = selected
 
 
 def percentile(sorted_values: list[float], fraction: float) -> float:
@@ -379,6 +406,12 @@ def main() -> int:
                 file=sys.stderr,
             )
             return 1
+    try:
+        client.select_workspace(args.workspace)
+    except Exception as error:  # noqa: BLE001
+        print(f"Не удалось выбрать рабочее пространство: {error}", file=sys.stderr)
+        return 1
+    print(f"Рабочее пространство: {client.workspace_id}.")
 
     failures: list[str] = []
     dashboards_ok, dashboard_failures = run_dashboard_load(client, args)

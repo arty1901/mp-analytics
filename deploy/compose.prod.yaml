@@ -46,6 +46,22 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=${POSTGRES_DB:?set POSTGRES_DB};Username=${POSTGRES_USER:?set POSTGRES_USER};Password=${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      # CLI-команды миграции и секретов выполняются этим же сервисом через
+      # `run --rm --no-deps migrate --...`, поэтому ему доступны те же секреты.
+      Telegram__BotToken: ${TELEGRAM_BOT_TOKEN:?set TELEGRAM_BOT_TOKEN}
+      Telegram__WebhookSecret: ${TELEGRAM_WEBHOOK_SECRET:?set TELEGRAM_WEBHOOK_SECRET}
+      Telegram__ApiBaseUrl: ${TELEGRAM_API_BASE_URL:-}
+      Jwt__SigningKey: ${JWT_SIGNING_KEY:?set JWT_SIGNING_KEY}
+      Jwt__Lifetime: "${JWT_LIFETIME:-00:15:00}"
+      Security__TokenEncryptionKey: ${TOKEN_ENCRYPTION_KEY:?set TOKEN_ENCRYPTION_KEY}
+      Storage__Endpoint: ${STORAGE_ENDPOINT:?set STORAGE_ENDPOINT}
+      Storage__PublicEndpoint: ${STORAGE_PUBLIC_ENDPOINT:?set STORAGE_PUBLIC_ENDPOINT}
+      Storage__Bucket: ${STORAGE_BUCKET:?set STORAGE_BUCKET}
+      Storage__AccessKey: ${STORAGE_ACCESS_KEY:?set STORAGE_ACCESS_KEY}
+      Storage__SecretKey: ${STORAGE_SECRET_KEY:?set STORAGE_SECRET_KEY}
+      Storage__Region: ${STORAGE_REGION:?set STORAGE_REGION}
+      Workspaces__LegacyMigration__OwnerUsername: ${LEGACY_WORKSPACE_OWNER:-}
+      Workspaces__LegacyMigration__ClearUnboundAlertChatIds: ${LEGACY_CLEAR_UNBOUND_ALERT_CHATS:-false}
     depends_on:
       postgres:
         condition: service_healthy
@@ -67,7 +83,11 @@ services:
       Telegram__BotToken: ${TELEGRAM_BOT_TOKEN:?set TELEGRAM_BOT_TOKEN}
       Telegram__WebhookSecret: ${TELEGRAM_WEBHOOK_SECRET:?set TELEGRAM_WEBHOOK_SECRET}
       Telegram__ApiBaseUrl: ${TELEGRAM_API_BASE_URL:-}
+      # Одиночный ключ трактуется как key id "primary". Для ротации добавьте
+      # override-файл compose с Jwt__ActiveKeyId и Jwt__SigningKeys__<id>
+      # (и аналогично Security__ActiveKeyId/Security__KeyEncryptionKeys__<id>).
       Jwt__SigningKey: ${JWT_SIGNING_KEY:?set JWT_SIGNING_KEY}
+      Jwt__Lifetime: "${JWT_LIFETIME:-00:15:00}"
       Security__TokenEncryptionKey: ${TOKEN_ENCRYPTION_KEY:?set TOKEN_ENCRYPTION_KEY}
       Storage__Endpoint: ${STORAGE_ENDPOINT:?set STORAGE_ENDPOINT}
       Storage__PublicEndpoint: ${STORAGE_PUBLIC_ENDPOINT:?set STORAGE_PUBLIC_ENDPOINT}
@@ -81,6 +101,8 @@ services:
       Ai__Mode: ${AI_MODE:-Live}
       Ai__BaseUrl: ${AI_BASE_URL:-https://api.deepseek.com/v1}
       Ai__ApiKey: ${AI_API_KEY:-}
+      Reports__DownloadUrlTtlMinutes: "${REPORT_DOWNLOAD_URL_TTL_MINUTES:-5}"
+      Reports__BotMaxFileBytes: "${REPORT_BOT_MAX_FILE_BYTES:-52428800}"
     expose:
       - "8080"
     depends_on:

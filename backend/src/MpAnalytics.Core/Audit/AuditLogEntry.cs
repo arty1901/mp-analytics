@@ -7,6 +7,7 @@ public sealed class AuditLogEntry
     public const int EntityIdMaxLength = 128;
     public const int DetailsMaxLength = 512;
     public const int CorrelationIdMaxLength = 64;
+    public const int WorkspaceNameMaxLength = 128;
 
     private AuditLogEntry()
     {
@@ -21,7 +22,9 @@ public sealed class AuditLogEntry
         string? entityId,
         string? details,
         string? correlationId,
-        DateTimeOffset occurredAt)
+        DateTimeOffset occurredAt,
+        Guid? workspaceId,
+        string? workspaceName)
     {
         Id = id;
         ActorUserId = actorUserId;
@@ -31,9 +34,15 @@ public sealed class AuditLogEntry
         Details = details;
         CorrelationId = correlationId;
         OccurredAt = occurredAt;
+        WorkspaceId = workspaceId;
+        WorkspaceName = workspaceName;
     }
 
     public Guid Id { get; private set; }
+
+    public Guid? WorkspaceId { get; private set; }
+
+    public string? WorkspaceName { get; private set; }
 
     public Guid? ActorUserId { get; private set; }
 
@@ -56,7 +65,9 @@ public sealed class AuditLogEntry
         string? entityType = null,
         string? entityId = null,
         string? details = null,
-        string? correlationId = null)
+        string? correlationId = null,
+        Guid? workspaceId = null,
+        string? workspaceName = null)
     {
         var normalizedAction = NormalizeRequired(action, ActionMaxLength, nameof(action));
         return new AuditLogEntry(
@@ -67,7 +78,9 @@ public sealed class AuditLogEntry
             NormalizeOptional(entityId, EntityIdMaxLength, nameof(entityId)),
             NormalizeOptional(details, DetailsMaxLength, nameof(details)),
             NormalizeOptional(correlationId, CorrelationIdMaxLength, nameof(correlationId)),
-            occurredAt.ToUniversalTime());
+            occurredAt.ToUniversalTime(),
+            workspaceId == Guid.Empty ? null : workspaceId,
+            NormalizeOptional(workspaceName, WorkspaceNameMaxLength, nameof(workspaceName)));
     }
 
     private static string NormalizeRequired(string? value, int maxLength, string parameterName)

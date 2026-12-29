@@ -488,6 +488,7 @@ public sealed class AiAssistantTests
         var assistant = harness.CreateAssistant(new MockChatClient());
 
         var result = await assistant.GenerateWeeklyInsightsAsync(
+            AiTestData.WorkspaceId,
             AiTestData.From,
             AiTestData.To,
             CancellationToken.None);
@@ -524,6 +525,7 @@ public sealed class AiAssistantTests
         var assistant = harness.CreateAssistant(client, logger);
 
         var result = await assistant.GenerateWeeklyInsightsAsync(
+            AiTestData.WorkspaceId,
             AiTestData.From,
             AiTestData.To,
             CancellationToken.None);
@@ -553,6 +555,7 @@ public sealed class AiAssistantTests
         var assistant = harness.CreateAssistant(client);
 
         var result = await assistant.GenerateWeeklyInsightsAsync(
+            AiTestData.WorkspaceId,
             AiTestData.From,
             AiTestData.To,
             CancellationToken.None);
@@ -574,6 +577,7 @@ public sealed class AiAssistantTests
 
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
             assistant.GenerateWeeklyInsightsAsync(
+                AiTestData.WorkspaceId,
                 DateOnly.Parse(from, System.Globalization.CultureInfo.InvariantCulture),
                 DateOnly.Parse(to, System.Globalization.CultureInfo.InvariantCulture),
                 CancellationToken.None));

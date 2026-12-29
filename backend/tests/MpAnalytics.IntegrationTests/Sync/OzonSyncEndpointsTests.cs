@@ -10,6 +10,7 @@ using MpAnalytics.Core.Accounts;
 using MpAnalytics.Core.Analytics;
 using MpAnalytics.Core.Ozon;
 using MpAnalytics.Core.Sync;
+using MpAnalytics.Core.Workspaces;
 using MpAnalytics.Infrastructure.Integrations.Ozon;
 using MpAnalytics.Infrastructure.Persistence;
 using MpAnalytics.IntegrationTests.Ozon;
@@ -62,8 +63,11 @@ public sealed class OzonSyncEndpointsTests(ApiFactory factory)
 
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var workspaceId = await TestWorkspaces.GetDevWorkspaceIdAsync(factory);
         var account = await db.Accounts.SingleAsync(candidate =>
-            candidate.Marketplace == Marketplace.Ozon && candidate.Name == Account.DefaultName);
+            candidate.WorkspaceId == workspaceId
+            && candidate.Marketplace == Marketplace.Ozon
+            && candidate.Name == Account.DefaultName);
         Assert.Equal(12, await db.Products.CountAsync(product =>
             product.AccountId == account.Id && product.Marketplace == Marketplace.Ozon));
 
@@ -305,6 +309,8 @@ public sealed class OzonSyncEndpointsTests(ApiFactory factory)
         SyncRun? activeWbRun;
         await using (var scope = factory.Services.CreateAsyncScope())
         {
+            var workspaceId = await TestWorkspaces.GetDevWorkspaceIdAsync(factory);
+            scope.ServiceProvider.GetRequiredService<IWorkspaceContext>().EnterSystem(workspaceId);
             var accountRepository = scope.ServiceProvider.GetRequiredService<IAccountRepository>();
             var syncRunRepository = scope.ServiceProvider.GetRequiredService<ISyncRunRepository>();
             var wbAccount = await accountRepository.FindDefaultAsync(Marketplace.Wb, CancellationToken.None);
@@ -498,12 +504,19 @@ public sealed class OzonSyncEndpointsTests(ApiFactory factory)
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var workspaceId = await TestWorkspaces.GetDevWorkspaceIdAsync(factory);
             var account = await db.Accounts.SingleAsync(candidate =>
-                candidate.Marketplace == Marketplace.Ozon && candidate.Name == Account.DefaultName);
-            await db.Accounts
-                .Where(candidate => candidate.Id == account.Id)
-                .ExecuteUpdateAsync(setters => setters
-                    .SetProperty(candidate => candidate.EncryptedCredentials, "v1.AAAA"));
+                candidate.WorkspaceId == workspaceId
+                && candidate.Marketplace == Marketplace.Ozon
+                && candidate.Name == Account.DefaultName);
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE account_credentials
+                SET ciphertext = convert_to('v1.AAAA', 'UTF8'),
+                    cipher_version = 1,
+                    key_id = '',
+                    wrapped_dek = ''::bytea
+                WHERE account_id = {account.Id}
+                """);
         }
 
         try
@@ -532,8 +545,11 @@ public sealed class OzonSyncEndpointsTests(ApiFactory factory)
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var workspaceId = await TestWorkspaces.GetDevWorkspaceIdAsync(factory);
         var account = await db.Accounts.SingleAsync(candidate =>
-            candidate.Marketplace == Marketplace.Ozon && candidate.Name == Account.DefaultName);
+            candidate.WorkspaceId == workspaceId
+            && candidate.Marketplace == Marketplace.Ozon
+            && candidate.Name == Account.DefaultName);
         var latestPriceAt = await db.PriceSnapshots
             .Where(snapshot => snapshot.AccountId == account.Id)
             .MaxAsync(snapshot => snapshot.CapturedAt);

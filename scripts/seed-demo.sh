@@ -13,7 +13,10 @@ fi
 echo "1/9 Dev-авторизация..."
 TOKEN="$(curl -fsS -X POST "${BASE}/auth/dev" \
   | python3 -c 'import json, sys; print(json.load(sys.stdin)["accessToken"])')"
-export BASE TOKEN WEBHOOK_SECRET API_URL
+WORKSPACE_ID="$(curl -fsS "${BASE}/me" \
+  -H "Authorization: Bearer ${TOKEN}" \
+  | python3 -c 'import json, sys; print(json.load(sys.stdin)["workspaces"][0]["workspaceId"])')"
+export BASE TOKEN WORKSPACE_ID WEBHOOK_SECRET API_URL
 
 run_sync() {
   local marketplace="$1"
@@ -23,6 +26,7 @@ run_sync() {
   local run_id
   run_id="$(curl -fsS -X POST "${BASE}/sync" \
     -H "Authorization: Bearer ${TOKEN}" \
+    -H "X-Workspace-Id: ${WORKSPACE_ID}" \
     -H "Content-Type: application/json" \
     -d "{\"type\":\"full\",\"marketplace\":\"${marketplace}\"}" \
     | python3 -c 'import json, sys; print(json.load(sys.stdin)["runId"])')"
@@ -40,13 +44,14 @@ base = os.environ["BASE"]
 marketplace = os.environ["MARKETPLACE"]
 run_id = os.environ["RUN_ID"]
 token = os.environ["TOKEN"]
+workspace_id = os.environ["WORKSPACE_ID"]
 query = "" if marketplace == "wb" else f"?marketplace={marketplace}"
 deadline = time.time() + 120
 
 while time.time() < deadline:
     request = urllib.request.Request(
         f"{base}/sync/status{query}",
-        headers={"Authorization": f"Bearer {token}"},
+        headers={"Authorization": f"Bearer {token}", "X-Workspace-Id": workspace_id},
     )
     with urllib.request.urlopen(request, timeout=10) as response:
         status = json.load(response)
@@ -94,12 +99,13 @@ import urllib.request
 
 base = os.environ["BASE"]
 token = os.environ["TOKEN"]
+workspace_id = os.environ["WORKSPACE_ID"]
 
 
 def get(path):
     request = urllib.request.Request(
         f"{base}{path}",
-        headers={"Authorization": f"Bearer {token}"},
+        headers={"Authorization": f"Bearer {token}", "X-Workspace-Id": workspace_id},
     )
     with urllib.request.urlopen(request, timeout=10) as response:
         return json.load(response)
@@ -123,12 +129,13 @@ import urllib.request
 
 base = os.environ["BASE"]
 token = os.environ["TOKEN"]
+workspace_id = os.environ["WORKSPACE_ID"]
 
 
 def get(path):
     request = urllib.request.Request(
         f"{base}{path}",
-        headers={"Authorization": f"Bearer {token}"},
+        headers={"Authorization": f"Bearer {token}", "X-Workspace-Id": workspace_id},
     )
     with urllib.request.urlopen(request, timeout=30) as response:
         return json.load(response)
@@ -268,7 +275,8 @@ import urllib.request
 
 base = os.environ["BASE"]
 token = os.environ["TOKEN"]
-headers = {"Authorization": f"Bearer {token}"}
+workspace_id = os.environ["WORKSPACE_ID"]
+headers = {"Authorization": f"Bearer {token}", "X-Workspace-Id": workspace_id}
 
 
 def get(path):
@@ -316,10 +324,15 @@ import urllib.request
 
 base = os.environ["BASE"]
 token = os.environ["TOKEN"]
+workspace_id = os.environ["WORKSPACE_ID"]
 request = urllib.request.Request(
     f"{base}/ai/ask",
     data=json.dumps({"question": "Почему упала выручка?"}).encode(),
-    headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+    headers={
+        "Authorization": f"Bearer {token}",
+        "X-Workspace-Id": workspace_id,
+        "Content-Type": "application/json",
+    },
     method="POST",
 )
 with urllib.request.urlopen(request, timeout=60) as response:
@@ -346,7 +359,12 @@ import urllib.request
 
 base = os.environ["BASE"]
 token = os.environ["TOKEN"]
-headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
+workspace_id = os.environ["WORKSPACE_ID"]
+headers = {
+    "Authorization": f"Bearer {token}",
+    "X-Workspace-Id": workspace_id,
+    "Content-Type": "application/json",
+}
 
 csv_content = (
     "SKU;Себестоимость;Упаковка;Прочие расходы;Дата начала действия;Примечание\n"
@@ -377,7 +395,7 @@ for error in result.get("errors", []):
 
 journal_request = urllib.request.Request(
     f"{base}/costs/imports?limit=5",
-    headers={"Authorization": f"Bearer {token}"},
+    headers=headers,
 )
 with urllib.request.urlopen(journal_request, timeout=30) as response:
     journal = json.load(response)
@@ -392,7 +410,8 @@ import urllib.request
 
 base = os.environ["BASE"]
 token = os.environ["TOKEN"]
-headers = {"Authorization": f"Bearer {token}"}
+workspace_id = os.environ["WORKSPACE_ID"]
+headers = {"Authorization": f"Bearer {token}", "X-Workspace-Id": workspace_id}
 
 
 def call(path, method="GET", body=None):

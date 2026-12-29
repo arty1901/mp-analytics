@@ -86,6 +86,7 @@ public sealed class AlertRule
 
     private AlertRule(
         Guid id,
+        Guid workspaceId,
         string type,
         string name,
         Marketplace? marketplace,
@@ -99,6 +100,7 @@ public sealed class AlertRule
         DateTimeOffset updatedAt)
     {
         Id = id;
+        WorkspaceId = workspaceId;
         Type = type;
         Name = name;
         Marketplace = marketplace;
@@ -113,6 +115,8 @@ public sealed class AlertRule
     }
 
     public Guid Id { get; private set; }
+
+    public Guid WorkspaceId { get; private set; }
 
     public string Type { get; private set; }
 
@@ -148,9 +152,11 @@ public sealed class AlertRule
         int cooldownMinutes,
         long? chatId,
         Guid? createdBy,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        Guid workspaceId = default)
         => new(
             Guid.CreateVersion7(),
+            workspaceId,
             type,
             name,
             marketplace,
@@ -183,6 +189,12 @@ public sealed class AlertRule
         UpdatedAt = now;
     }
 
+    public void ClearChatId(DateTimeOffset now)
+    {
+        ChatId = null;
+        UpdatedAt = now;
+    }
+
     public void MarkTriggered(DateTimeOffset now)
         => LastTriggeredAt = now;
 }
@@ -204,6 +216,7 @@ public sealed class AlertEvent
 
     private AlertEvent(
         Guid id,
+        Guid workspaceId,
         Guid? ruleId,
         string type,
         string severity,
@@ -216,6 +229,7 @@ public sealed class AlertEvent
         DateTimeOffset triggeredAt)
     {
         Id = id;
+        WorkspaceId = workspaceId;
         RuleId = ruleId;
         Type = type;
         Severity = severity;
@@ -229,6 +243,8 @@ public sealed class AlertEvent
     }
 
     public Guid Id { get; private set; }
+
+    public Guid WorkspaceId { get; private set; }
 
     public Guid? RuleId { get; private set; }
 
@@ -263,9 +279,11 @@ public sealed class AlertEvent
         decimal? triggerValue,
         decimal? thresholdValue,
         string? entityKey,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        Guid workspaceId = default)
         => new(
             Guid.CreateVersion7(),
+            workspaceId,
             ruleId,
             type,
             AlertRuleTypes.Severity(type),

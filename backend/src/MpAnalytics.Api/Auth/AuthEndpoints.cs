@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using MpAnalytics.Api.Startup;
 using MpAnalytics.Contracts.Auth;
 
@@ -13,6 +14,11 @@ public static class AuthEndpoints
             .AllowAnonymous()
             .RequireRateLimiting(RateLimitingPolicies.Auth)
             .WithName("TelegramAuth")
+            .WithTags("Auth");
+
+        group.MapPost("/auth/logout-all", SignOutAllAsync)
+            .RequireAuthorization()
+            .WithName("LogoutAll")
             .WithTags("Auth");
 
         if (includeDevEndpoint)
@@ -38,4 +44,11 @@ public static class AuthEndpoints
         AuthService authService,
         CancellationToken cancellationToken)
         => authService.SignInAsDevAsync(httpContext, cancellationToken);
+
+    private static Task<IResult> SignOutAllAsync(
+        ClaimsPrincipal principal,
+        HttpContext httpContext,
+        AuthService authService,
+        CancellationToken cancellationToken)
+        => authService.SignOutAllAsync(principal, httpContext, cancellationToken);
 }

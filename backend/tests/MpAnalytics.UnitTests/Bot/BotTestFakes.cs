@@ -5,6 +5,7 @@ using MpAnalytics.Core.Auth;
 using MpAnalytics.Core.Bot;
 using MpAnalytics.Core.Costs;
 using MpAnalytics.Core.Sync;
+using MpAnalytics.Core.Workspaces;
 
 namespace MpAnalytics.UnitTests.Bot;
 
@@ -43,6 +44,11 @@ internal sealed class FakeAllowlistRepository : IAllowlistRepository
         return Task.FromResult(recipients);
     }
 
+    public Task<IReadOnlyList<AllowedUser>> ListActiveTelegramRecipientsAsync(
+        Guid workspaceId,
+        CancellationToken cancellationToken)
+        => ListActiveWithTelegramUserIdAsync(cancellationToken);
+
     public Task<AllowedUser?> TryBindTelegramUserAsync(
         string normalizedUsername,
         long telegramUserId,
@@ -55,6 +61,17 @@ internal sealed class FakeAllowlistRepository : IAllowlistRepository
         DateTimeOffset now,
         CancellationToken cancellationToken)
         => throw new NotSupportedException();
+
+    public Task<bool> RevokeTokensAsync(
+        Guid userId,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        var user = (User is { } candidate && candidate.Id == userId ? candidate : null)
+            ?? ActiveRecipients.FirstOrDefault(candidate => candidate.Id == userId);
+        user?.RevokeTokens(now);
+        return Task.FromResult(user is not null);
+    }
 }
 
 internal sealed class FakeAlertRepository : IAlertRepository
@@ -214,7 +231,7 @@ internal sealed class FakeAiAssistant : IAiAssistant, IWeeklyInsightsGenerator
 
     public int InsightCalls { get; private set; }
 
-    public List<(DateOnly From, DateOnly To)> InsightPeriods { get; } = [];
+    public List<(Guid WorkspaceId, DateOnly From, DateOnly To)> InsightPeriods { get; } = [];
 
     public Task<AiAskResult> AskAsync(AiAskCommand command, CancellationToken cancellationToken)
     {
@@ -224,12 +241,13 @@ internal sealed class FakeAiAssistant : IAiAssistant, IWeeklyInsightsGenerator
     }
 
     public Task<AiInsightResult> GenerateWeeklyInsightsAsync(
+        Guid workspaceId,
         DateOnly fromDate,
         DateOnly toDate,
         CancellationToken cancellationToken)
     {
         InsightCalls++;
-        InsightPeriods.Add((fromDate, toDate));
+        InsightPeriods.Add((workspaceId, fromDate, toDate));
         if (InsightFailure is { } exception)
         {
             throw exception;
@@ -254,4 +272,71 @@ internal sealed class FakeAiAssistant : IAiAssistant, IWeeklyInsightsGenerator
             new DateOnly(2026, 12, 28),
             Marketplace: null,
             new DateTimeOffset(2026, 12, 28, 7, 0, 0, TimeSpan.Zero));
+}
+
+
+internal sealed class FakeWorkspaceRepository : IWorkspaceRepository
+{
+    public List<WorkspaceMembershipInfo> Memberships { get; } = [];
+
+    public List<Guid> ActiveWorkspaceIds { get; } = [];
+
+    public Task<IReadOnlyList<WorkspaceMembershipInfo>> ListMembershipsAsync(
+        Guid userId,
+        CancellationToken cancellationToken)
+        => Task.FromResult<IReadOnlyList<WorkspaceMembershipInfo>>(Memberships);
+
+    public Task<Workspace?> FindActiveByIdAsync(Guid workspaceId, CancellationToken cancellationToken)
+        => Task.FromResult<Workspace?>(null);
+
+    public Task<WorkspaceMember?> FindMembershipAsync(
+        Guid workspaceId,
+        Guid userId,
+        CancellationToken cancellationToken)
+        => Task.FromResult<WorkspaceMember?>(null);
+
+    public Task<IReadOnlyList<WorkspaceMemberInfo>> ListMemberInfosAsync(
+        Guid workspaceId,
+        CancellationToken cancellationToken)
+        => Task.FromResult<IReadOnlyList<WorkspaceMemberInfo>>([]);
+
+    public Task<int> CountOwnersAsync(Guid workspaceId, CancellationToken cancellationToken)
+        => Task.FromResult(0);
+
+    public Task<bool> HasAnyMembershipAsync(Guid userId, CancellationToken cancellationToken)
+        => Task.FromResult(Memberships.Count > 0);
+
+    public Task<AllowedUser?> FindActiveUserByUsernameAsync(
+        string normalizedUsername,
+        CancellationToken cancellationToken)
+        => Task.FromResult<AllowedUser?>(null);
+
+    public Task CreateAsync(
+        Workspace workspace,
+        WorkspaceMember owner,
+        CancellationToken cancellationToken)
+        => Task.CompletedTask;
+
+    public void AddMember(WorkspaceMember member)
+    {
+    }
+
+    public void RemoveMember(WorkspaceMember member)
+    {
+    }
+
+    public Task SaveChangesAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public Task<T> ExecuteInTransactionAsync<T>(
+        string lockKey,
+        Func<CancellationToken, Task<T>> action,
+        CancellationToken cancellationToken)
+        => action(cancellationToken);
+
+    public Task<IReadOnlyList<Guid>> ListActiveWorkspaceIdsAsync(CancellationToken cancellationToken)
+        => Task.FromResult<IReadOnlyList<Guid>>(ActiveWorkspaceIds);
+
+    public Task<IReadOnlyList<Guid>> ListDeletionPendingWorkspaceIdsAsync(
+        CancellationToken cancellationToken)
+        => Task.FromResult<IReadOnlyList<Guid>>([]);
 }

@@ -1,8 +1,10 @@
+using System.Security.Claims;
 using Microsoft.Extensions.Options;
 using MpAnalytics.Api.Audit;
 using MpAnalytics.Contracts.Auth;
 using MpAnalytics.Core.Audit;
 using MpAnalytics.Core.Auth;
+using MpAnalytics.Core.Workspaces;
 
 namespace MpAnalytics.Api.Auth;
 
@@ -12,6 +14,7 @@ public sealed partial class AuthService(
     AllowlistService allowlistService,
     IAllowlistRepository allowlistRepository,
     JwtTokenService tokenService,
+    WorkspaceService workspaceService,
     AuditLogger auditLogger,
     TimeProvider timeProvider,
     ILogger<AuthService> logger)
@@ -65,6 +68,9 @@ public sealed partial class AuthService(
         }
 
         var issuedToken = tokenService.CreateToken(decision.User);
+        await workspaceService.EnsurePersonalWorkspaceAsync(
+            decision.User.Id,
+            cancellationToken);
         LogTelegramAuthAllowed(logger, decision.User.Id);
         await auditLogger.RecordAsync(
             decision.User.Id,
@@ -94,6 +100,9 @@ public sealed partial class AuthService(
             timeProvider.GetUtcNow(),
             cancellationToken);
         var issuedToken = tokenService.CreateToken(allowedUser);
+        await workspaceService.EnsurePersonalWorkspaceAsync(
+            allowedUser.Id,
+            cancellationToken);
         LogDevAuthIssued(logger, allowedUser.Id);
         await auditLogger.RecordAsync(
             allowedUser.Id,
@@ -104,6 +113,41 @@ public sealed partial class AuthService(
             cancellationToken: cancellationToken);
 
         return Results.Ok(ToResponse(issuedToken, allowedUser));
+    }
+
+    public async Task<IResult> SignOutAllAsync(
+        ClaimsPrincipal principal,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        var subject = principal.FindFirst(JwtClaimNames.Subject)?.Value;
+        if (!Guid.TryParse(subject, out var userId) || userId == Guid.Empty)
+        {
+            return Results.Problem(
+                statusCode: StatusCodes.Status401Unauthorized,
+                title: "Некорректный токен");
+        }
+
+        var revoked = await allowlistRepository.RevokeTokensAsync(
+            userId,
+            timeProvider.GetUtcNow(),
+            cancellationToken);
+        if (!revoked)
+        {
+            return Results.Problem(
+                statusCode: StatusCodes.Status401Unauthorized,
+                title: "Некорректный токен");
+        }
+
+        LogTokensRevoked(logger, userId);
+        await auditLogger.RecordAsync(
+            userId,
+            AuditActions.AuthTokensRevoked,
+            httpContext,
+            entityType: "allowed_user",
+            entityId: userId.ToString(),
+            cancellationToken: cancellationToken);
+        return Results.NoContent();
     }
 
     private static AuthTokenResponse ToResponse(IssuedToken issuedToken, AllowedUser user)
@@ -133,6 +177,12 @@ public sealed partial class AuthService(
     [LoggerMessage(EventId = 1004, Level = LogLevel.Information,
         Message = "Dev auth issued a token for allowlist user {allowedUserId}")]
     private static partial void LogDevAuthIssued(
+        ILogger logger,
+        Guid allowedUserId);
+
+    [LoggerMessage(EventId = 1005, Level = LogLevel.Information,
+        Message = "All tokens revoked for allowlist user {allowedUserId}")]
+    private static partial void LogTokensRevoked(
         ILogger logger,
         Guid allowedUserId);
 }

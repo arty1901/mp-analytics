@@ -22,8 +22,11 @@ public sealed class StartupRecoveryTests(ApiFactory factory)
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var workspaceId = await TestWorkspaces.GetDevWorkspaceIdAsync(factory);
             var account = await db.Accounts.SingleAsync(candidate =>
-                candidate.Marketplace == Marketplace.Wb && candidate.Name == Account.DefaultName);
+                candidate.WorkspaceId == workspaceId
+                && candidate.Marketplace == Marketplace.Wb
+                && candidate.Name == Account.DefaultName);
             var run = SyncRun.Start(account.Id, SyncRunType.Full, SyncTrigger.Manual, now);
             var job = ReportJob.Create(
                 ReportJob.SummaryType,
@@ -32,7 +35,8 @@ public sealed class StartupRecoveryTests(ApiFactory factory)
                 new DateOnly(2026, 12, 7),
                 null,
                 null,
-                now);
+                now,
+                workspaceId: workspaceId);
             db.SyncRuns.Add(run);
             db.ReportJobs.Add(job);
             await db.SaveChangesAsync();

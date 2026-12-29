@@ -35,11 +35,11 @@ public sealed class StockSnapshotConfiguration : IEntityTypeConfiguration<StockS
         builder.HasOne<Account>()
             .WithMany()
             .HasForeignKey(snapshot => snapshot.AccountId)
-            .OnDelete(DeleteBehavior.Restrict);
+            .OnDelete(DeleteBehavior.Cascade);
         builder.HasOne<Product>()
             .WithMany()
             .HasForeignKey(snapshot => snapshot.ProductId)
-            .OnDelete(DeleteBehavior.Restrict);
+            .OnDelete(DeleteBehavior.Cascade);
         builder.HasIndex(snapshot => new
         {
             snapshot.ProductId,

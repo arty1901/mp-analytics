@@ -4,6 +4,7 @@ using MpAnalytics.Core.Auth;
 using MpAnalytics.Core.Bot;
 using MpAnalytics.Core.Metrics;
 using MpAnalytics.Core.Sync;
+using MpAnalytics.Core.Workspaces;
 
 namespace MpAnalytics.Core.Alerts;
 
@@ -18,6 +19,7 @@ public sealed class AlertService(
     FinanceMetricsService financeMetricsService,
     PricesMetricsService pricesMetricsService,
     ISyncRunRepository syncRunRepository,
+    IWorkspaceContext workspaceContext,
     TimeProvider timeProvider)
 {
     public const int DefaultEventsLimit = 50;
@@ -40,13 +42,14 @@ public sealed class AlertService(
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(input);
+        var workspaceId = RequireWorkspaceId();
         var validation = Validate(input);
         if (validation.Error is not null)
         {
             return new AlertRuleSaveResult(AlertRuleSaveStatus.Invalid, Error: validation.Error);
         }
 
-        if (await ValidateChatRecipientAsync(input.ChatId, cancellationToken) is { } recipientError)
+        if (await ValidateChatRecipientAsync(workspaceId, input.ChatId, cancellationToken) is { } recipientError)
         {
             return new AlertRuleSaveResult(AlertRuleSaveStatus.Invalid, Error: recipientError);
         }
@@ -61,7 +64,8 @@ public sealed class AlertService(
             input.CooldownMinutes,
             input.ChatId,
             actorUserId,
-            timeProvider.GetUtcNow());
+            timeProvider.GetUtcNow(),
+            workspaceId);
         repository.AddRule(rule);
         await repository.SaveChangesAsync(cancellationToken);
         return new AlertRuleSaveResult(AlertRuleSaveStatus.Created, rule);
@@ -73,6 +77,7 @@ public sealed class AlertService(
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(input);
+        var workspaceId = RequireWorkspaceId();
         var rule = await repository.FindRuleAsync(ruleId, cancellationToken);
         if (rule is null)
         {
@@ -98,7 +103,7 @@ public sealed class AlertService(
             return new AlertRuleSaveResult(AlertRuleSaveStatus.Invalid, rule, validation.Error);
         }
 
-        if (await ValidateChatRecipientAsync(input.ChatId, cancellationToken) is { } recipientError)
+        if (await ValidateChatRecipientAsync(workspaceId, input.ChatId, cancellationToken) is { } recipientError)
         {
             return new AlertRuleSaveResult(AlertRuleSaveStatus.Invalid, rule, recipientError);
         }
@@ -131,6 +136,7 @@ public sealed class AlertService(
 
     public async Task<AlertCheckSummary> CheckAsync(CancellationToken cancellationToken)
     {
+        var workspaceId = RequireWorkspaceId();
         var rules = await repository.ListRulesAsync(cancellationToken);
         var now = timeProvider.GetUtcNow();
         var triggered = 0;
@@ -173,13 +179,15 @@ public sealed class AlertService(
                 finding.TriggerValue,
                 rule.Threshold,
                 finding.EntityKey,
-                now);
+                now,
+                workspaceId);
             rule.MarkTriggered(now);
             repository.AddEvent(alertEvent);
             events.Add(alertEvent);
             await repository.SaveChangesAsync(cancellationToken);
 
             var (isDelivered, deliveryError) = await DeliverAsync(
+                workspaceId,
                 rule,
                 alertEvent,
                 now,
@@ -207,23 +215,32 @@ public sealed class AlertService(
     }
 
     private async Task<(bool Delivered, string? Error)> DeliverAsync(
+        Guid workspaceId,
         AlertRule rule,
         AlertEvent alertEvent,
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
         var recipients = new List<long>();
+        var workspaceUsers = await allowlistRepository.ListActiveTelegramRecipientsAsync(
+            workspaceId,
+            cancellationToken);
+        var allowedChatIds = workspaceUsers
+            .Where(user => user.TelegramUserId is > 0)
+            .Select(user => user.TelegramUserId!.Value)
+            .ToHashSet();
         if (rule.ChatId is > 0)
         {
+            if (!allowedChatIds.Contains(rule.ChatId.Value))
+            {
+                return (false, "Получатель не входит в рабочее пространство");
+            }
+
             recipients.Add(rule.ChatId.Value);
         }
         else
         {
-            var users = await allowlistRepository.ListActiveWithTelegramUserIdAsync(cancellationToken);
-            recipients.AddRange(users
-                .Where(user => user.TelegramUserId is > 0)
-                .Select(user => user.TelegramUserId!.Value)
-                .Distinct());
+            recipients.AddRange(allowedChatIds.Distinct());
         }
 
         if (recipients.Count == 0)
@@ -510,6 +527,7 @@ public sealed class AlertService(
     }
 
     private async Task<string?> ValidateChatRecipientAsync(
+        Guid workspaceId,
         long? chatId,
         CancellationToken cancellationToken)
     {
@@ -518,10 +536,24 @@ public sealed class AlertService(
             return null;
         }
 
-        var users = await allowlistRepository.ListActiveWithTelegramUserIdAsync(cancellationToken);
+        var users = await allowlistRepository.ListActiveTelegramRecipientsAsync(
+            workspaceId,
+            cancellationToken);
         return users.Any(user => user.TelegramUserId == chatId.Value)
             ? null
-            : "Получатель не найден среди активных пользователей allowlist";
+            : "Получатель не найден среди активных участников рабочего пространства";
+    }
+
+    private Guid RequireWorkspaceId()
+    {
+        if (!workspaceContext.IsScoped
+            || workspaceContext.WorkspaceId is not { } workspaceId
+            || workspaceId == Guid.Empty)
+        {
+            throw new InvalidOperationException("Workspace context is required for alert operations.");
+        }
+
+        return workspaceId;
     }
 
     private static (string Type, string Name, string? Error) Validate(AlertRuleInput input)

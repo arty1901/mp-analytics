@@ -23,6 +23,10 @@ public sealed class AllowedUserConfiguration : IEntityTypeConfiguration<AllowedU
         builder.Property(user => user.IsActive)
             .HasColumnName("is_active")
             .IsRequired();
+        builder.Property(user => user.TokenVersion)
+            .HasColumnName("token_version")
+            .HasDefaultValue(1)
+            .IsRequired();
         builder.Property(user => user.CreatedAt)
             .HasColumnName("created_at")
             .HasColumnType("timestamptz")

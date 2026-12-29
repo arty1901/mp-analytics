@@ -1,10 +1,12 @@
 using System.Security.Claims;
 using MpAnalytics.Api.Audit;
+using MpAnalytics.Api.Workspaces;
 using MpAnalytics.Contracts.Wb;
 using MpAnalytics.Core.Accounts;
 using MpAnalytics.Core.Audit;
 using MpAnalytics.Core.Auth;
 using MpAnalytics.Core.Wb;
+using MpAnalytics.Core.Workspaces;
 
 namespace MpAnalytics.Api.Wb;
 
@@ -18,9 +20,11 @@ public static partial class WbSettingsEndpoints
             .WithName("GetWbTokenStatus")
             .WithTags("Settings");
         wb.MapPut("/token", UpdateTokenAsync)
+            .RequireWorkspaceRole(WorkspaceRole.Admin)
             .WithName("UpdateWbToken")
             .WithTags("Settings");
         wb.MapDelete("/token", DeleteTokenAsync)
+            .RequireWorkspaceRole(WorkspaceRole.Admin)
             .WithName("DeleteWbToken")
             .WithTags("Settings");
 
@@ -49,7 +53,10 @@ public static partial class WbSettingsEndpoints
     {
         try
         {
-            var result = await tokenService.SetTokenAsync(request?.Token, cancellationToken);
+            var result = await tokenService.SetTokenAsync(
+                request?.Token,
+                GetActorUserId(principal),
+                cancellationToken);
             switch (result.Status)
             {
                 case WbTokenUpdateStatus.Updated:

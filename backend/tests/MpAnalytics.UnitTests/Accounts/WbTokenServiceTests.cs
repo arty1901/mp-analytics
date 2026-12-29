@@ -1,3 +1,4 @@
+using System.Text;
 using MpAnalytics.Core.Accounts;
 using MpAnalytics.Core.Wb;
 
@@ -14,8 +15,9 @@ public sealed class WbTokenServiceTests
         var protector = new FakeSecretProtector();
         var validator = new FakeTokenValidator { Result = true };
         var service = CreateService(accounts, protector, validator);
+        var actorId = Guid.NewGuid();
 
-        var result = await service.SetTokenAsync("  wb-token-123  ", CancellationToken.None);
+        var result = await service.SetTokenAsync("  wb-token-123  ", actorId, CancellationToken.None);
 
         Assert.Equal(WbTokenUpdateStatus.Updated, result.Status);
         Assert.Equal(Now, result.UpdatedAt);
@@ -26,8 +28,12 @@ public sealed class WbTokenServiceTests
         var account = Assert.Single(accounts.Accounts);
         Assert.Equal(Marketplace.Wb, account.Marketplace);
         Assert.Equal(Account.DefaultName, account.Name);
-        Assert.Equal(FakeSecretProtector.Prefix + protector.LastPlaintext, account.EncryptedCredentials);
+        Assert.Equal(FakeAccountRepository.WorkspaceId, protector.LastWorkspaceId);
+        Assert.Equal(account.Id, protector.LastAccountId);
+        Assert.Equal(Marketplace.Wb, protector.LastMarketplace);
+        Assert.Equal(FakeSecretProtector.Prefix + protector.LastPlaintext, Decrypt(account));
         Assert.Equal(Now, account.CredentialsUpdatedAt);
+        Assert.Equal(actorId, account.Credential!.UpdatedBy);
         Assert.True(account.IsActive);
         Assert.Equal(1, accounts.SaveCalls);
     }
@@ -36,8 +42,14 @@ public sealed class WbTokenServiceTests
     public async Task SetTokenAsync_ExistingAccount_ReplacesCredentials()
     {
         var accounts = new FakeAccountRepository();
-        var existing = Account.Create(Marketplace.Wb, Account.DefaultName, Now.AddDays(-1));
-        existing.SetCredentials("old-encrypted", Now.AddDays(-1));
+        var existing = Account.Create(
+            Marketplace.Wb,
+            Account.DefaultName,
+            Now.AddDays(-1),
+            workspaceId: FakeAccountRepository.WorkspaceId);
+        existing.SetCredentials(
+            FakeSecretProtector.CreateEnvelope("old-encrypted"),
+            Now.AddDays(-1));
         accounts.Accounts.Add(existing);
         var protector = new FakeSecretProtector();
         var validator = new FakeTokenValidator { Result = true };
@@ -48,7 +60,7 @@ public sealed class WbTokenServiceTests
         Assert.Equal(WbTokenUpdateStatus.Updated, result.Status);
         var account = Assert.Single(accounts.Accounts);
         Assert.Equal(existing.Id, account.Id);
-        Assert.Equal(FakeSecretProtector.Prefix + """{"token":"new-token"}""", account.EncryptedCredentials);
+        Assert.Equal(FakeSecretProtector.Prefix + """{"token":"new-token"}""", Decrypt(account));
         Assert.Equal(Now, account.CredentialsUpdatedAt);
         Assert.Equal(Now, account.UpdatedAt);
     }
@@ -58,7 +70,9 @@ public sealed class WbTokenServiceTests
     {
         var accounts = new FakeAccountRepository();
         var existing = Account.Create(Marketplace.Wb, Account.DefaultName, Now.AddDays(-1));
-        existing.SetCredentials("old-encrypted", Now.AddDays(-1));
+        existing.SetCredentials(
+            FakeSecretProtector.CreateEnvelope("old-encrypted"),
+            Now.AddDays(-1));
         accounts.Accounts.Add(existing);
         var protector = new FakeSecretProtector();
         var validator = new FakeTokenValidator { Result = false };
@@ -67,7 +81,7 @@ public sealed class WbTokenServiceTests
         var result = await service.SetTokenAsync("bad-token", CancellationToken.None);
 
         Assert.Equal(WbTokenUpdateStatus.Rejected, result.Status);
-        Assert.Equal("old-encrypted", existing.EncryptedCredentials);
+        Assert.Equal(FakeSecretProtector.Prefix + "old-encrypted", Decrypt(existing));
         Assert.Equal(Now.AddDays(-1), existing.CredentialsUpdatedAt);
         Assert.Equal(0, protector.ProtectCalls);
         Assert.Equal(0, accounts.SaveCalls);
@@ -97,7 +111,9 @@ public sealed class WbTokenServiceTests
     {
         var accounts = new FakeAccountRepository();
         var existing = Account.Create(Marketplace.Wb, Account.DefaultName, Now.AddDays(-1));
-        existing.SetCredentials("old-encrypted", Now.AddDays(-1));
+        existing.SetCredentials(
+            FakeSecretProtector.CreateEnvelope("old-encrypted"),
+            Now.AddDays(-1));
         accounts.Accounts.Add(existing);
         var protector = new FakeSecretProtector();
         var validator = new FakeTokenValidator
@@ -109,7 +125,7 @@ public sealed class WbTokenServiceTests
         await Assert.ThrowsAsync<WbApiException>(
             () => service.SetTokenAsync("token", CancellationToken.None));
 
-        Assert.Equal("old-encrypted", existing.EncryptedCredentials);
+        Assert.Equal(FakeSecretProtector.Prefix + "old-encrypted", Decrypt(existing));
         Assert.Equal(0, protector.ProtectCalls);
     }
 
@@ -133,7 +149,9 @@ public sealed class WbTokenServiceTests
     {
         var accounts = new FakeAccountRepository();
         var existing = Account.Create(Marketplace.Wb, Account.DefaultName, Now.AddDays(-1));
-        existing.SetCredentials("encrypted", Now.AddMinutes(-5));
+        existing.SetCredentials(
+            FakeSecretProtector.CreateEnvelope("secret"),
+            Now.AddMinutes(-5));
         accounts.Accounts.Add(existing);
         var service = CreateService(accounts, new FakeSecretProtector(), new FakeTokenValidator());
 
@@ -149,13 +167,14 @@ public sealed class WbTokenServiceTests
     {
         var accounts = new FakeAccountRepository();
         var existing = Account.Create(Marketplace.Wb, Account.DefaultName, Now.AddDays(-1));
-        existing.SetCredentials("encrypted", Now.AddDays(-1));
+        existing.SetCredentials(FakeSecretProtector.CreateEnvelope("secret"), Now.AddDays(-1));
         accounts.Accounts.Add(existing);
         var service = CreateService(accounts, new FakeSecretProtector(), new FakeTokenValidator());
 
         await service.RemoveTokenAsync(CancellationToken.None);
 
         Assert.False(existing.HasCredentials);
+        Assert.Null(existing.Credential);
         Assert.False(existing.IsActive);
         Assert.Equal(Now, existing.UpdatedAt);
         Assert.Equal(1, accounts.SaveCalls);
@@ -177,7 +196,7 @@ public sealed class WbTokenServiceTests
     {
         var accounts = new FakeAccountRepository();
         var existing = Account.Create(Marketplace.Wb, Account.DefaultName, Now.AddDays(-1));
-        existing.SetCredentials("encrypted", Now.AddDays(-1));
+        existing.SetCredentials(FakeSecretProtector.CreateEnvelope("secret"), Now.AddDays(-1));
         existing.RemoveCredentials(Now.AddHours(-1));
         accounts.Accounts.Add(existing);
         var service = CreateService(
@@ -190,7 +209,7 @@ public sealed class WbTokenServiceTests
         Assert.Equal(WbTokenUpdateStatus.Updated, result.Status);
         Assert.True(existing.IsActive);
         Assert.True(existing.HasCredentials);
-        Assert.Equal(FakeSecretProtector.Prefix + """{"token":"fresh-token"}""", existing.EncryptedCredentials);
+        Assert.Equal(FakeSecretProtector.Prefix + """{"token":"fresh-token"}""", Decrypt(existing));
     }
 
     [Fact]
@@ -205,6 +224,9 @@ public sealed class WbTokenServiceTests
         Assert.Null(WbCredentialsCodec.TryParseToken("""{"token":"  "}"""));
         Assert.Null(WbCredentialsCodec.TryParseToken("[]"));
     }
+
+    private static string Decrypt(Account account)
+        => Encoding.UTF8.GetString(account.Credential!.Ciphertext);
 
     private static WbTokenService CreateService(
         FakeAccountRepository accounts,
@@ -233,7 +255,7 @@ public sealed class WbTokenServiceTests
         }
     }
 
-    internal sealed class FakeSecretProtector : ISecretProtector
+    internal sealed class FakeSecretProtector : IAccountCredentialProtector
     {
         public const string Prefix = "encrypted:";
 
@@ -241,14 +263,67 @@ public sealed class WbTokenServiceTests
 
         public string? LastPlaintext { get; private set; }
 
-        public string Protect(string plaintext)
+        public Guid? LastWorkspaceId { get; private set; }
+
+        public Guid? LastAccountId { get; private set; }
+
+        public Marketplace? LastMarketplace { get; private set; }
+
+        public static AccountCredentialEnvelope CreateEnvelope(
+            string plaintext,
+            short version = 2,
+            string keyId = "primary")
+            => new(
+                keyId,
+                [1, 2, 3],
+                Encoding.UTF8.GetBytes(Prefix + plaintext),
+                version);
+
+        public AccountCredentialEnvelope Protect(
+            Guid workspaceId,
+            Guid accountId,
+            Marketplace marketplace,
+            string plaintext)
         {
             ProtectCalls++;
             LastPlaintext = plaintext;
-            return Prefix + plaintext;
+            LastWorkspaceId = workspaceId;
+            LastAccountId = accountId;
+            LastMarketplace = marketplace;
+            return CreateEnvelope(plaintext);
         }
 
-        public bool TryUnprotect(string protectedValue, out string plaintext)
+        public bool TryUnprotect(
+            Guid workspaceId,
+            Guid accountId,
+            Marketplace marketplace,
+            AccountCredentialEnvelope envelope,
+            out string plaintext)
+        {
+            plaintext = string.Empty;
+            if (envelope.CipherVersion != AccountCredentialEnvelope.CurrentCipherVersion)
+            {
+                return false;
+            }
+
+            var stored = Encoding.UTF8.GetString(envelope.Ciphertext);
+            if (!stored.StartsWith(Prefix, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            plaintext = stored[Prefix.Length..];
+            return true;
+        }
+
+        public AccountCredentialEnvelope Rewrap(
+            Guid workspaceId,
+            Guid accountId,
+            Marketplace marketplace,
+            AccountCredentialEnvelope envelope)
+            => envelope with { KeyId = "primary" };
+
+        public bool TryUnprotectLegacy(string protectedValue, out string plaintext)
         {
             if (protectedValue.StartsWith(Prefix, StringComparison.Ordinal))
             {
@@ -263,6 +338,8 @@ public sealed class WbTokenServiceTests
 
     internal sealed class FakeAccountRepository : IAccountRepository
     {
+        public static readonly Guid WorkspaceId = Guid.Parse("018f6b8e-2f5b-7c34-9c2e-2d3c4b5a6978");
+
         public List<Account> Accounts { get; } = [];
 
         public int SaveCalls { get; private set; }
@@ -290,7 +367,11 @@ public sealed class WbTokenServiceTests
                 return Task.FromResult(existing);
             }
 
-            var created = Account.Create(marketplace, Account.DefaultName, now);
+            var created = Account.Create(
+                marketplace,
+                Account.DefaultName,
+                now,
+                workspaceId: WorkspaceId);
             Accounts.Add(created);
             return Task.FromResult(created);
         }

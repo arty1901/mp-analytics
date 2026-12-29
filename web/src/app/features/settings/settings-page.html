@@ -115,6 +115,12 @@
 
       <section id="settings-workspace" class="settings-section">
         <h2>Рабочее пространство</h2>
+        @if (workspaceActionError()) {
+          <p class="settings-error" role="alert">{{ workspaceActionError() }}</p>
+        }
+        @if (workspaceNotice()) {
+          <p class="settings-notice" role="status">{{ workspaceNotice() }}</p>
+        }
         <mat-card appearance="outlined" class="settings-card workspace-card">
           <mat-card-content>
             <dl class="workspace-facts">
@@ -122,6 +128,16 @@
                 <dt>Система</dt>
                 <dd>MP Analytics</dd>
               </div>
+              <div>
+                <dt>Рабочее пространство</dt>
+                <dd>{{ currentWorkspace()?.name || '—' }}</dd>
+              </div>
+              @if (currentWorkspaceRole(); as role) {
+                <div>
+                  <dt>Ваша роль</dt>
+                  <dd>{{ workspaceRoleLabel(role) }}</dd>
+                </div>
+              }
               <div>
                 <dt>Пользователь</dt>
                 <dd>{{ username() || '—' }}</dd>
@@ -143,6 +159,28 @@
                 <dd>{{ ozonConnectionStatus() }}</dd>
               </div>
             </dl>
+            @if (canManageWorkspace() && currentWorkspace()) {
+              <form class="workspace-inline-form" (submit)="renameWorkspace($event)" novalidate>
+                <label class="field">
+                  <span>Название пространства</span>
+                  <input
+                    id="workspace-rename-input"
+                    name="workspaceRename"
+                    type="text"
+                    maxlength="128"
+                    [value]="workspaceRenameName()"
+                    (input)="onWorkspaceRenameInput($event)"
+                  />
+                </label>
+                <button
+                  mat-stroked-button
+                  type="submit"
+                  [disabled]="workspaceBusy() !== null || !workspaceRenameName().trim()"
+                >
+                  Сохранить название
+                </button>
+              </form>
+            }
             <div class="workspace-links">
               <a
                 mat-stroked-button
@@ -157,10 +195,214 @@
             </div>
           </mat-card-content>
         </mat-card>
+
+        <mat-card appearance="outlined" class="settings-card workspace-members-card">
+          <mat-card-header>
+            <h3 mat-card-title>Участники</h3>
+          </mat-card-header>
+          <mat-card-content>
+            @if (!currentWorkspace()) {
+              <p class="settings-hint">Рабочее пространство не выбрано.</p>
+            } @else {
+              @if (workspaceMembersLoading() && workspaceMembers().length === 0) {
+                <p class="settings-hint" role="status">Загружаем участников…</p>
+              }
+              @if (workspaceMembersError()) {
+                <p class="settings-error" role="alert">{{ workspaceMembersError() }}</p>
+                <div class="settings-retry">
+                  <button mat-stroked-button type="button" (click)="loadWorkspaceMembers()">
+                    Повторить
+                  </button>
+                </div>
+              } @else if (workspaceMembers().length > 0) {
+                <ul class="workspace-member-list">
+                  @for (member of workspaceMembers(); track member.userId) {
+                    <li class="workspace-member-row" [attr.data-user-id]="member.userId">
+                      <div class="workspace-member-info">
+                        <strong>{{ member.username }}</strong>
+                        @if (member.userId === currentUserId()) {
+                          <span class="workspace-member-badge">Это вы</span>
+                        }
+                        @if (!member.isActive) {
+                          <span class="workspace-member-badge">Неактивен</span>
+                        }
+                        <span class="workspace-member-joined">
+                          с {{ member.joinedAt | appMskDate }}
+                        </span>
+                      </div>
+                      <div class="workspace-member-controls">
+                        @if (canManageWorkspace() && member.role !== 'owner') {
+                          <label class="workspace-role-select">
+                            <span class="visually-hidden">Роль {{ member.username }}</span>
+                            <select
+                              [value]="member.role"
+                              [disabled]="workspaceBusy() !== null"
+                              (change)="changeMemberRole(member, $event)"
+                            >
+                              @for (role of memberRoleOptions(); track role) {
+                                <option [value]="role" [selected]="role === member.role">
+                                  {{ workspaceRoleLabel(role) }}
+                                </option>
+                              }
+                            </select>
+                          </label>
+                        } @else {
+                          <span class="workspace-member-role">
+                            {{ workspaceRoleLabel(member.role) }}
+                          </span>
+                        }
+                        @if (
+                          isWorkspaceOwner() &&
+                          member.role !== 'owner' &&
+                          member.userId !== currentUserId()
+                        ) {
+                          <button
+                            mat-stroked-button
+                            type="button"
+                            [disabled]="workspaceBusy() !== null"
+                            (click)="transferOwnership(member)"
+                          >
+                            Передать владение
+                          </button>
+                        }
+                        @if (
+                          canManageWorkspace() &&
+                          member.role !== 'owner' &&
+                          member.userId !== currentUserId()
+                        ) {
+                          <button
+                            mat-stroked-button
+                            type="button"
+                            class="destructive-button"
+                            [disabled]="workspaceBusy() !== null"
+                            (click)="removeMember(member)"
+                          >
+                            Удалить
+                          </button>
+                        }
+                      </div>
+                    </li>
+                  }
+                </ul>
+              }
+              @if (canManageWorkspace()) {
+                <form class="workspace-inline-form" (submit)="addMember($event)" novalidate>
+                  <label class="field">
+                    <span>Username участника</span>
+                    <input
+                      id="workspace-add-member-username"
+                      name="memberUsername"
+                      type="text"
+                      autocomplete="off"
+                      placeholder="username"
+                      [value]="addMemberUsername()"
+                      (input)="onAddMemberUsernameInput($event)"
+                    />
+                  </label>
+                  <label class="field">
+                    <span>Роль</span>
+                    <select
+                      id="workspace-add-member-role"
+                      name="memberRole"
+                      [value]="addMemberRole()"
+                      (change)="onAddMemberRoleChange($event)"
+                    >
+                      @for (role of memberRoleOptions(); track role) {
+                        <option [value]="role" [selected]="role === addMemberRole()">
+                          {{ workspaceRoleLabel(role) }}
+                        </option>
+                      }
+                    </select>
+                  </label>
+                  <button
+                    mat-flat-button
+                    type="submit"
+                    [disabled]="workspaceBusy() !== null || !addMemberUsername().trim()"
+                  >
+                    Добавить участника
+                  </button>
+                </form>
+              }
+              <div class="workspace-actions">
+                <button
+                  mat-stroked-button
+                  type="button"
+                  [disabled]="workspaceBusy() !== null"
+                  (click)="leaveCurrentWorkspace()"
+                >
+                  Покинуть пространство
+                </button>
+              </div>
+              @if (isWorkspaceOwner()) {
+                <form class="workspace-danger-zone" (submit)="deleteWorkspace($event)" novalidate>
+                  <h4>Удаление рабочего пространства</h4>
+                  <p class="settings-hint">
+                    Введите название «{{ currentWorkspace()?.name }}», чтобы подтвердить удаление.
+                    Данные и подключения будут удалены без возможности восстановления.
+                  </p>
+                  <label class="field">
+                    <span>Подтверждение названия</span>
+                    <input
+                      id="workspace-delete-confirmation"
+                      name="workspaceDeleteConfirmation"
+                      type="text"
+                      autocomplete="off"
+                      [value]="deleteWorkspaceConfirmation()"
+                      (input)="onDeleteWorkspaceConfirmationInput($event)"
+                    />
+                  </label>
+                  <button
+                    mat-flat-button
+                    type="submit"
+                    class="destructive-button"
+                    [disabled]="workspaceBusy() !== null || !canDeleteCurrentWorkspace()"
+                  >
+                    Удалить пространство
+                  </button>
+                </form>
+              }
+            }
+          </mat-card-content>
+        </mat-card>
+
+        <mat-card appearance="outlined" class="settings-card workspace-create-card">
+          <mat-card-header>
+            <h3 mat-card-title>Новое рабочее пространство</h3>
+          </mat-card-header>
+          <mat-card-content>
+            <form class="workspace-inline-form" (submit)="createWorkspace($event)" novalidate>
+              <label class="field">
+                <span>Название</span>
+                <input
+                  id="workspace-create-input"
+                  name="workspaceCreateName"
+                  type="text"
+                  maxlength="128"
+                  placeholder="Например, «Магазин»"
+                  [value]="workspaceCreateName()"
+                  (input)="onWorkspaceCreateInput($event)"
+                />
+              </label>
+              <button
+                mat-stroked-button
+                type="submit"
+                [disabled]="workspaceBusy() !== null || !workspaceCreateName().trim()"
+              >
+                Создать пространство
+              </button>
+            </form>
+          </mat-card-content>
+        </mat-card>
       </section>
 
       <section id="settings-connections" class="settings-section settings-section-grid">
         <h2>Подключения</h2>
+        @if (!canManageWorkspace()) {
+          <p class="settings-hint workspace-role-hint" role="status">
+            Изменять подключения Wildberries и Ozon могут только Владелец и Администратор рабочего
+            пространства.
+          </p>
+        }
 
         <form class="settings-form" (submit)="submitWbToken($event)" novalidate>
           <mat-card appearance="outlined" class="settings-card wb-card">
@@ -201,6 +443,7 @@
                   type="password"
                   autocomplete="new-password"
                   placeholder="Вставьте токен"
+                  [disabled]="!canManageWorkspace()"
                   [attr.aria-invalid]="wbInputError() ? 'true' : null"
                   [attr.aria-describedby]="wbInputError() ? 'wb-token-error' : null"
                 />
@@ -221,7 +464,9 @@
               }
             </mat-card-content>
             <mat-card-actions>
-              <button mat-flat-button type="submit" [disabled]="wbBusy()">Сохранить токен</button>
+              <button mat-flat-button type="submit" [disabled]="wbBusy() || !canManageWorkspace()">
+                Сохранить токен
+              </button>
               @if (wbStatus()?.configured) {
                 @if (wbConfirmDelete()) {
                   <button
@@ -229,7 +474,7 @@
                     mat-flat-button
                     type="button"
                     class="destructive-button"
-                    [disabled]="wbBusy()"
+                    [disabled]="wbBusy() || !canManageWorkspace()"
                     (click)="deleteWbToken()"
                   >
                     Подтвердить удаление
@@ -248,6 +493,7 @@
                     mat-stroked-button
                     type="button"
                     class="destructive-button"
+                    [disabled]="!canManageWorkspace()"
                     (click)="confirmWbDelete()"
                   >
                     Удалить токен
@@ -290,6 +536,7 @@
                   type="text"
                   autocomplete="username"
                   placeholder="Client-Id"
+                  [disabled]="!canManageWorkspace()"
                   [attr.aria-invalid]="ozonInputError() ? 'true' : null"
                   [attr.aria-describedby]="ozonInputError() ? 'ozon-credentials-error' : null"
                 />
@@ -302,6 +549,7 @@
                   type="password"
                   autocomplete="new-password"
                   placeholder="Api-Key"
+                  [disabled]="!canManageWorkspace()"
                   [attr.aria-invalid]="ozonInputError() ? 'true' : null"
                   [attr.aria-describedby]="ozonInputError() ? 'ozon-credentials-error' : null"
                 />
@@ -314,6 +562,7 @@
                   type="password"
                   autocomplete="new-password"
                   placeholder="Performance API-Key"
+                  [disabled]="!canManageWorkspace()"
                 />
               </label>
               @if (ozonInputError(); as message) {
@@ -335,7 +584,13 @@
               }
             </mat-card-content>
             <mat-card-actions>
-              <button mat-flat-button type="submit" [disabled]="ozonBusy()">Сохранить ключи</button>
+              <button
+                mat-flat-button
+                type="submit"
+                [disabled]="ozonBusy() || !canManageWorkspace()"
+              >
+                Сохранить ключи
+              </button>
               @if (ozonStatus()?.configured) {
                 @if (ozonConfirmDelete()) {
                   <button
@@ -343,7 +598,7 @@
                     mat-flat-button
                     type="button"
                     class="destructive-button"
-                    [disabled]="ozonBusy()"
+                    [disabled]="ozonBusy() || !canManageWorkspace()"
                     (click)="deleteOzonCredentials()"
                   >
                     Подтвердить удаление
@@ -362,6 +617,7 @@
                     mat-stroked-button
                     type="button"
                     class="destructive-button"
+                    [disabled]="!canManageWorkspace()"
                     (click)="confirmOzonDelete()"
                   >
                     Удалить ключи
@@ -470,7 +726,7 @@
               <button
                 mat-stroked-button
                 type="button"
-                [disabled]="!canStartSync(card.state)"
+                [disabled]="!canStartSync(card.state) || !canEditWorkspace()"
                 (click)="startSync(card.marketplace, 'full')"
               >
                 {{ card.state.starting === 'full' ? 'Запускаем…' : 'Полная синхронизация' }}
@@ -478,7 +734,7 @@
               <button
                 mat-stroked-button
                 type="button"
-                [disabled]="!canStartSync(card.state)"
+                [disabled]="!canStartSync(card.state) || !canEditWorkspace()"
                 (click)="startSync(card.marketplace, 'orders_stocks')"
               >
                 {{ card.state.starting === 'orders_stocks' ? 'Запускаем…' : 'Заказы и остатки' }}
@@ -490,6 +746,11 @@
 
       <section id="settings-alerts" class="settings-section settings-section-grid">
         <h2>Алерты</h2>
+        @if (!canEditWorkspace()) {
+          <p class="settings-hint workspace-role-hint" role="status">
+            Создавать и изменять правила алертов могут Редактор, Администратор и Владелец.
+          </p>
+        }
 
         <mat-card
           id="alerts-card"
@@ -640,7 +901,9 @@
                   (change)="onAlertTypeChange($event)"
                 >
                   @for (option of alertTypeOptions; track option.value) {
-                    <option [value]="option.value">{{ option.label }}</option>
+                    <option [value]="option.value" [selected]="option.value === alertFormType()">
+                      {{ option.label }}
+                    </option>
                   }
                 </select>
               </div>

@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using MpAnalytics.Core.Accounts;
 using MpAnalytics.Core.Sync;
+using MpAnalytics.Core.Workspaces;
 using MpAnalytics.Infrastructure.Persistence;
 using MpAnalytics.IntegrationTests.Wb;
 
@@ -21,7 +22,8 @@ public sealed class SyncConcurrencyTests(ApiFactory factory)
             var account = Account.Create(
                 Marketplace.Wb,
                 $"concurrency-{Guid.NewGuid():N}",
-                now);
+                now,
+                workspaceId: await TestWorkspaces.GetDevWorkspaceIdAsync(factory));
             db.Accounts.Add(account);
             await db.SaveChangesAsync();
             accountId = account.Id;
@@ -73,6 +75,8 @@ public sealed class SyncConcurrencyTests(ApiFactory factory)
         Guid accountId;
         await using (var scope = factory.Services.CreateAsyncScope())
         {
+            var workspaceId = await TestWorkspaces.GetDevWorkspaceIdAsync(factory);
+            scope.ServiceProvider.GetRequiredService<IWorkspaceContext>().EnterSystem(workspaceId);
             var accountRepository = scope.ServiceProvider.GetRequiredService<IAccountRepository>();
             var account = await accountRepository.FindDefaultAsync(Marketplace.Wb, CancellationToken.None);
             Assert.NotNull(account);

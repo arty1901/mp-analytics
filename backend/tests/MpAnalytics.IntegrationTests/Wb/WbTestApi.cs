@@ -21,7 +21,25 @@ internal static class WbTestApi
         using var response = await client.PostAsync("/api/v1/auth/dev", content: null);
         response.EnsureSuccessStatusCode();
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        return document.RootElement.GetProperty("accessToken").GetString()!;
+        var accessToken = document.RootElement.GetProperty("accessToken").GetString()!;
+        var workspaceId = await GetPrimaryWorkspaceIdAsync(client, accessToken);
+        client.DefaultRequestHeaders.Remove("X-Workspace-Id");
+        client.DefaultRequestHeaders.Add("X-Workspace-Id", workspaceId.ToString());
+        return accessToken;
+    }
+
+    internal static async Task<Guid> GetPrimaryWorkspaceIdAsync(
+        HttpClient client,
+        string accessToken)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/me");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        using var response = await client.SendAsync(request);
+        response.EnsureSuccessStatusCode();
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        return document.RootElement.GetProperty("workspaces")[0]
+            .GetProperty("workspaceId")
+            .GetGuid();
     }
 
     internal static async Task EnsureWbTokenConfiguredAsync(

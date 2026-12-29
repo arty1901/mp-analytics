@@ -5,11 +5,17 @@ namespace MpAnalytics.Core.Accounts;
 public sealed class WbTokenService(
     IAccountRepository accounts,
     IWbTokenValidator tokenValidator,
-    ISecretProtector protector,
+    IAccountCredentialProtector protector,
     TimeProvider timeProvider)
 {
+    public Task<WbTokenUpdateResult> SetTokenAsync(
+        string? token,
+        CancellationToken cancellationToken)
+        => SetTokenAsync(token, actorUserId: null, cancellationToken);
+
     public async Task<WbTokenUpdateResult> SetTokenAsync(
         string? token,
+        Guid? actorUserId,
         CancellationToken cancellationToken)
     {
         var trimmedToken = token?.Trim();
@@ -26,8 +32,12 @@ public sealed class WbTokenService(
 
         var now = timeProvider.GetUtcNow();
         var account = await accounts.GetOrCreateDefaultAsync(Marketplace.Wb, now, cancellationToken);
-        var protectedCredentials = protector.Protect(WbCredentialsCodec.Serialize(trimmedToken));
-        account.SetCredentials(protectedCredentials, now);
+        var envelope = protector.Protect(
+            account.WorkspaceId,
+            account.Id,
+            account.Marketplace,
+            WbCredentialsCodec.Serialize(trimmedToken));
+        account.SetCredentials(envelope, now, actorUserId);
         await accounts.SaveAsync(account, cancellationToken);
 
         return new WbTokenUpdateResult(

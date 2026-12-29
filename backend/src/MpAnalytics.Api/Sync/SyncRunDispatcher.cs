@@ -3,7 +3,10 @@ using MpAnalytics.Core.Accounts;
 
 namespace MpAnalytics.Api.Sync;
 
-public readonly record struct SyncQueueItem(Guid RunId, Marketplace Marketplace);
+public readonly record struct SyncQueueItem(
+    Guid RunId,
+    Marketplace Marketplace,
+    Guid WorkspaceId = default);
 
 public sealed class SyncRunDispatcher : IHostedService
 {
@@ -25,8 +28,12 @@ public sealed class SyncRunDispatcher : IHostedService
         ozonChannel = CreateChannel(capacityPerMarketplace);
     }
 
-    public bool TryEnqueue(Guid syncRunId, Marketplace marketplace)
-        => ChannelFor(marketplace).Writer.TryWrite(new SyncQueueItem(syncRunId, marketplace));
+    public bool TryEnqueue(
+        Guid syncRunId,
+        Marketplace marketplace,
+        Guid workspaceId = default)
+        => ChannelFor(marketplace).Writer.TryWrite(
+            new SyncQueueItem(syncRunId, marketplace, workspaceId));
 
     public IAsyncEnumerable<SyncQueueItem> ReadAllAsync(
         Marketplace marketplace,

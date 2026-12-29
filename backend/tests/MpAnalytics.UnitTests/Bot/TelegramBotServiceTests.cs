@@ -7,6 +7,7 @@ using MpAnalytics.Core.Costs;
 using MpAnalytics.Core.Metrics;
 using MpAnalytics.Core.Reports;
 using MpAnalytics.Core.Sync;
+using MpAnalytics.Core.Workspaces;
 using MpAnalytics.UnitTests.Reports;
 
 namespace MpAnalytics.UnitTests.Bot;
@@ -542,13 +543,25 @@ public sealed class TelegramBotServiceTests
 
     private sealed class BotContext
     {
-        public BotContext(bool isActive = true)
+        public static readonly Guid WorkspaceId = Guid.Parse("018f6b8e-2f5b-7c34-9c2e-2d3c4b5a6978");
+
+        public BotContext(bool isActive = true, WorkspaceRole role = WorkspaceRole.Owner)
         {
             User = AllowedUser.Create("bot_user", TelegramUserId, Now, isActive);
             Allowlist.User = User;
+            Workspaces.Memberships.Add(new WorkspaceMembershipInfo(
+                WorkspaceId,
+                "Моё пространство",
+                role));
         }
 
         public AllowedUser User { get; }
+
+        public FakeWorkspaceRepository Workspaces { get; } = new();
+
+        public WorkspaceContext WorkspaceContext { get; } = new();
+
+        public TelegramWorkspaceSelectionStore WorkspaceSelection { get; } = new();
 
         public FakeAllowlistRepository Allowlist { get; } = new();
 
@@ -570,6 +583,9 @@ public sealed class TelegramBotServiceTests
 
         public TelegramBotService Service => new(
             Allowlist,
+            Workspaces,
+            WorkspaceContext,
+            WorkspaceSelection,
             new SummaryMetricsService(Metrics),
             new ReportService(
                 Reports,

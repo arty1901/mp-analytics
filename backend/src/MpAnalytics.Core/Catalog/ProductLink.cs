@@ -28,6 +28,8 @@ public sealed class ProductLink
 
     public Guid Id { get; private set; }
 
+    public Guid WorkspaceId { get; private set; }
+
     public Guid WbProductId { get; private set; }
 
     public Guid OzonProductId { get; private set; }

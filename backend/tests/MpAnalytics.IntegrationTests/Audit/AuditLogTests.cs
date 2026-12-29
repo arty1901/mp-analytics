@@ -2,6 +2,9 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using MpAnalytics.Infrastructure.Persistence;
 
 namespace MpAnalytics.IntegrationTests.Audit;
 
@@ -28,19 +31,28 @@ public sealed class AuditLogTests(ApiFactory factory)
         var accessToken = authBody.RootElement.GetProperty("accessToken").GetString();
         var userId = authBody.RootElement.GetProperty("user").GetProperty("id").GetGuid();
         Assert.False(string.IsNullOrWhiteSpace(accessToken));
+        var workspaceId = await Wb.WbTestApi.GetPrimaryWorkspaceIdAsync(client, accessToken!);
+        client.DefaultRequestHeaders.Add("X-Workspace-Id", workspaceId.ToString());
 
         using var listRequest = CreateAuthorizedGet("/api/v1/audit?limit=50", accessToken!);
         using var listResponse = await client.SendAsync(listRequest);
         Assert.Equal(HttpStatusCode.OK, listResponse.StatusCode);
 
         using var listBody = JsonDocument.Parse(await listResponse.Content.ReadAsStringAsync());
-        var entry = listBody.RootElement
-            .EnumerateArray()
-            .Single(candidate =>
-                candidate.GetProperty("action").GetString() == "auth.dev.succeeded"
-                && candidate.GetProperty("correlationId").GetString() == correlationId);
-        Assert.Equal(userId, entry.GetProperty("actorUserId").GetGuid());
-        Assert.Equal(JsonValueKind.Null, entry.GetProperty("details").ValueKind);
+        Assert.DoesNotContain(
+            listBody.RootElement.EnumerateArray(),
+            candidate => candidate.GetProperty("correlationId").GetString() == correlationId);
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var entry = await db.AuditLogEntries
+            .AsNoTracking()
+            .SingleAsync(candidate =>
+                candidate.Action == "auth.dev.succeeded"
+                && candidate.CorrelationId == correlationId);
+        Assert.Equal(userId, entry.ActorUserId);
+        Assert.Null(entry.WorkspaceId);
+        Assert.Null(entry.Details);
     }
 
     [Fact]
@@ -66,15 +78,22 @@ public sealed class AuditLogTests(ApiFactory factory)
         Assert.Equal(HttpStatusCode.OK, listResponse.StatusCode);
 
         using var listBody = JsonDocument.Parse(await listResponse.Content.ReadAsStringAsync());
-        var entry = listBody.RootElement
-            .EnumerateArray()
-            .Single(candidate =>
-                candidate.GetProperty("action").GetString() == "auth.telegram.rejected"
-                && candidate.GetProperty("correlationId").GetString() == correlationId);
-        Assert.Equal(JsonValueKind.Null, entry.GetProperty("actorUserId").ValueKind);
-        var details = entry.GetProperty("details").GetString();
-        Assert.False(string.IsNullOrWhiteSpace(details));
-        Assert.DoesNotContain(rawInitData, details, StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            listBody.RootElement.EnumerateArray(),
+            candidate => candidate.GetProperty("correlationId").GetString() == correlationId);
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var entry = await db.AuditLogEntries
+            .AsNoTracking()
+            .SingleAsync(candidate =>
+                candidate.Action == "auth.telegram.rejected"
+                && candidate.CorrelationId == correlationId);
+        Assert.Null(entry.ActorUserId);
+        Assert.Null(entry.WorkspaceId);
+        Assert.False(string.IsNullOrWhiteSpace(entry.Details));
+        Assert.DoesNotContain(rawInitData, entry.Details, StringComparison.Ordinal);
+        _ = accessToken;
     }
 
     [Fact]
@@ -137,6 +156,10 @@ public sealed class AuditLogTests(ApiFactory factory)
         using var response = await client.PostAsync("/api/v1/auth/dev", content: null);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        return body.RootElement.GetProperty("accessToken").GetString()!;
+        var accessToken = body.RootElement.GetProperty("accessToken").GetString()!;
+        var workspaceId = await Wb.WbTestApi.GetPrimaryWorkspaceIdAsync(client, accessToken);
+        client.DefaultRequestHeaders.Remove("X-Workspace-Id");
+        client.DefaultRequestHeaders.Add("X-Workspace-Id", workspaceId.ToString());
+        return accessToken;
     }
 }

@@ -48,13 +48,13 @@
         <button
           type="button"
           class="workspace-button"
-          aria-label="Рабочее пространство: MP Analytics"
+          [attr.aria-label]="'Рабочее пространство: ' + workspaceName()"
           aria-haspopup="menu"
           [attr.aria-expanded]="workspaceMenuOpen()"
           (click)="toggleWorkspaceMenu()"
         >
           <span class="workspace-mark" aria-hidden="true">MP</span>
-          <span class="workspace-name">MP Analytics</span>
+          <span class="workspace-name">{{ workspaceName() }}</span>
           @if (username()) {
             <span class="shell-user">{{ username() }}</span>
           }
@@ -65,10 +65,55 @@
         @if (workspaceMenuOpen()) {
           <div class="topbar-popover workspace-menu" role="menu" aria-label="Рабочее пространство">
             <p class="popover-title">Рабочее пространство</p>
-            <p class="popover-muted">MP Analytics</p>
+            @if (workspaces().length > 0) {
+              <ul class="workspace-list" role="none">
+                @for (workspace of workspaces(); track workspace.workspaceId) {
+                  <li role="none">
+                    <button
+                      type="button"
+                      class="workspace-option"
+                      role="menuitemradio"
+                      [attr.aria-checked]="workspace.workspaceId === currentWorkspaceId()"
+                      [class.workspace-option-active]="
+                        workspace.workspaceId === currentWorkspaceId()
+                      "
+                      (click)="selectWorkspace(workspace.workspaceId)"
+                    >
+                      <span class="workspace-option-name">{{ workspace.name }}</span>
+                      <span class="workspace-option-role">{{
+                        workspaceRoleLabel(workspace.role)
+                      }}</span>
+                    </button>
+                  </li>
+                }
+              </ul>
+            } @else {
+              <p class="popover-muted">MP Analytics</p>
+            }
             @if (username()) {
               <p class="popover-muted">Пользователь: {{ username() }}</p>
             }
+            <form class="workspace-create-form" (submit)="createWorkspace($event)">
+              <label class="workspace-create-label" for="shell-workspace-name">
+                Новое пространство
+              </label>
+              <div class="workspace-create-row">
+                <input
+                  id="shell-workspace-name"
+                  type="text"
+                  maxlength="128"
+                  placeholder="Например, «Магазин»"
+                  [value]="workspaceCreateName()"
+                  (input)="onWorkspaceCreateInput($event)"
+                />
+                <button type="submit" class="workspace-create-button" [disabled]="workspaceBusy()">
+                  Создать
+                </button>
+              </div>
+              @if (workspaceError()) {
+                <p class="workspace-error" role="alert">{{ workspaceError() }}</p>
+              }
+            </form>
             <a
               class="popover-link"
               role="menuitem"

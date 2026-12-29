@@ -83,7 +83,7 @@ public sealed class SyncRunConfiguration : IEntityTypeConfiguration<SyncRun>
         builder.HasOne<Account>()
             .WithMany()
             .HasForeignKey(run => run.AccountId)
-            .OnDelete(DeleteBehavior.Restrict);
+            .OnDelete(DeleteBehavior.Cascade);
         builder.HasIndex(run => run.AccountId)
             .IsUnique()
             .HasFilter("status = 'running'")

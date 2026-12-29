@@ -43,6 +43,7 @@ public sealed record AiAnswer(
     DateTimeOffset GeneratedAt);
 
 public sealed record AiAskCommand(
+    Guid WorkspaceId,
     Guid UserId,
     string Question,
     string? Context,
@@ -67,6 +68,7 @@ public interface IAiAssistant
     Task<AiAskResult> AskAsync(AiAskCommand command, CancellationToken cancellationToken);
 
     Task<AiInsightResult> GenerateWeeklyInsightsAsync(
+        Guid workspaceId,
         DateOnly fromDate,
         DateOnly toDate,
         CancellationToken cancellationToken);
@@ -75,6 +77,7 @@ public interface IAiAssistant
 public interface IWeeklyInsightsGenerator
 {
     Task<AiInsightResult> GenerateWeeklyInsightsAsync(
+        Guid workspaceId,
         DateOnly fromDate,
         DateOnly toDate,
         CancellationToken cancellationToken);
@@ -85,6 +88,7 @@ public sealed record AiUsageConsumeResult(bool Allowed, int QuestionsToday, int 
 public interface IAiUsageRepository
 {
     Task<AiUsageConsumeResult> TryConsumeQuestionAsync(
+        Guid workspaceId,
         Guid userId,
         DateOnly day,
         int dailyLimit,
@@ -92,6 +96,7 @@ public interface IAiUsageRepository
         CancellationToken cancellationToken);
 
     Task AddTokensAsync(
+        Guid workspaceId,
         Guid userId,
         DateOnly day,
         long promptTokens,
@@ -113,6 +118,7 @@ public sealed class AiMessage
 
     private AiMessage(
         Guid id,
+        Guid workspaceId,
         Guid? userId,
         string question,
         string? context,
@@ -131,6 +137,7 @@ public sealed class AiMessage
         DateTimeOffset createdAt)
     {
         Id = id;
+        WorkspaceId = workspaceId;
         UserId = userId;
         Question = question;
         Context = context;
@@ -150,6 +157,8 @@ public sealed class AiMessage
     }
 
     public Guid Id { get; }
+
+    public Guid WorkspaceId { get; private set; }
 
     public Guid? UserId { get; }
 
@@ -184,6 +193,7 @@ public sealed class AiMessage
     public DateTimeOffset CreatedAt { get; }
 
     public static AiMessage Create(
+        Guid workspaceId,
         Guid? userId,
         string question,
         string? context,
@@ -201,6 +211,10 @@ public sealed class AiMessage
     {
         ArgumentNullException.ThrowIfNull(tools);
         ArgumentNullException.ThrowIfNull(tokens);
+        if (workspaceId == Guid.Empty)
+        {
+            throw new ArgumentException("Workspace id must not be empty.", nameof(workspaceId));
+        }
 
         var normalizedQuestion = question?.Trim() ?? string.Empty;
         var normalizedAnswer = answer?.Trim() ?? string.Empty;
@@ -217,6 +231,7 @@ public sealed class AiMessage
 
         return new AiMessage(
             Guid.CreateVersion7(),
+            workspaceId,
             userId is { } id && id != Guid.Empty ? id : null,
             normalizedQuestion,
             NormalizeContext(context),

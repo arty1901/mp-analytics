@@ -40,8 +40,11 @@ public sealed class SyncAnalyticsIntegrationTests(ApiFactory factory)
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var workspaceId = await TestWorkspaces.GetDevWorkspaceIdAsync(factory);
             var account = await db.Accounts.SingleAsync(candidate =>
-                candidate.Marketplace == Marketplace.Wb && candidate.Name == Account.DefaultName);
+                candidate.WorkspaceId == workspaceId
+                && candidate.Marketplace == Marketplace.Wb
+                && candidate.Name == Account.DefaultName);
             Assert.True(await db.FunnelDaily.CountAsync(row => row.AccountId == account.Id) > 0);
             var reviews = await db.Reviews
                 .Where(row => row.AccountId == account.Id)
@@ -160,8 +163,11 @@ public sealed class SyncAnalyticsIntegrationTests(ApiFactory factory)
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var workspaceId = await TestWorkspaces.GetDevWorkspaceIdAsync(factory);
             var account = await db.Accounts.SingleAsync(candidate =>
-                candidate.Marketplace == Marketplace.Ozon && candidate.Name == Account.DefaultName);
+                candidate.WorkspaceId == workspaceId
+                && candidate.Marketplace == Marketplace.Ozon
+                && candidate.Name == Account.DefaultName);
             Assert.True(await db.CompetitorPrices.CountAsync(row => row.AccountId == account.Id) > 0);
             Assert.True(await db.FunnelDaily.CountAsync(row => row.AccountId == account.Id) > 0);
             Assert.True(await db.Reviews.CountAsync(row => row.AccountId == account.Id) > 0);

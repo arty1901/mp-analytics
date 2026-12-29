@@ -14,6 +14,7 @@ namespace MpAnalytics.UnitTests.Ai;
 
 internal static class AiTestData
 {
+    public static readonly Guid WorkspaceId = Guid.Parse("00000000-0000-0000-0000-000000000777");
     public static readonly Guid UserId = Guid.Parse("00000000-0000-0000-0000-000000000123");
     public static readonly DateTimeOffset Now = new(2026, 12, 10, 9, 0, 0, TimeSpan.Zero);
     public static readonly DateOnly From = new(2026, 12, 4);
@@ -105,6 +106,7 @@ internal sealed class AiTestHarness
         DateOnly? to = null,
         Marketplace? marketplace = null)
         => Catalog.CreateSession(new AiSessionContext(
+            AiTestData.WorkspaceId,
             userId ?? AiTestData.UserId,
             notifyChatId,
             from ?? AiTestData.From,
@@ -119,6 +121,7 @@ internal sealed class AiTestHarness
         DateOnly? to = null,
         long? notifyChatId = null)
         => new(
+            AiTestData.WorkspaceId,
             AiTestData.UserId,
             question,
             context,
@@ -395,15 +398,18 @@ internal sealed class FakeAiUsageRepository : IAiUsageRepository
 
     public int ConsumeCalls { get; private set; }
 
+    public Guid? LastWorkspaceId { get; private set; }
+
     public Guid? LastUserId { get; private set; }
 
     public DateOnly? LastDay { get; private set; }
 
-    public List<(Guid UserId, DateOnly Day, long PromptTokens, long CompletionTokens)> TokenAdds { get; } = [];
+    public List<(Guid WorkspaceId, Guid UserId, DateOnly Day, long PromptTokens, long CompletionTokens)> TokenAdds { get; } = [];
 
     public bool FailTokenAdds { get; set; }
 
     public Task<AiUsageConsumeResult> TryConsumeQuestionAsync(
+        Guid workspaceId,
         Guid userId,
         DateOnly day,
         int dailyLimit,
@@ -411,6 +417,7 @@ internal sealed class FakeAiUsageRepository : IAiUsageRepository
         CancellationToken cancellationToken)
     {
         ConsumeCalls++;
+        LastWorkspaceId = workspaceId;
         LastUserId = userId;
         LastDay = day;
         if (QuestionCount >= dailyLimit)
@@ -423,6 +430,7 @@ internal sealed class FakeAiUsageRepository : IAiUsageRepository
     }
 
     public Task AddTokensAsync(
+        Guid workspaceId,
         Guid userId,
         DateOnly day,
         long promptTokens,
@@ -435,7 +443,7 @@ internal sealed class FakeAiUsageRepository : IAiUsageRepository
             throw new InvalidOperationException("token increment failed");
         }
 
-        TokenAdds.Add((userId, day, promptTokens, completionTokens));
+        TokenAdds.Add((workspaceId, userId, day, promptTokens, completionTokens));
         return Task.CompletedTask;
     }
 }

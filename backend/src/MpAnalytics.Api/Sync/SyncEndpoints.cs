@@ -1,6 +1,8 @@
+using MpAnalytics.Api.Workspaces;
 using MpAnalytics.Contracts.Sync;
 using MpAnalytics.Core.Accounts;
 using MpAnalytics.Core.Sync;
+using MpAnalytics.Core.Workspaces;
 
 namespace MpAnalytics.Api.Sync;
 
@@ -11,6 +13,7 @@ public static partial class SyncEndpoints
         var sync = group.MapGroup("/sync").RequireAuthorization();
 
         sync.MapPost("/", StartSyncAsync)
+            .RequireWorkspaceRole(WorkspaceRole.Editor)
             .WithName("StartSync")
             .WithTags("Sync");
         sync.MapGet("/status", GetStatusAsync)
@@ -24,11 +27,20 @@ public static partial class SyncEndpoints
         SyncRequest? request,
         IEnumerable<ISyncRunner> runners,
         SyncRunDispatcher queue,
+        IWorkspaceContext workspaceContext,
         ISyncRunRepository syncRunRepository,
         TimeProvider timeProvider,
         ILogger<SyncLogCategory> logger,
         CancellationToken cancellationToken)
     {
+        if (!workspaceContext.IsScoped || workspaceContext.WorkspaceId is not { } workspaceId)
+        {
+            return Results.Problem(
+                statusCode: StatusCodes.Status400BadRequest,
+                title: "Не указано рабочее пространство",
+                extensions: new Dictionary<string, object?> { ["code"] = "workspace_required" });
+        }
+
         if (!SyncResponseMapper.TryParseType(request?.Type, out var type))
         {
             return Results.Problem(
@@ -66,7 +78,7 @@ public static partial class SyncEndpoints
                     extensions: extensions);
             default:
                 var run = startResult.Run!;
-                if (!queue.TryEnqueue(run.Id, marketplace))
+                if (!queue.TryEnqueue(run.Id, marketplace, workspaceId))
                 {
                     LogQueueUnavailable(logger, run.Id);
                     await TryFailQueuedRunAsync(

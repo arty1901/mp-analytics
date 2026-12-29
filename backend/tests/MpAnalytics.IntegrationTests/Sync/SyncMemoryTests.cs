@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using MpAnalytics.Core.Accounts;
 using MpAnalytics.Core.Sync;
+using MpAnalytics.Core.Workspaces;
 using MpAnalytics.Infrastructure.Persistence;
 using MpAnalytics.IntegrationTests.Wb;
 
@@ -21,9 +22,12 @@ public sealed class SyncMemoryTests(ApiFactory factory)
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var workspaceId = await TestWorkspaces.GetDevWorkspaceIdAsync(factory);
+            scope.ServiceProvider.GetRequiredService<IWorkspaceContext>().EnterSystem(workspaceId);
             var accountId = await db.Accounts
                 .AsNoTracking()
-                .Where(account => account.Marketplace == Marketplace.Wb
+                .Where(account => account.WorkspaceId == workspaceId
+                    && account.Marketplace == Marketplace.Wb
                     && account.Name == Account.DefaultName)
                 .Select(account => account.Id)
                 .SingleAsync();
@@ -72,6 +76,8 @@ public sealed class SyncMemoryTests(ApiFactory factory)
     private async Task EnsureRunNotRunningAsync(Guid runId)
     {
         await using var scope = factory.Services.CreateAsyncScope();
+        var workspaceId = await TestWorkspaces.GetDevWorkspaceIdAsync(factory);
+        scope.ServiceProvider.GetRequiredService<IWorkspaceContext>().EnterSystem(workspaceId);
         var repository = scope.ServiceProvider.GetRequiredService<ISyncRunRepository>();
         var run = await repository.GetAsync(runId, CancellationToken.None);
         if (run is { Status: SyncRunStatus.Running })

@@ -11,6 +11,7 @@ public static class TelegramServiceCollectionExtensions
     public static IServiceCollection AddTelegramBot(this IServiceCollection services)
     {
         services.AddSingleton<ITelegramMessenger, TelegramBotMessenger>();
+        services.AddSingleton<TelegramWorkspaceSelectionStore>();
         services.AddScoped<TelegramBotService>();
         services.AddScoped(sp => new ReportDeliveryService(
             sp.GetRequiredService<IReportJobRepository>(),

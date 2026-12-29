@@ -112,6 +112,44 @@ public sealed class S3FileStorage : IFileStorage, IDisposable
         }
     }
 
+    public async Task DeletePrefixAsync(string prefix, CancellationToken cancellationToken)
+    {
+        try
+        {
+            while (true)
+            {
+                var response = await client.ListObjectsV2Async(
+                    new ListObjectsV2Request
+                    {
+                        BucketName = options.Bucket,
+                        Prefix = prefix,
+                    },
+                    cancellationToken);
+                var keys = response.S3Objects?.Select(item => item.Key).ToList() ?? [];
+                if (keys.Count == 0)
+                {
+                    break;
+                }
+
+                var deleteResponse = await client.DeleteObjectsAsync(
+                    new DeleteObjectsRequest
+                    {
+                        BucketName = options.Bucket,
+                        Objects = keys.Select(key => new KeyVersion { Key = key }).ToList(),
+                    },
+                    cancellationToken);
+                if (deleteResponse.DeleteErrors is { Count: > 0 })
+                {
+                    throw new StorageException("File storage prefix delete returned object errors.");
+                }
+            }
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            throw new StorageException("File storage prefix delete failed.", exception);
+        }
+    }
+
     public string GetPresignedDownloadUrl(string key, TimeSpan ttl)
     {
         try

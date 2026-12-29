@@ -1,9 +1,12 @@
 using Microsoft.EntityFrameworkCore;
 using MpAnalytics.Core.Costs;
+using MpAnalytics.Core.Workspaces;
 
 namespace MpAnalytics.Infrastructure.Persistence;
 
-public sealed class CostHistoryRepository(AppDbContext dbContext) : ICostHistoryRepository
+public sealed class CostHistoryRepository(
+    AppDbContext dbContext,
+    IWorkspaceContext workspaceContext) : ICostHistoryRepository
 {
     public Task<CostHistory?> FindAsync(
         string sku,
@@ -26,17 +29,21 @@ public sealed class CostHistoryRepository(AppDbContext dbContext) : ICostHistory
     public async Task<IReadOnlyList<CostHistory>> GetEffectiveAsync(
         DateOnly onDate,
         CancellationToken cancellationToken)
-        => await dbContext.CostHistories
+    {
+        var workspaceId = workspaceContext.IsScoped ? workspaceContext.WorkspaceId : null;
+        return await dbContext.CostHistories
             .FromSqlInterpolated($"""
                 SELECT DISTINCT ON (sku)
                     id, sku, cost, packaging_cost, other_costs, effective_from,
-                    note, created_by, created_at, updated_at
+                    note, created_by, created_at, updated_at, workspace_id
                 FROM cost_history
                 WHERE effective_from <= {onDate}
+                  AND ({workspaceId}::uuid IS NULL OR workspace_id = {workspaceId})
                 ORDER BY sku, effective_from DESC, COALESCE(updated_at, created_at) DESC
                 """)
             .AsNoTracking()
             .ToListAsync(cancellationToken);
+    }
 
     public async Task<IReadOnlyList<CostHistory>> GetBySkusAsync(
         IReadOnlyCollection<string> skus,

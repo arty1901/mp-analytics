@@ -91,6 +91,94 @@ public sealed class ProductionSecretValidationTests
     }
 
     [Fact]
+    public void AddIntegrations_ProductionWithPlaceholderInKeyRing_Rejects()
+    {
+        var configuration = BuildIntegrationsConfiguration(
+            TestConfiguration.TokenEncryptionKey,
+            new Dictionary<string, string?>
+            {
+                ["Security:ActiveKeyId"] = "k1",
+                ["Security:KeyEncryptionKeys:k1"] = "bXAtYW5hbHl0aWNzLWRldi1vbmx5LTMyYnl0ZS1rZXk=",
+            });
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddIntegrations(configuration, isProduction: true);
+        using var provider = services.BuildServiceProvider();
+
+        var exception = Assert.Throws<OptionsValidationException>(() =>
+            provider.GetRequiredService<IOptions<SecurityOptions>>().Value);
+
+        Assert.Contains("development placeholder", exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void AddIntegrations_KeyRingWithInvalidKeyId_Rejects()
+    {
+        var configuration = BuildIntegrationsConfiguration(
+            TestConfiguration.TokenEncryptionKey,
+            new Dictionary<string, string?>
+            {
+                ["Security:ActiveKeyId"] = "bad id!",
+                ["Security:KeyEncryptionKeys:bad id!"] = TestConfiguration.TokenEncryptionKey,
+            });
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddIntegrations(configuration, isProduction: false);
+        using var provider = services.BuildServiceProvider();
+
+        var exception = Assert.Throws<OptionsValidationException>(() =>
+            provider.GetRequiredService<IOptions<SecurityOptions>>().Value);
+
+        Assert.Contains("Security:KeyEncryptionKeys", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AddIntegrations_KeyRingWithoutActiveKey_Rejects()
+    {
+        var configuration = BuildIntegrationsConfiguration(
+            TestConfiguration.TokenEncryptionKey,
+            new Dictionary<string, string?>
+            {
+                ["Security:ActiveKeyId"] = "missing",
+                ["Security:KeyEncryptionKeys:k1"] = TestConfiguration.TokenEncryptionKey,
+            });
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddIntegrations(configuration, isProduction: false);
+        using var provider = services.BuildServiceProvider();
+
+        var exception = Assert.Throws<OptionsValidationException>(() =>
+            provider.GetRequiredService<IOptions<SecurityOptions>>().Value);
+
+        Assert.Contains("Security:ActiveKeyId", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AddIntegrations_ValidKeyRing_ResolvesActiveKey()
+    {
+        var configuration = BuildIntegrationsConfiguration(
+            TestConfiguration.TokenEncryptionKey,
+            new Dictionary<string, string?>
+            {
+                ["Security:ActiveKeyId"] = "k2",
+                ["Security:KeyEncryptionKeys:k1"] = TestConfiguration.TokenEncryptionKey,
+                ["Security:KeyEncryptionKeys:k2"] = "aW50ZWdyYXRpb24tdGVzdC1rZXktbnVtLXR3by0zMmI=",
+            });
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddIntegrations(configuration, isProduction: false);
+        using var provider = services.BuildServiceProvider();
+
+        var options = provider.GetRequiredService<IOptions<SecurityOptions>>().Value;
+        var keyProvider = provider.GetRequiredService<IKeyEncryptionKeyProvider>();
+
+        Assert.Equal(2, options.ResolveKeys().Count);
+        Assert.Equal("k2", keyProvider.ActiveKeyId);
+        Assert.True(keyProvider.TryGetKey("k1", out _));
+        Assert.True(keyProvider.TryGetKey("k2", out _));
+    }
+
+    [Fact]
     public void AddStorage_ProductionWithDevelopmentSecretKey_Rejects()
     {
         var configuration = new ConfigurationBuilder()
@@ -310,11 +398,125 @@ public sealed class ProductionSecretValidationTests
         Assert.Contains("Ai:BaseUrl", exception.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("00:04:00")]
+    [InlineData("00:31:00")]
+    public void AddAppAuth_LifetimeOutsideAllowedRange_Rejects(string lifetime)
+    {
+        var configuration = BuildAuthConfiguration(new Dictionary<string, string?>
+        {
+            ["Telegram:BotToken"] = "123456789:production-like-token-0123456789",
+            ["Telegram:WebhookSecret"] = "production-webhook-secret-0123456789",
+            ["Jwt:SigningKey"] = TestConfiguration.SigningKey,
+            ["Jwt:Lifetime"] = lifetime,
+        });
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddAppAuth(configuration, isDevelopment: false);
+        using var provider = services.BuildServiceProvider();
+
+        var exception = Assert.Throws<OptionsValidationException>(() =>
+            provider.GetRequiredService<IOptions<JwtOptions>>().Value);
+
+        Assert.Contains("Jwt:Lifetime", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AddAppAuth_ProductionWithPlaceholderInKeyRing_Rejects()
+    {
+        var configuration = BuildAuthConfiguration(new Dictionary<string, string?>
+        {
+            ["Telegram:BotToken"] = "123456789:production-like-token-0123456789",
+            ["Telegram:WebhookSecret"] = "production-webhook-secret-0123456789",
+            ["Jwt:ActiveKeyId"] = "k1",
+            ["Jwt:SigningKeys:k1"] = "dev-only-jwt-signing-key-change-me-0123456789",
+        });
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddAppAuth(configuration, isDevelopment: false);
+        using var provider = services.BuildServiceProvider();
+
+        var exception = Assert.Throws<OptionsValidationException>(() =>
+            provider.GetRequiredService<IOptions<JwtOptions>>().Value);
+
+        Assert.Contains("Jwt:SigningKeys:k1", exception.Message, StringComparison.Ordinal);
+        Assert.Contains(
+            "development placeholder",
+            exception.Message,
+            StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void AddAppAuth_KeyRingWithShortKey_Rejects()
+    {
+        var configuration = BuildAuthConfiguration(new Dictionary<string, string?>
+        {
+            ["Telegram:BotToken"] = "123456789:production-like-token-0123456789",
+            ["Telegram:WebhookSecret"] = "production-webhook-secret-0123456789",
+            ["Jwt:ActiveKeyId"] = "k1",
+            ["Jwt:SigningKeys:k1"] = "too-short",
+        });
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddAppAuth(configuration, isDevelopment: false);
+        using var provider = services.BuildServiceProvider();
+
+        var exception = Assert.Throws<OptionsValidationException>(() =>
+            provider.GetRequiredService<IOptions<JwtOptions>>().Value);
+
+        Assert.Contains("Jwt:SigningKeys:k1", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("32 bytes", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AddAppAuth_KeyRingWithoutActiveKey_Rejects()
+    {
+        var configuration = BuildAuthConfiguration(new Dictionary<string, string?>
+        {
+            ["Telegram:BotToken"] = "123456789:production-like-token-0123456789",
+            ["Telegram:WebhookSecret"] = "production-webhook-secret-0123456789",
+            ["Jwt:ActiveKeyId"] = "missing",
+            ["Jwt:SigningKeys:k1"] = TestConfiguration.SigningKey,
+        });
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddAppAuth(configuration, isDevelopment: false);
+        using var provider = services.BuildServiceProvider();
+
+        var exception = Assert.Throws<OptionsValidationException>(() =>
+            provider.GetRequiredService<IOptions<JwtOptions>>().Value);
+
+        Assert.Contains("Jwt:ActiveKeyId", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AddAppAuth_ValidKeyRing_Accepts()
+    {
+        var configuration = BuildAuthConfiguration(new Dictionary<string, string?>
+        {
+            ["Telegram:BotToken"] = "123456789:production-like-token-0123456789",
+            ["Telegram:WebhookSecret"] = "production-webhook-secret-0123456789",
+            ["Jwt:ActiveKeyId"] = "k2",
+            ["Jwt:SigningKeys:k1"] = TestConfiguration.SigningKey,
+            ["Jwt:SigningKeys:k2"] = "integration-test-signing-key-2-0123456789abcdef",
+        });
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddAppAuth(configuration, isDevelopment: false);
+        using var provider = services.BuildServiceProvider();
+
+        var options = provider.GetRequiredService<IOptions<JwtOptions>>().Value;
+
+        Assert.Equal("k2", options.ResolveActiveKeyId());
+        Assert.Equal(2, options.ResolveSigningKeys().Count);
+        Assert.Equal(TimeSpan.FromMinutes(15), options.Lifetime);
+    }
+
     private static IConfiguration BuildAuthConfiguration(Dictionary<string, string?> values)
     {
         values.TryAdd("Jwt:Issuer", "mp-analytics");
         values.TryAdd("Jwt:Audience", "mp-analytics-api");
-        values.TryAdd("Jwt:Lifetime", "01:00:00");
+        values.TryAdd("Jwt:Lifetime", "00:15:00");
         values.TryAdd("Dev:AllowlistUsername", "dev");
         return new ConfigurationBuilder().AddInMemoryCollection(values).Build();
     }

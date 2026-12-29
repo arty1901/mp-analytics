@@ -37,7 +37,8 @@ public sealed class AlertEndpointsTests(ApiFactory factory)
     [Fact]
     public async Task AlertRules_Crud_ValidatesAndPersistsRules()
     {
-        await Bot.BotTestApi.AddAllowedUserAsync(factory, 123456789L);
+        var recipient = await Bot.BotTestApi.AddAllowedUserAsync(factory, 123456789L);
+        await TestWorkspaces.AddAllowedUserToDevWorkspaceAsync(factory, recipient.Id);
         using var client = await OzonTestApi.CreateAuthorizedClientAsync(factory);
         var devUserId = await GetDevUserIdAsync(client);
 
@@ -97,7 +98,7 @@ public sealed class AlertEndpointsTests(ApiFactory factory)
         await AssertProblemAsync(
             unknownRecipient,
             HttpStatusCode.BadRequest,
-            "Получатель не найден среди активных пользователей allowlist");
+            "Получатель не найден среди активных участников рабочего пространства");
 
         using var createResponse = await client.PostAsJsonAsync(
             "/api/v1/alerts/rules",
@@ -350,7 +351,11 @@ public sealed class AlertEndpointsTests(ApiFactory factory)
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var now = DateTimeOffset.UtcNow;
-        var account = Account.Create(Marketplace.Ozon, $"alert-ozon-{suffix}", now);
+        var account = Account.Create(
+            Marketplace.Ozon,
+            $"alert-ozon-{suffix}",
+            now,
+            workspaceId: await TestWorkspaces.GetDevWorkspaceIdAsync(factory));
         db.Accounts.Add(account);
         var product = Product.Create(
             account.Id,
