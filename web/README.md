@@ -1,59 +1,82 @@
-# MpAnalyticsWeb
+# MP Analytics — веб-приложение (Telegram Mini App)
 
-This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 22.3.2.
+Angular 22 Mini App для аналитики продавца на Wildberries и Ozon. Полное
+описание системы, возможностей и запуск всего стека — в
+[корневом README](../README.md).
 
-## Development server
+## Что внутри
 
-To start a local development server, run:
+- «Сводка», хаб из девяти дашбордов, «Отчёты», «Настройки», себестоимость
+  (`/costs`) и ИИ-чат;
+- адаптивная вёрстка: мобильная и планшетная раскладка с нижней навигацией,
+  широкоэкранная — с боковой навигацией (`≥1024px`);
+- тема Telegram (`--tg-theme-*`, `themeChanged`), `BackButton`, safe area,
+  deep-link через `start_param`;
+- дизайн-система аналитических данных: трёхслойные токены
+  (`design-tokens.json` → `src/design-tokens.css`), светлая/тёмная тема,
+  единые KPI, таблицы, статусы, алерты и графики
+  ([docs/design-system.md](../docs/design-system.md));
+- dev-вход вне Telegram через `POST /api/v1/auth/dev` в development-сборке;
+  production-сборка сохраняет строгую проверку `initData` и заглушку вне
+  Telegram.
 
-```bash
-ng serve
-```
+## Требования
 
-Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
+- Node.js 24.15+ (см. `.nvmrc` в корне);
+- npm;
+- для полного стека — Docker Engine/Desktop с Docker Compose.
 
-## Code scaffolding
+## Запуск
 
-Angular CLI includes powerful code scaffolding tools. To generate a new component, run:
-
-```bash
-ng generate component component-name
-```
-
-For a complete list of available schematics (such as `components`, `directives`, or `pipes`), run:
-
-```bash
-ng generate --help
-```
-
-## Building
-
-To build the project run:
-
-```bash
-ng build
-```
-
-This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed.
-
-## Running unit tests
-
-To execute unit tests with the [Vitest](https://vitest.dev/) test runner, use the following command:
+Рекомендуемый способ — поднять весь стек из корня репозитория:
 
 ```bash
-ng test
+./scripts/dev-up.sh
+./scripts/seed-demo.sh   # опционально: демо-данные WB/Ozon за 30 дней
 ```
 
-## Running end-to-end tests
+Приложение откроется на `http://localhost:4200`, API — на
+`http://localhost:5080`. В development-сборке полный интерфейс открывается
+вне Telegram автоматически.
 
-For end-to-end (e2e) testing, run:
+Ручной запуск только фронтенда (API должен работать на
+`http://localhost:5080`):
 
 ```bash
-ng e2e
+npm ci
+npm start
 ```
 
-Angular CLI does not come with an end-to-end testing framework by default. You can choose one that suits your needs.
+Dev-сервер доступен на `http://localhost:4200`; запросы `/api` и `/health`
+проксируются на API через `proxy.conf.json`.
 
-## Additional Resources
+## Сборка и проверки
 
-For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.
+```bash
+npm run tokens:generate   # обновить src/design-tokens.css из design-tokens.json
+npm run lint
+npm run format:check
+npm test -- --watch=false
+npm run build
+```
+
+Production-сборка использует `environment.production.ts` (`devAuth: false`),
+строгую проверку Telegram `initData` и заглушку вне Telegram.
+
+## Структура
+
+```
+src/app/
+  layout/shell/      shell, адаптивная навигация, BackButton
+  features/          summary, dashboards, reports, settings, costs, ai
+  shared/            переиспользуемые компоненты и пайпы
+  core/              auth, API-сервисы, Telegram, тема
+src/design-tokens.css  сгенерированные CSS-переменные токенов
+src/styles.scss        глобальные аналитические компоненты
+design-tokens.json     primitive → semantic → component (источник правды)
+scripts/               generate-tokens.cjs (npm run tokens:generate)
+```
+
+Дизайн-система — [docs/design-system.md](../docs/design-system.md),
+спецификация — [docs/PLAN.md](../docs/PLAN.md), архитектурные решения —
+[docs/adr/](../docs/adr/).

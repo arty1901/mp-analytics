@@ -153,13 +153,14 @@ describe('SettingsPage alerts', () => {
     expect(text).toContain('Контроль OOS');
     expect(text).toContain('OOS (нет в наличии)');
     expect(text).toContain('OOS-дней ≥ 1 дн.');
+    expect(text).toContain('Порог (дн.): OOS-дней ≥');
     expect(text).toContain('период наблюдения 7 дн.');
     expect(text).toContain('интервал между повторами 60 мин.');
     expect(ruleSwitch.getAttribute('role')).toBe('switch');
     expect(ruleSwitch.getAttribute('aria-checked')).toBe('true');
     expect(ruleSwitch.getAttribute('aria-label')).toContain('Выключить правило');
     expect(text).toContain('Цена ниже порога');
-    expect(text).toContain('Внимание');
+    expect(text).toContain('Предупреждение');
     expect(text).toContain('Критично');
     expect(text).toContain('Не доставлен: Telegram недоступен');
     expect(text).toContain('Доставлен 27.12.2026 13:00');

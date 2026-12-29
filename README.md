@@ -6,6 +6,34 @@ Telegram-бот и Telegram Mini App для аналитики продавца 
 Спецификация — [docs/PLAN.md](docs/PLAN.md). Значимые решения —
 [docs/adr/](docs/adr/), планы задач — [docs/tasks/](docs/tasks/).
 
+## Возможности
+
+- **Единая аналитика Wildberries и Ozon** — подключение аккаунтов с
+  шифрованным хранением токенов, синхронизация каталога, цен, остатков,
+  заказов, продаж, рекламы, финансов, воронки, отзывов, поисковых запросов,
+  поставок и цен конкурентов в ручном и фоновом режимах; mock-режим для
+  локального запуска без реальных ключей.
+- **Дашборды** — «Сводка» с P&L и сравнением периодов и хаб из девяти
+  дашбордов: ассортимент (ABC/XYZ, dead stock, новинки), стоки (days of
+  cover, OOS), реклама (CTR/CPC/ДРР/ROAS), воронка, отзывы и вопросы, поиск,
+  финансы (contribution margin и сверка), поставки, цены и конкуренты;
+  фильтры, графики, сортировка, drill-down и экспорт.
+- **Отчёты XLSX** — 10 типов отчётов, асинхронная генерация, хранение в
+  S3-совместимом хранилище с presigned-ссылками, история, скачивание в Mini
+  App, доставка через Telegram-бота и дайджесты по расписанию.
+- **ИИ-ассистент** — DeepSeek через `IChatClient` (и детерминированный mock),
+  tool calling по детерминированному слою метрик, контекст экрана, дневной
+  лимит, кэш и fallback; числа считает Core, а не LLM.
+- **Алерты и себестоимость** — девять типов правил с кулдауном, доставкой в
+  Telegram и журналом; импорт COGS из XLSX/CSV/1С и ручная история по SKU.
+- **Telegram-бот и Mini App** — команды `/start`, `/summary`, `/report`,
+  `/ask`, `/alerts`, `/sync`, `/settings`, `/costs` и свободный текст для ИИ;
+  Mini App на Angular 22 с мобильной и широкоэкранной адаптивной вёрсткой,
+  темой Telegram, `BackButton`, deep-link и dev-входом вне Telegram.
+- **Эксплуатация** — аудит действий, health-check, OpenAPI, rate limiting,
+  security headers/CSP, production Compose с Caddy TLS, резервное копирование
+  и восстановление, нагрузочная проверка, CI/CodeQL/Dependabot.
+
 ## Текущее состояние
 
 Спринт 0: монорепозиторий, локальный стенд (PostgreSQL + S3), скелет .NET 10
@@ -145,6 +173,14 @@ limiter'ов, golden-числа AI-eval; ужесточены forwarded headers,
 таблицы с `aria-sort`, скачивание XLSX через Telegram `openLink`, защита от
 запоздавшего 401 и контрастные токены.
 
+После релиза v1.0 (ADR 0014–0018): в Development вне Telegram автоматически
+открывается полный интерфейс через `/api/v1/auth/dev` (ADR 0016); пройден
+UI/UX-аудит доступности, тёмного контраста и мобильной вёрстки; добавлена
+широкоэкранная адаптивная компоновка Mini App с боковой навигацией и
+двухколоночными экранами (ADR 0017); внедрена дизайн-система аналитических
+экранов с трёхслойными токенами, светлой/тёмной темой, Telegram-переменными
+и документацией [docs/design-system.md](docs/design-system.md) (ADR 0018).
+
 ## Стек
 
 | Слой | Технологии |
@@ -161,6 +197,7 @@ limiter'ов, golden-числа AI-eval; ужесточены forwarded headers,
 ```
 docs/
   PLAN.md               спецификация (источник правды)
+  design-system.md      дизайн-система аналитических экранов
   adr/                  архитектурные решения
   tasks/                планы задач и спринтов
 backend/
@@ -174,6 +211,9 @@ backend/
   tests/MpAnalytics.UnitTests/
   tests/MpAnalytics.IntegrationTests/
 web/                              Angular 22 Mini App
+  design-tokens.json              primitive → semantic → component токены
+  src/design-tokens.css           сгенерированные CSS-переменные
+  scripts/generate-tokens.cjs     генератор (npm run tokens:generate)
   Dockerfile                      многоступенчатая сборка Angular → nginx
   nginx.conf                      статика, CSP/headers, proxy /api, /health,
                                   /openapi, /telegram/webhook
@@ -819,6 +859,7 @@ docker compose build
 - [deploy/runbook.md](deploy/runbook.md) — production-деплой, бэкапы и эксплуатация;
 - [docs/metrics.md](docs/metrics.md) — реестр метрик, правила дашбордов, COGS и алертов;
 - [docs/ai.md](docs/ai.md) — ИИ-слой: инструменты, guardrails, конфиг и eval;
-- [docs/adr/](docs/adr/) — принятые архитектурные решения (0001–0016);
+- [docs/design-system.md](docs/design-system.md) — дизайн-система: токены, компоненты, темы, доступность;
+- [docs/adr/](docs/adr/) — принятые архитектурные решения (0001–0018);
 - [AGENTS.md](AGENTS.md) — правила работы для AI-агентов;
 - [CHANGELOG.md](CHANGELOG.md) — история изменений.

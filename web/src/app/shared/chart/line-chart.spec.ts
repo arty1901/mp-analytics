@@ -226,6 +226,13 @@ describe('LineChart', () => {
     expect(
       resolveSeriesColor('#2563eb', (name) => (name === '--app-chart-blue' ? '#60a5fa' : null)),
     ).toBe('#60a5fa');
+    expect(
+      resolveSeriesColor(
+        '#2563eb',
+        (name) => (name === '--app-chart-blue' ? 'light-dark(#2563eb, #60a5fa)' : null),
+        (name) => (name === '--app-chart-blue' ? '#60a5fa' : null),
+      ),
+    ).toBe('#60a5fa');
     expect(resolveSeriesColor('#2563eb', () => null)).toBe('#2563eb');
     expect(resolveSeriesColor('#123456', () => '#ffffff')).toBe('#123456');
   });

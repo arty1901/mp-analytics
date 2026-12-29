@@ -145,7 +145,7 @@ describe('StocksPage', () => {
     expect(text).toContain('12,50 ед.');
     expect(text).toContain('18');
     expect(text).toContain('28.12.2026 13:05');
-    expect(text).toContain('COGS неполная — 3 ед. без себестоимости');
+    expect(text).toContain('Себестоимость указана не для всех SKU: 3 ед. без себестоимости');
     expect(text).toContain('TSH-BASIC-01');
     expect(text).toContain('Коледино: 20; Казань: 5');
     expect(text).toContain('12,50');

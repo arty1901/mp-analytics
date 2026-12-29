@@ -297,4 +297,80 @@ describe('ChartFactory', () => {
     expect(options.scales.y.ticks.callback(1_500_000)).toBe('1,5\u00A0млн\u00A0₽');
     expect(instance.update).toHaveBeenCalledTimes(1);
   });
+
+  it('passes fill and borderDash options through to line datasets', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: CHART_CONSTRUCTOR, useValue: FakeChart }],
+    });
+    const factory = TestBed.inject(ChartFactory);
+    const chart = factory.create(document.createElement('canvas'), {
+      labels: ['27.12'],
+      datasets: [
+        { label: 'Текущий', data: [100], color: '#2563eb', fill: true },
+        { label: 'Прошлый', data: [80], color: '#64748b', borderDash: [6, 4] },
+      ],
+    });
+    const instance = FakeChart.instances[0]!;
+
+    expect(instance.config.data.datasets[0]).toMatchObject({ fill: true });
+    expect(instance.config.data.datasets[1]).toMatchObject({ borderDash: [6, 4] });
+    expect(instance.config.data.datasets[1]).toMatchObject({ fill: false });
+    chart.destroy();
+  });
+
+  it('builds vertical, horizontal and stacked bar configurations', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: CHART_CONSTRUCTOR, useValue: FakeChart }],
+    });
+    const factory = TestBed.inject(ChartFactory);
+    const datasets: LineChartDatasetInput[] = [
+      { label: 'WB', data: [100, 200], color: '#2563eb' },
+      { label: 'Ozon', data: [50, 70], color: '#047857' },
+    ];
+    const chart = factory.createBar(document.createElement('canvas'), {
+      labels: ['Одежда', 'Обувь'],
+      datasets,
+      theme: LIGHT_THEME,
+    });
+    const instance = FakeChart.instances[0]!;
+    expect(instance.config.type).toBe('bar');
+    expect(instance.config.data.datasets[0]).toMatchObject({
+      label: 'WB',
+      data: [100, 200],
+      backgroundColor: '#2563eb',
+    });
+    const options = instance.config.options as unknown as {
+      indexAxis: string;
+      scales: Record<string, { stacked?: boolean; ticks?: { callback?(v: number): string } }>;
+      plugins: ChartOptionsShape['plugins'] & { legend: { display: boolean } };
+    };
+    expect(options.indexAxis).toBe('x');
+    expect(options.scales['x'].stacked).toBeUndefined();
+    expect(options.scales['y'].ticks?.callback?.(1500)).toBe('1,5\u00A0тыс.\u00A0₽');
+    expect(
+      options.plugins.tooltip.callbacks.label({
+        dataset: { label: 'WB', format: 'money' },
+        parsed: { y: 1234.5 },
+      }),
+    ).toBe('WB: 1\u00A0234,50\u00A0₽');
+
+    chart.setData(['Одежда'], [{ label: 'WB', data: [300], color: '#2563eb' }], LIGHT_THEME);
+    expect(instance.update).toHaveBeenCalledTimes(1);
+
+    const horizontal = factory.createBar(document.createElement('canvas'), {
+      labels: ['Одежда'],
+      datasets: [{ label: 'WB', data: [100], color: '#2563eb' }],
+      horizontal: true,
+      stacked: true,
+    });
+    const horizontalOptions = FakeChart.instances[1]!.config.options as unknown as {
+      indexAxis: string;
+      scales: Record<string, { stacked?: boolean }>;
+    };
+    expect(horizontalOptions.indexAxis).toBe('y');
+    expect(horizontalOptions.scales['x'].stacked).toBe(true);
+    expect(horizontalOptions.scales['y'].stacked).toBe(true);
+    horizontal.destroy();
+    chart.destroy();
+  });
 });

@@ -19,6 +19,7 @@
       <span>С</span>
       <input
         type="date"
+        aria-label="Дата начала"
         [value]="period().from"
         [attr.max]="maxDate()"
         [attr.aria-invalid]="!valid()"
@@ -31,6 +32,7 @@
       <span>По</span>
       <input
         type="date"
+        aria-label="Дата окончания"
         [value]="period().to"
         [attr.max]="maxDate()"
         [attr.aria-invalid]="!valid()"

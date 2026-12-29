@@ -3,7 +3,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { vi } from 'vitest';
 import { routes } from './app.routes';
@@ -50,6 +50,51 @@ describe('App routes', () => {
   afterEach(() => {
     delete window.Telegram;
     http.verify();
+  });
+
+  it('exposes canonical workspace routes and redirects legacy URLs', async () => {
+    const router = TestBed.inject(Router);
+    const shell = routes.find((route) => route.path === '');
+    const paths = (shell?.children ?? []).map((route) => route.path);
+    expect(paths).toEqual(
+      expect.arrayContaining([
+        'overview',
+        'analytics',
+        'analytics/assortment',
+        'analytics/stocks',
+        'analytics/ads',
+        'analytics/funnel',
+        'analytics/reviews',
+        'analytics/search',
+        'analytics/finance',
+        'analytics/supplies',
+        'analytics/prices',
+        'explorer',
+        'views',
+        'reports',
+        'costs',
+        'ai',
+        'settings',
+      ]),
+    );
+
+    const redirects: [string, string][] = [
+      ['/summary', '/overview'],
+      ['/dashboards', '/analytics'],
+      ['/assortment', '/analytics/assortment'],
+      ['/stocks', '/analytics/stocks'],
+      ['/ads', '/analytics/ads'],
+      ['/dashboards/funnel', '/analytics/funnel'],
+      ['/dashboards/reviews', '/analytics/reviews'],
+      ['/dashboards/search', '/analytics/search'],
+      ['/dashboards/finance', '/analytics/finance'],
+      ['/dashboards/supplies', '/analytics/supplies'],
+      ['/dashboards/prices', '/analytics/prices'],
+    ];
+    for (const [from, to] of redirects) {
+      await router.navigateByUrl(from);
+      expect(router.url).toBe(to);
+    }
   });
 
   it('restores report filters from a deep link through the real app routes', async () => {

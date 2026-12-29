@@ -1,21 +1,338 @@
-<div class="shell">
+<div class="shell" [class.sidebar-collapsed]="sidebarCollapsed()">
   <a class="skip-link" href="#main-content">Перейти к содержимому</a>
-  <header class="shell-header">
-    <span class="shell-brand">MP Analytics</span>
-    @if (username()) {
-      <span class="shell-user">{{ username() }}</span>
-    }
+
+  <header class="shell-topbar">
+    <div class="topbar-left">
+      <button
+        type="button"
+        class="mobile-menu-button"
+        aria-label="Открыть меню"
+        aria-haspopup="dialog"
+        [attr.aria-expanded]="mobileMenuOpen()"
+        (click)="openMobileMenu()"
+      >
+        <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path [attr.d]="iconPaths.menu" />
+        </svg>
+      </button>
+      <nav class="breadcrumbs" aria-label="Хлебные крошки">
+        <ol>
+          @for (crumb of breadcrumbs(); track crumb.label; let last = $last) {
+            <li>
+              @if (crumb.link && !last) {
+                <a [routerLink]="crumb.link">{{ crumb.label }}</a>
+              } @else {
+                <span [attr.aria-current]="last ? 'page' : null">{{ crumb.label }}</span>
+              }
+            </li>
+          }
+        </ol>
+      </nav>
+    </div>
+
+    <div class="topbar-actions">
+      <button
+        type="button"
+        class="topbar-search"
+        aria-label="Глобальный поиск (Ctrl+K)"
+        (click)="openCommandPalette()"
+      >
+        <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path [attr.d]="iconPaths.search" />
+        </svg>
+        <span class="topbar-search-label">Поиск</span>
+        <kbd class="topbar-kbd">Ctrl K</kbd>
+      </button>
+
+      <div class="topbar-menu-wrap">
+        <button
+          type="button"
+          class="workspace-button"
+          aria-label="Рабочее пространство: MP Analytics"
+          aria-haspopup="menu"
+          [attr.aria-expanded]="workspaceMenuOpen()"
+          (click)="toggleWorkspaceMenu()"
+        >
+          <span class="workspace-mark" aria-hidden="true">MP</span>
+          <span class="workspace-name">MP Analytics</span>
+          @if (username()) {
+            <span class="shell-user">{{ username() }}</span>
+          }
+          <svg class="nav-icon nav-icon-small" viewBox="0 0 24 24" aria-hidden="true">
+            <path [attr.d]="iconPaths.chevron" />
+          </svg>
+        </button>
+        @if (workspaceMenuOpen()) {
+          <div class="topbar-popover workspace-menu" role="menu" aria-label="Рабочее пространство">
+            <p class="popover-title">Рабочее пространство</p>
+            <p class="popover-muted">MP Analytics</p>
+            @if (username()) {
+              <p class="popover-muted">Пользователь: {{ username() }}</p>
+            }
+            <a
+              class="popover-link"
+              role="menuitem"
+              routerLink="/settings"
+              [queryParams]="{ section: 'workspace' }"
+              (click)="workspaceMenuOpen.set(false)"
+              >Настройки рабочего пространства</a
+            >
+          </div>
+        }
+      </div>
+
+      <div class="topbar-menu-wrap">
+        <button
+          type="button"
+          class="notifications-button icon-button"
+          aria-label="Уведомления"
+          aria-haspopup="dialog"
+          [attr.aria-expanded]="notificationsOpen()"
+          (click)="toggleNotifications()"
+        >
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path [attr.d]="iconPaths.bell" />
+          </svg>
+        </button>
+        @if (notificationsOpen()) {
+          <app-notifications-panel (closed)="closeNotifications()" />
+        }
+      </div>
+
+      <div class="topbar-menu-wrap">
+        <button
+          type="button"
+          class="profile-button"
+          aria-haspopup="menu"
+          [attr.aria-expanded]="profileMenuOpen()"
+          [attr.aria-label]="'Профиль ' + (username() || 'пользователя')"
+          (click)="toggleProfileMenu()"
+        >
+          <span class="profile-avatar" aria-hidden="true">{{ userInitial() }}</span>
+        </button>
+        @if (profileMenuOpen()) {
+          <div class="topbar-popover profile-menu" role="menu" aria-label="Профиль">
+            <p class="popover-title">{{ username() || 'Пользователь' }}</p>
+            <a
+              class="popover-link"
+              role="menuitem"
+              routerLink="/settings"
+              [queryParams]="{ section: 'appearance' }"
+              (click)="profileMenuOpen.set(false)"
+              >Внешний вид и форматы</a
+            >
+            <a
+              class="popover-link"
+              role="menuitem"
+              routerLink="/settings"
+              (click)="profileMenuOpen.set(false)"
+              >Настройки</a
+            >
+          </div>
+        }
+      </div>
+    </div>
   </header>
 
-  <nav class="shell-nav shell-nav-desktop" aria-label="Основная навигация">
-    @for (item of navItems; track item.link) {
-      <a
-        [routerLink]="item.link"
-        [class.active]="isActive(item)"
-        [attr.aria-current]="isActive(item) ? 'page' : null"
-        >{{ item.label }}</a
+  @if (mobileMenuOpen()) {
+    <div class="mobile-nav-backdrop" aria-hidden="true" (click)="closeMobileMenu()"></div>
+  }
+
+  <nav
+    class="shell-nav shell-nav-desktop"
+    [class.is-mobile-open]="mobileMenuOpen()"
+    aria-label="Основная навигация"
+  >
+    <div class="shell-sidebar-head">
+      <span class="shell-brand">
+        <span class="shell-logo" aria-hidden="true">MP</span>
+        <span class="shell-brand-name">MP Analytics</span>
+      </span>
+      <button
+        type="button"
+        class="sidebar-toggle"
+        [attr.aria-label]="sidebarCollapsed() ? 'Развернуть меню' : 'Свернуть меню'"
+        [attr.aria-expanded]="!sidebarCollapsed()"
+        (click)="toggleSidebar()"
       >
-    }
+        <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path [attr.d]="iconPaths.analytics" />
+        </svg>
+      </button>
+      <button
+        type="button"
+        class="mobile-nav-close icon-button"
+        aria-label="Закрыть меню"
+        (click)="closeMobileMenu()"
+      >
+        <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path [attr.d]="iconPaths.close" />
+        </svg>
+      </button>
+    </div>
+
+    <div class="nav-scroll">
+      <div class="nav-section">
+        <span class="nav-section-label">Мониторинг</span>
+        <a
+          class="nav-item"
+          routerLink="/overview"
+          [class.active]="isOverviewActive()"
+          [attr.aria-current]="isOverviewActive() ? 'page' : null"
+          title="Обзор"
+        >
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path [attr.d]="iconPaths.overview" />
+          </svg>
+          <span class="nav-label">Обзор</span>
+        </a>
+      </div>
+
+      <div class="nav-section">
+        <span class="nav-section-label">Анализ</span>
+        <div class="nav-group">
+          <div class="nav-group-row">
+            <a
+              class="nav-item"
+              routerLink="/analytics"
+              [class.active]="isAnalyticsActive()"
+              [attr.aria-current]="currentPathIsAnalytics() ? 'page' : null"
+              title="Аналитика"
+            >
+              <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path [attr.d]="iconPaths.analytics" />
+              </svg>
+              <span class="nav-label">Аналитика</span>
+            </a>
+            <button
+              type="button"
+              class="nav-group-toggle"
+              [attr.aria-label]="
+                analyticsExpanded() ? 'Свернуть шаблоны аналитики' : 'Показать шаблоны аналитики'
+              "
+              [attr.aria-expanded]="analyticsExpanded()"
+              (click)="toggleAnalytics()"
+            >
+              <svg class="nav-icon nav-icon-small" viewBox="0 0 24 24" aria-hidden="true">
+                <path [attr.d]="iconPaths.chevron" />
+              </svg>
+            </button>
+          </div>
+          @if (analyticsExpanded() && !sidebarCollapsed()) {
+            <div class="nav-sublinks">
+              @for (template of analyticsTemplates; track template.link) {
+                <a
+                  class="nav-sublink"
+                  [routerLink]="template.link"
+                  [class.active]="isTemplateActive(template)"
+                  [attr.aria-current]="isTemplateActive(template) ? 'page' : null"
+                  >{{ template.label }}</a
+                >
+              }
+            </div>
+          }
+        </div>
+        <a
+          class="nav-item"
+          routerLink="/views"
+          [class.active]="isPath('/views')"
+          [attr.aria-current]="isPath('/views') ? 'page' : null"
+          title="Сохранённые представления"
+        >
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path [attr.d]="iconPaths.views" />
+          </svg>
+          <span class="nav-label">Сохранённые представления</span>
+        </a>
+      </div>
+
+      <div class="nav-section">
+        <span class="nav-section-label">Данные</span>
+        <a
+          class="nav-item"
+          routerLink="/explorer"
+          [class.active]="isPath('/explorer')"
+          [attr.aria-current]="isPath('/explorer') ? 'page' : null"
+          title="Таблицы данных"
+        >
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path [attr.d]="iconPaths.explorer" />
+          </svg>
+          <span class="nav-label">Таблицы данных</span>
+        </a>
+        <a
+          class="nav-item"
+          routerLink="/reports"
+          [class.active]="isPath('/reports')"
+          [attr.aria-current]="isPath('/reports') ? 'page' : null"
+          title="Отчёты"
+        >
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path [attr.d]="iconPaths.reports" />
+          </svg>
+          <span class="nav-label">Отчёты</span>
+        </a>
+        <a
+          class="nav-item"
+          routerLink="/costs"
+          [class.active]="isPath('/costs')"
+          [attr.aria-current]="isPath('/costs') ? 'page' : null"
+          title="Себестоимость"
+        >
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path [attr.d]="iconPaths.costs" />
+          </svg>
+          <span class="nav-label">Себестоимость</span>
+        </a>
+      </div>
+
+      @if (favoriteViews().length > 0) {
+        <div class="nav-section nav-favorites">
+          <span class="nav-section-label">Избранное</span>
+          @for (view of favoriteViews(); track view.id) {
+            <a
+              class="nav-item nav-favorite-link"
+              [routerLink]="view.route"
+              [queryParams]="favoriteQueryParams(view)"
+              [title]="view.name"
+            >
+              <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path [attr.d]="iconPaths.star" />
+              </svg>
+              <span class="nav-label">{{ view.name }}</span>
+            </a>
+          }
+        </div>
+      }
+
+      <div class="nav-section">
+        <span class="nav-section-label">Сервис</span>
+        <a
+          class="nav-item"
+          routerLink="/ai"
+          [class.active]="isPath('/ai')"
+          [attr.aria-current]="isPath('/ai') ? 'page' : null"
+          title="ИИ-ассистент"
+        >
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path [attr.d]="iconPaths.ai" />
+          </svg>
+          <span class="nav-label">ИИ-ассистент</span>
+        </a>
+        <a
+          class="nav-item"
+          routerLink="/settings"
+          [class.active]="isPath('/settings')"
+          [attr.aria-current]="isPath('/settings') ? 'page' : null"
+          title="Настройки"
+        >
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path [attr.d]="iconPaths.settings" />
+          </svg>
+          <span class="nav-label">Настройки</span>
+        </a>
+      </div>
+    </div>
   </nav>
 
   <main id="main-content" class="shell-content" tabindex="-1">
@@ -23,13 +340,77 @@
   </main>
 
   <nav class="shell-nav shell-nav-mobile" aria-label="Основная навигация">
-    @for (item of navItems; track item.link) {
-      <a
-        [routerLink]="item.link"
-        [class.active]="isActive(item)"
-        [attr.aria-current]="isActive(item) ? 'page' : null"
-        >{{ item.label }}</a
-      >
-    }
+    <a
+      routerLink="/overview"
+      [class.active]="isOverviewActive()"
+      [attr.aria-current]="isOverviewActive() ? 'page' : null"
+      >Обзор</a
+    >
+    <a
+      routerLink="/analytics"
+      [class.active]="isAnalyticsActive()"
+      [attr.aria-current]="isAnalyticsActive() ? 'page' : null"
+      >Аналитика</a
+    >
+    <a
+      routerLink="/explorer"
+      [class.active]="isPath('/explorer')"
+      [attr.aria-current]="isPath('/explorer') ? 'page' : null"
+      >Таблицы</a
+    >
+    <a
+      routerLink="/reports"
+      [class.active]="isPath('/reports')"
+      [attr.aria-current]="isPath('/reports') ? 'page' : null"
+      >Отчёты</a
+    >
+    <button
+      type="button"
+      class="mobile-more-button"
+      [class.active]="isMoreActive()"
+      aria-haspopup="dialog"
+      [attr.aria-expanded]="mobileMoreOpen()"
+      (click)="openMobileMore()"
+    >
+      Ещё
+    </button>
   </nav>
+
+  @if (mobileMoreOpen()) {
+    <div class="mobile-more-layer">
+      <div class="mobile-more-backdrop" aria-hidden="true" (click)="closeMobileMore()"></div>
+      <section
+        class="mobile-more-sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="mobile-more-title"
+        cdkTrapFocus
+        cdkTrapFocusAutoCapture
+      >
+        <header class="mobile-more-head">
+          <h2 id="mobile-more-title">Ещё</h2>
+          <button
+            type="button"
+            class="mobile-more-close icon-button"
+            aria-label="Закрыть меню"
+            (click)="closeMobileMore()"
+          >
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path [attr.d]="iconPaths.close" />
+            </svg>
+          </button>
+        </header>
+        <nav class="mobile-more-nav" aria-label="Дополнительные разделы">
+          <a routerLink="/views" (click)="closeMobileMore()">Сохранённые представления</a>
+          <a routerLink="/costs" (click)="closeMobileMore()">Себестоимость</a>
+          <a routerLink="/ai" (click)="closeMobileMore()">ИИ-ассистент</a>
+          <a routerLink="/settings" (click)="closeMobileMore()">Настройки</a>
+        </nav>
+      </section>
+    </div>
+  }
+
+  @if (commandOpen()) {
+    <app-command-palette [open]="commandOpen()" (closed)="closeCommandPalette()" />
+  }
 </div>

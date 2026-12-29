@@ -13,7 +13,7 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import type {
   AlertEvent,
   AlertRule,
@@ -29,12 +29,46 @@ import { AlertsApi } from '../../core/api/alerts-api.service';
 import { SettingsApi } from '../../core/api/settings-api.service';
 import { TokenStore } from '../../core/auth/token-store';
 import { problemTitle } from '../../core/http/problem-details';
+import {
+  PreferencesService,
+  type DateFormatPreference,
+  type DensityPreference,
+  type NumberFormatPreference,
+  type ThemePreference,
+} from '../../core/preferences/preferences.service';
 import { CountPipe } from '../../shared/format/count.pipe';
-import { MskDateTimePipe } from '../../shared/format/msk-date.pipe';
+import { MoneyPipe } from '../../shared/format/money.pipe';
+import { MskDatePipe, MskDateTimePipe } from '../../shared/format/msk-date.pipe';
 import { ALERT_TYPE_OPTIONS, alertTypeMeta, formatAlertThreshold } from './alert-options';
 
 const SYNC_POLL_INTERVAL_MS = 1500;
 const ALERT_EVENTS_LIMIT = 20;
+
+export type SettingsSectionId =
+  'appearance' | 'formats' | 'workspace' | 'connections' | 'sync' | 'alerts';
+
+interface SettingsNavItem {
+  id: SettingsSectionId;
+  label: string;
+}
+
+const SETTINGS_NAV_ITEMS: readonly SettingsNavItem[] = [
+  { id: 'appearance', label: 'Внешний вид' },
+  { id: 'formats', label: 'Форматы данных' },
+  { id: 'workspace', label: 'Рабочее пространство' },
+  { id: 'connections', label: 'Подключения' },
+  { id: 'sync', label: 'Синхронизация' },
+  { id: 'alerts', label: 'Алерты' },
+];
+
+const THEME_VALUES: readonly ThemePreference[] = ['system', 'light', 'dark'];
+const DENSITY_VALUES: readonly DensityPreference[] = ['standard', 'compact'];
+const NUMBER_FORMAT_VALUES: readonly NumberFormatPreference[] = ['ru', 'en'];
+const DATE_FORMAT_VALUES: readonly DateFormatPreference[] = ['dd.MM.yyyy', 'yyyy-MM-dd'];
+
+function isSettingsSectionId(value: string | null): value is SettingsSectionId {
+  return SETTINGS_NAV_ITEMS.some((item) => item.id === value);
+}
 
 type AlertFormField = 'name' | 'threshold' | 'windowDays' | 'cooldownMinutes' | 'chatId';
 type FocusTarget =
@@ -85,7 +119,15 @@ interface SyncState {
 
 @Component({
   selector: 'app-settings-page',
-  imports: [CountPipe, MatButtonModule, MatCardModule, MskDateTimePipe, RouterLink],
+  imports: [
+    CountPipe,
+    MatButtonModule,
+    MatCardModule,
+    MoneyPipe,
+    MskDatePipe,
+    MskDateTimePipe,
+    RouterLink,
+  ],
   templateUrl: './settings-page.html',
   styleUrl: './settings-page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -94,6 +136,8 @@ export class SettingsPage {
   private readonly api = inject(SettingsApi);
   private readonly alertsApi = inject(AlertsApi);
   private readonly tokens = inject(TokenStore);
+  private readonly preferences = inject(PreferencesService);
+  private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -109,6 +153,22 @@ export class SettingsPage {
   private destroyed = false;
 
   protected readonly username = computed(() => this.tokens.user()?.username ?? '');
+  protected readonly navItems = SETTINGS_NAV_ITEMS;
+  protected readonly activeSection = signal<SettingsSectionId>('appearance');
+  protected readonly theme = this.preferences.theme;
+  protected readonly density = this.preferences.density;
+  protected readonly sidebarCollapsed = this.preferences.sidebarCollapsed;
+  protected readonly numberFormat = this.preferences.numberFormat;
+  protected readonly dateFormat = this.preferences.dateFormat;
+  protected readonly wbConnectionStatus = computed(() =>
+    this.connectStatus(this.wbStatus()?.configured ?? false, this.wbStatus()?.isActive ?? false),
+  );
+  protected readonly ozonConnectionStatus = computed(() =>
+    this.connectStatus(
+      this.ozonStatus()?.configured ?? false,
+      this.ozonStatus()?.isActive ?? false,
+    ),
+  );
 
   protected readonly wbStatus = signal<WbTokenStatus | null>(null);
   protected readonly wbLoading = signal(false);
@@ -165,6 +225,13 @@ export class SettingsPage {
   protected readonly alertTypeMeta = computed(() => alertTypeMeta(this.alertFormType()));
 
   constructor() {
+    const initialSection = this.route.snapshot.queryParamMap.get('section');
+    this.activeSection.set(isSettingsSectionId(initialSection) ? initialSection : 'appearance');
+    this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
+      const section = params.get('section');
+      this.activeSection.set(isSettingsSectionId(section) ? section : 'appearance');
+    });
+
     this.loadWbStatus();
     this.loadOzonStatus();
     this.loadSync('wb');
@@ -176,6 +243,46 @@ export class SettingsPage {
       this.destroyed = true;
       this.clearAllPollTimers();
     });
+  }
+
+  protected onSectionNavigate(section: SettingsSectionId): void {
+    this.activeSection.set(section);
+    const target = this.host.nativeElement.querySelector<HTMLElement>(`#settings-${section}`);
+    if (target && typeof target.scrollIntoView === 'function') {
+      queueMicrotask(() => target.scrollIntoView({ block: 'start' }));
+    }
+  }
+
+  protected onThemeChange(event: Event): void {
+    const value = (event.target as HTMLSelectElement).value as ThemePreference;
+    if (THEME_VALUES.includes(value)) {
+      this.preferences.update({ theme: value });
+    }
+  }
+
+  protected onDensityChange(event: Event): void {
+    const value = (event.target as HTMLSelectElement).value as DensityPreference;
+    if (DENSITY_VALUES.includes(value)) {
+      this.preferences.update({ density: value });
+    }
+  }
+
+  protected onSidebarCollapsedChange(event: Event): void {
+    this.preferences.update({ sidebarCollapsed: (event.target as HTMLInputElement).checked });
+  }
+
+  protected onNumberFormatChange(event: Event): void {
+    const value = (event.target as HTMLSelectElement).value as NumberFormatPreference;
+    if (NUMBER_FORMAT_VALUES.includes(value)) {
+      this.preferences.update({ numberFormat: value });
+    }
+  }
+
+  protected onDateFormatChange(event: Event): void {
+    const value = (event.target as HTMLSelectElement).value as DateFormatPreference;
+    if (DATE_FORMAT_VALUES.includes(value)) {
+      this.preferences.update({ dateFormat: value });
+    }
   }
 
   protected loadWbStatus(): void {
@@ -230,6 +337,13 @@ export class SettingsPage {
           this.ozonError.set(problemTitle(failure));
         },
       });
+  }
+
+  protected submitWbToken(event: Event): void {
+    event.preventDefault();
+    const form = event.target as HTMLFormElement;
+    const input = form.elements.namedItem('wbToken') as HTMLInputElement;
+    this.saveWbToken(input);
   }
 
   protected saveWbToken(input: HTMLInputElement): void {
@@ -321,6 +435,15 @@ export class SettingsPage {
           this.wbError.set(problemTitle(failure));
         },
       });
+  }
+
+  protected submitOzonCredentials(event: Event): void {
+    event.preventDefault();
+    const form = event.target as HTMLFormElement;
+    const clientId = form.elements.namedItem('ozonClientId') as HTMLInputElement;
+    const apiKey = form.elements.namedItem('ozonApiKey') as HTMLInputElement;
+    const performance = form.elements.namedItem('ozonPerformanceKey') as HTMLInputElement;
+    this.saveOzonCredentials(clientId, apiKey, performance);
   }
 
   protected saveOzonCredentials(
@@ -850,11 +973,11 @@ export class SettingsPage {
       return 'Ozon';
     }
 
-    return 'Все МП';
+    return 'Все маркетплейсы';
   }
 
   protected eventSeverityLabel(severity: string): string {
-    return severity === 'critical' ? 'Критично' : 'Внимание';
+    return severity === 'critical' ? 'Критично' : 'Предупреждение';
   }
 
   private resetAlertForm(): void {

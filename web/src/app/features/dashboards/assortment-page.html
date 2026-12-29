@@ -151,7 +151,7 @@
 
     @if (!current.cogsComplete) {
       <p class="dashboard-warning" role="alert">
-        COGS неполная — {{ current.unitsWithoutCost }} ед. без себестоимости
+        Себестоимость указана не для всех SKU: {{ current.unitsWithoutCost }} ед. без себестоимости
       </p>
     }
 
@@ -179,6 +179,7 @@
           <p class="dashboard-table-hint">Прокрутите таблицу вбок, чтобы увидеть все колонки.</p>
           <div
             class="dashboard-table-scroll"
+            appScrollHint
             tabindex="0"
             role="region"
             aria-label="Таблица ассортимента по SKU"

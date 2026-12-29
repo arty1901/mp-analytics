@@ -153,7 +153,8 @@
 
     @if (current.stockUnitsWithoutCost > 0) {
       <p class="dashboard-warning" role="alert">
-        COGS неполная — {{ current.stockUnitsWithoutCost }} ед. без себестоимости
+        Себестоимость указана не для всех SKU: {{ current.stockUnitsWithoutCost }} ед. без
+        себестоимости
       </p>
     }
 
@@ -179,6 +180,7 @@
           <p class="dashboard-table-hint">Прокрутите таблицу вбок, чтобы увидеть все колонки.</p>
           <div
             class="dashboard-table-scroll"
+            appScrollHint
             tabindex="0"
             role="region"
             aria-label="Таблица остатков по складам"
@@ -226,6 +228,7 @@
           <p class="dashboard-table-hint">Прокрутите таблицу вбок, чтобы увидеть все колонки.</p>
           <div
             class="dashboard-table-scroll"
+            appScrollHint
             tabindex="0"
             role="region"
             aria-label="Таблица остатков по SKU"

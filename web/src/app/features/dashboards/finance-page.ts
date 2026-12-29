@@ -34,6 +34,7 @@ import {
   type SortValue,
   type TableSortState,
 } from '../../shared/format/table-sort';
+import { ScrollHintDirective } from '../../shared/scroll-hint/scroll-hint.directive';
 import { createTablePager, ShowMore } from '../../shared/show-more/show-more';
 import { marketplaceLabel, reportMarketplace, shortDate, uniqueOptions } from './dashboard-helpers';
 
@@ -74,6 +75,7 @@ type FinanceSortKey =
     MoneyPipe,
     PercentPipe,
     RouterLink,
+    ScrollHintDirective,
     ShowMore,
   ],
   templateUrl: './finance-page.html',
@@ -161,6 +163,9 @@ export class FinancePage {
       current.operations.length === 0
     );
   });
+  protected readonly hasActiveFilters = computed(() =>
+    Boolean(this.marketplace() || this.category() || this.sku()),
+  );
   protected readonly chartLabels = computed(() =>
     (this.data()?.series ?? []).map((point) => shortDate(point.date)),
   );
@@ -259,9 +264,15 @@ export class FinancePage {
     this.reloadTick.update((value) => value + 1);
   }
 
+  protected resetFilters(): void {
+    this.marketplace.set('');
+    this.category.set('');
+    this.sku.set('');
+  }
+
   protected exportReport(): void {
     const current = this.data();
-    if (this.exporting() || !current || !this.periodValid()) {
+    if (this.exporting() || !current || !this.periodValid() || this.isEmpty()) {
       return;
     }
 

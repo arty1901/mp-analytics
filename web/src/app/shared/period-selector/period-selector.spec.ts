@@ -6,10 +6,11 @@ import { PeriodSelector } from './period-selector';
 
 @Component({
   imports: [PeriodSelector],
-  template: `<app-period-selector [(period)]="period" />`,
+  template: `<app-period-selector [(period)]="period" [stacked]="stacked()" />`,
 })
 class Host {
   readonly period = signal<PeriodRange>(periodForPreset(30));
+  readonly stacked = signal(false);
 }
 
 describe('PeriodSelector', () => {
@@ -119,5 +120,27 @@ describe('PeriodSelector', () => {
 
     expect(dateInput.getAttribute('max')).toBe('2026-12-28');
     fixture.destroy();
+  });
+
+  it('gives date inputs descriptive accessible names', async () => {
+    const fixture = await create();
+    const element = fixture.nativeElement as HTMLElement;
+    const inputs = element.querySelectorAll<HTMLInputElement>('input[type="date"]');
+
+    expect(inputs[0]?.getAttribute('aria-label')).toBe('Дата начала');
+    expect(inputs[1]?.getAttribute('aria-label')).toBe('Дата окончания');
+  });
+
+  it('applies stacked layout class when requested for narrow containers', async () => {
+    const fixture = await create();
+    const element = fixture.nativeElement as HTMLElement;
+    const selector = element.querySelector<HTMLElement>('app-period-selector')!;
+
+    expect(selector.classList.contains('period-selector-stacked')).toBe(false);
+
+    fixture.componentInstance.stacked.set(true);
+    fixture.detectChanges();
+
+    expect(selector.classList.contains('period-selector-stacked')).toBe(true);
   });
 });

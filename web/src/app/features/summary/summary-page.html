@@ -1,13 +1,36 @@
 <section class="summary">
-  <div class="page-title-row">
-    <h1>Сводка</h1>
-    <app-ask-ai-button
-      context="summary"
-      [from]="period().from"
-      [to]="period().to"
-      [marketplace]="marketplace() || null"
-    />
-  </div>
+  <header class="page-header">
+    <div class="page-header-copy">
+      <h1>Обзор</h1>
+      <p class="page-description">Ключевые показатели, динамика и важные изменения</p>
+      @if (summaryLoadedAt()) {
+        <p class="page-meta">Данные обновлены: {{ summaryLoadedAt() | appMskDateTime }} МСК</p>
+      }
+    </div>
+    <div class="page-actions">
+      <button
+        mat-stroked-button
+        type="button"
+        class="overview-refresh"
+        [disabled]="loading()"
+        (click)="reload()"
+      >
+        Обновить
+      </button>
+      <app-save-view-button
+        class="overview-save-view"
+        section="overview"
+        route="/overview"
+        [queryParams]="savedViewParams()"
+      />
+      <app-ask-ai-button
+        context="summary"
+        [from]="period().from"
+        [to]="period().to"
+        [marketplace]="marketplace() || null"
+      />
+    </div>
+  </header>
 
   <div class="summary-filters">
     <app-period-selector [period]="period()" (periodChange)="onPeriodChange($event)" />
@@ -23,6 +46,34 @@
     </mat-button-toggle-group>
   </div>
 
+  <div class="filter-chips" aria-label="Активные фильтры">
+    <span class="filter-chip">
+      <span>Период: {{ period().from | appMskDate }} – {{ period().to | appMskDate }}</span>
+      <button
+        type="button"
+        class="filter-chip-remove"
+        aria-label="Сбросить период"
+        (click)="resetPeriod()"
+      >
+        ×
+      </button>
+    </span>
+    @if (marketplace()) {
+      <span class="filter-chip">
+        <span>Маркетплейс: {{ marketplaceLabel(marketplace()) }}</span>
+        <button
+          type="button"
+          class="filter-chip-remove"
+          aria-label="Сбросить маркетплейс"
+          (click)="clearMarketplace()"
+        >
+          ×
+        </button>
+      </span>
+    }
+    <button type="button" class="filter-reset" (click)="resetFilters()">Сбросить</button>
+  </div>
+
   @if (error()) {
     <mat-card appearance="outlined" class="summary-error" role="alert">
       <mat-card-content>
@@ -35,9 +86,18 @@
   }
 
   @if (loading()) {
-    <div class="summary-loading" aria-live="polite">
+    <div class="summary-loading" role="status" aria-live="polite">
       <mat-spinner diameter="28" aria-hidden="true" />
-      <span>Загружаем сводку…</span>
+      <span>Загружаем показатели…</span>
+    </div>
+    <div class="kpi-grid kpi-grid-skeleton" aria-hidden="true">
+      @for (placeholder of skeletonCards; track placeholder) {
+        <div class="skeleton-card">
+          <span class="skeleton-line"></span>
+          <span class="skeleton-line skeleton-line-lg"></span>
+          <span class="skeleton-line skeleton-line-sm"></span>
+        </div>
+      }
     </div>
   }
 
@@ -48,66 +108,80 @@
     </p>
 
     <div class="kpi-grid">
-      <mat-card appearance="outlined" class="kpi-card">
-        <mat-card-content>
-          <span class="kpi-label">GMV заказанный, ₽</span>
-          <span class="kpi-value">{{ data.current.gmvOrdered | appMoney }}</span>
-        </mat-card-content>
-      </mat-card>
-
-      <mat-card appearance="outlined" class="kpi-card">
-        <mat-card-content>
-          <span class="kpi-label">GMV выкупленный, ₽</span>
-          <span class="kpi-value">{{ data.current.gmvBought | appMoney }}</span>
-          @if (gmvBoughtChange() !== null) {
-            <span class="kpi-change"
-              >{{ gmvBoughtChange() | appSignedPercent }} к прошлому периоду</span
-            >
-          }
-        </mat-card-content>
-      </mat-card>
-
-      <mat-card appearance="outlined" class="kpi-card">
-        <mat-card-content>
-          <span class="kpi-label">Валовая прибыль, ₽</span>
-          <span class="kpi-value">{{ data.current.grossProfit | appMoney }}</span>
-          <span class="kpi-change">
-            маржа {{ data.current.grossMarginPercent | appPercent }}
-            @if (grossProfitChange() !== null) {
-              · {{ grossProfitChange() | appSignedPercent }} к прошлому периоду
-            }
-          </span>
-        </mat-card-content>
-      </mat-card>
-
-      <mat-card appearance="outlined" class="kpi-card">
-        <mat-card-content>
-          <span class="kpi-label">Заказы, шт.</span>
-          <span class="kpi-value">{{ data.current.orders | appCount }}</span>
-          <span class="kpi-change">
-            выкупы {{ data.current.buyouts | appCount }} · отмены
-            {{ data.current.cancellations | appCount }} · возвраты
-            {{ data.current.returns | appCount }}
-          </span>
-        </mat-card-content>
-      </mat-card>
-
-      <mat-card appearance="outlined" class="kpi-card">
-        <mat-card-content>
-          <span class="kpi-label">Средний чек, ₽</span>
-          <span class="kpi-value">{{ data.current.averageCheck | appMoney }}</span>
-        </mat-card-content>
-      </mat-card>
-
-      <mat-card appearance="outlined" class="kpi-card">
-        <mat-card-content>
-          <span class="kpi-label">COGS, ₽</span>
-          <span class="kpi-value">{{ data.current.cogs | appMoney }}</span>
-          <span class="kpi-change"
-            >единиц без себестоимости: {{ data.current.unitsWithoutCost | appCount }}</span
-          >
-        </mat-card-content>
-      </mat-card>
+      @for (card of kpiCards(); track card.key) {
+        <mat-card appearance="outlined" class="kpi-card" [attr.data-kpi]="card.key">
+          <mat-card-content>
+            <div class="kpi-head">
+              <span class="kpi-label">{{ card.label }}</span>
+              <span
+                class="kpi-formula"
+                tabindex="0"
+                role="note"
+                [attr.title]="card.formula"
+                [attr.aria-label]="'Формула: ' + card.formula"
+              >
+                <span class="kpi-info" aria-hidden="true">i</span>
+              </span>
+            </div>
+            <span class="kpi-value">
+              @if (card.format === 'money') {
+                {{ card.value | appMoney }}
+              } @else {
+                {{ card.value | appCount }}
+              }
+            </span>
+            <app-sparkline
+              class="kpi-sparkline"
+              [values]="card.sparkline"
+              [tone]="sparklineTone(card)"
+              [ariaLabel]="'Динамика: ' + card.label"
+            />
+            <div class="kpi-meta">
+              @if (card.key === 'grossProfit') {
+                <span class="kpi-change"
+                  >маржа {{ data.current.grossMarginPercent | appPercent }}</span
+                >
+              }
+              @if (card.key === 'orders') {
+                <span class="kpi-change">
+                  выкупы {{ data.current.buyouts | appCount }} · отмены
+                  {{ data.current.cancellations | appCount }} · возвраты
+                  {{ data.current.returns | appCount }}
+                </span>
+              }
+              @if (card.key === 'cogs') {
+                <span class="kpi-change">
+                  единиц без себестоимости: {{ data.current.unitsWithoutCost | appCount }}
+                </span>
+              }
+              @if (card.deltaPercent !== null) {
+                <span
+                  class="kpi-delta"
+                  [class.positive]="card.tone === 'positive'"
+                  [class.negative]="card.tone === 'negative'"
+                >
+                  {{ card.deltaPercent | appSignedPercent }} к прошлому периоду
+                </span>
+              }
+              @if (card.deltaAbs !== 0 && card.deltaPercent !== null) {
+                <span class="kpi-delta-abs">
+                  @if (card.deltaAbs > 0) {
+                    +
+                  }
+                  @if (card.format === 'money') {
+                    {{ card.deltaAbs | appMoney }}
+                  } @else {
+                    {{ card.deltaAbs | appCount }}
+                  }
+                </span>
+              }
+              @if (card.partial) {
+                <span class="kpi-badge">Неполная себестоимость</span>
+              }
+            </div>
+          </mat-card-content>
+        </mat-card>
+      }
     </div>
 
     <p class="summary-formula">
@@ -117,9 +191,9 @@
 
     @if (data.current.unitsWithoutCost > 0) {
       <p class="summary-warning" role="alert">
-        COGS неполная — {{ data.current.unitsWithoutCost | appCount }} ед. без себестоимости. Для
-        этих единиц себестоимость не указана (учтена как 0 ₽), поэтому валовая прибыль и маржа могут
-        быть завышены. Загрузите себестоимость в разделе «Себестоимость».
+        Себестоимость указана не для всех SKU: {{ data.current.unitsWithoutCost | appCount }} ед.
+        без себестоимости. Для них себестоимость учтена как 0 ₽, поэтому валовая прибыль и маржа
+        могут быть завышены. Загрузите себестоимость в разделе «Себестоимость».
       </p>
     }
 
@@ -137,18 +211,57 @@
       </mat-card>
     }
 
-    <mat-card appearance="outlined" class="summary-section">
-      <mat-card-header>
-        <h2 mat-card-title>Динамика по дням</h2>
-      </mat-card-header>
-      <mat-card-content>
-        <app-line-chart
-          [labels]="chartLabels()"
-          [datasets]="chartDatasets()"
-          ariaLabel="Динамика GMV и валовой прибыли по дням"
-        />
-      </mat-card-content>
-    </mat-card>
+    <div class="overview-primary-grid">
+      <mat-card appearance="outlined" class="summary-section overview-chart-card">
+        <mat-card-header>
+          <h2 mat-card-title>Динамика по дням</h2>
+        </mat-card-header>
+        <mat-card-content>
+          <app-line-chart
+            [labels]="chartLabels()"
+            [datasets]="chartDatasets()"
+            ariaLabel="Динамика GMV и валовой прибыли по дням"
+          />
+        </mat-card-content>
+      </mat-card>
+
+      <mat-card appearance="outlined" class="summary-section overview-insights">
+        <mat-card-header>
+          <h2 mat-card-title>Важные изменения</h2>
+        </mat-card-header>
+        <mat-card-content>
+          @if (importantChanges().length === 0) {
+            <p class="insights-empty">Существенных изменений нет.</p>
+          } @else {
+            <ul class="insights-list">
+              @for (change of importantChanges(); track change.id) {
+                <li class="insight-item" [attr.data-severity]="change.severity">
+                  <div class="insight-head">
+                    <span class="insight-severity">{{ severityLabel(change.severity) }}</span>
+                    @if (change.deltaPercent !== undefined && change.deltaPercent !== null) {
+                      <span class="insight-delta">{{
+                        change.deltaPercent | appSignedPercent
+                      }}</span>
+                    }
+                  </div>
+                  <h3 class="insight-title">{{ change.title }}</h3>
+                  <p class="insight-description">{{ change.description }}</p>
+                  @if (change.link) {
+                    <a
+                      mat-button
+                      class="insight-action"
+                      [routerLink]="change.link"
+                      [queryParams]="change.queryParams ?? {}"
+                      >Показать</a
+                    >
+                  }
+                </li>
+              }
+            </ul>
+          }
+        </mat-card-content>
+      </mat-card>
+    </div>
 
     @if (data.byMarketplace.length > 0) {
       <mat-card appearance="outlined" class="summary-section">
@@ -156,9 +269,36 @@
           <h2 mat-card-title>По маркетплейсам</h2>
         </mat-card-header>
         <mat-card-content>
+          <div class="marketplace-cards">
+            @for (card of marketplaceCards(); track card.marketplace) {
+              <article class="marketplace-card">
+                <div class="marketplace-card-head">
+                  <span class="marketplace-name">{{ marketplaceLabel(card.marketplace) }}</span>
+                  @if (card.sharePercent !== null) {
+                    <span class="marketplace-share">{{ card.sharePercent | appPercent }} GMV</span>
+                  }
+                </div>
+                <dl class="marketplace-stats">
+                  <div>
+                    <dt>GMV выкупленный</dt>
+                    <dd>{{ card.metrics.gmvBought | appMoney }}</dd>
+                  </div>
+                  <div>
+                    <dt>Валовая прибыль</dt>
+                    <dd>{{ card.metrics.grossProfit | appMoney }}</dd>
+                  </div>
+                  <div>
+                    <dt>Маржа</dt>
+                    <dd>{{ card.metrics.grossMarginPercent | appPercent }}</dd>
+                  </div>
+                </dl>
+              </article>
+            }
+          </div>
           <p class="table-scroll-hint">Прокрутите таблицу вбок, чтобы увидеть все колонки.</p>
           <div
             class="table-scroll"
+            appScrollHint
             tabindex="0"
             role="region"
             aria-label="Таблица по маркетплейсам"
@@ -174,7 +314,7 @@
                   <th scope="col">GMV выкупленный, ₽</th>
                   <th scope="col">Заказы, шт.</th>
                   <th scope="col">Выкупы, шт.</th>
-                  <th scope="col">COGS, ₽</th>
+                  <th scope="col">Себестоимость, ₽</th>
                   <th scope="col">Валовая прибыль, ₽</th>
                   <th scope="col">Маржа</th>
                 </tr>
@@ -210,7 +350,13 @@
             {{ topSkus().length | appCount }} из {{ allSkus().length | appCount }}.
           </p>
           <p class="table-scroll-hint">Прокрутите таблицу вбок, чтобы увидеть все колонки.</p>
-          <div class="table-scroll" tabindex="0" role="region" aria-label="Таблица топ SKU">
+          <div
+            class="table-scroll"
+            appScrollHint
+            tabindex="0"
+            role="region"
+            aria-label="Таблица топ SKU"
+          >
             <table class="summary-table">
               <caption class="visually-hidden">
                 Топ SKU по GMV выкупленному, показаны первые
@@ -230,7 +376,7 @@
                   <th scope="col">Заказано, ед.</th>
                   <th scope="col">Выкуплено, ед.</th>
                   <th scope="col">GMV выкупленный, ₽</th>
-                  <th scope="col">COGS, ₽</th>
+                  <th scope="col">Себестоимость, ₽</th>
                   <th scope="col">Валовая прибыль, ₽</th>
                   <th scope="col">Маржа</th>
                 </tr>
@@ -272,8 +418,21 @@
           <h2 mat-card-title>По категориям</h2>
         </mat-card-header>
         <mat-card-content>
+          <app-bar-chart
+            class="category-bar-chart"
+            [labels]="categoryChartLabels()"
+            [datasets]="categoryChartDatasets()"
+            [horizontal]="true"
+            ariaLabel="Структура GMV и валовой прибыли по категориям"
+          />
           <p class="table-scroll-hint">Прокрутите таблицу вбок, чтобы увидеть все колонки.</p>
-          <div class="table-scroll" tabindex="0" role="region" aria-label="Таблица по категориям">
+          <div
+            class="table-scroll"
+            appScrollHint
+            tabindex="0"
+            role="region"
+            aria-label="Таблица по категориям"
+          >
             <table class="summary-table">
               <caption class="visually-hidden">
                 Показатели по категориям за выбранный период
@@ -285,7 +444,7 @@
                   <th scope="col">GMV выкупленный, ₽</th>
                   <th scope="col">Заказы, шт.</th>
                   <th scope="col">Выкупы, шт.</th>
-                  <th scope="col">COGS, ₽</th>
+                  <th scope="col">Себестоимость, ₽</th>
                   <th scope="col">Валовая прибыль, ₽</th>
                   <th scope="col">Маржа</th>
                 </tr>
@@ -316,7 +475,7 @@
           <h2 mat-card-title>Недоступные метрики</h2>
         </mat-card-header>
         <mat-card-content>
-          <p>Комиссия, логистика, хранение и эквайринг не синхронизированы — нет данных.</p>
+          <p>Комиссия, логистика, хранение и эквайринг ещё не синхронизированы.</p>
           <ul>
             @for (metric of data.notAvailable; track metric.code) {
               <li>{{ metric.title }}</li>

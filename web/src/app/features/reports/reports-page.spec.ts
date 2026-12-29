@@ -98,7 +98,12 @@ describe('ReportsPage', () => {
     expect(text).toContain('2,0 КБ');
     expect(text).toContain('Доставлен в чат');
     expect(text).toContain('Ошибка формирования: Не удалось сформировать отчёт.');
-    expect(text).toContain('В чат Telegram отчёты,');
+    expect(text).toContain('В чат Telegram отправляются только отчёты');
+    expect(
+      Array.from(element.querySelectorAll<HTMLOptionElement>('.report-type-select option')).map(
+        (option) => option.textContent?.trim(),
+      ),
+    ).toContain('Обзор');
     expect(text).toContain('Ссылка на файл действует до 26.01.2027');
     expect(element.querySelector('.report-list')?.getAttribute('aria-live')).toBe('polite');
 
@@ -581,5 +586,175 @@ describe('ReportsPage', () => {
     fixture.detectChanges();
 
     expect(fixture.nativeElement.textContent).toContain('Отчётов пока нет');
+  });
+
+  it('filters report history by search, status and type with a reset state', () => {
+    const fixture = TestBed.createComponent(ReportsPage);
+    fixture.detectChanges();
+    expectList().flush([
+      report({ id: 'r1', type: 'summary', requestedBy: 'user-1', status: 'succeeded' }),
+      report({
+        id: 'r2',
+        type: 'ads',
+        requestedBy: 'user-2',
+        status: 'queued',
+        fileName: null,
+        downloadUrl: null,
+      }),
+      report({
+        id: 'r3',
+        type: 'stocks',
+        requestedBy: 'user-3',
+        status: 'failed',
+        fileName: null,
+        downloadUrl: null,
+        error: 'Сбой формирования',
+      }),
+    ]);
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    const cards = () => element.querySelectorAll('.report-card');
+
+    const search = element.querySelector<HTMLInputElement>('.report-history-search')!;
+    expect(search).not.toBeNull();
+    search.value = 'user-2';
+    search.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(cards()).toHaveLength(1);
+    expect(element.querySelector('.report-card')?.textContent).toContain('Реклама');
+
+    search.value = 'report-summary';
+    search.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(cards()).toHaveLength(1);
+    expect(element.querySelector('.report-card')?.textContent).toContain('user-1');
+
+    search.value = '';
+    search.dispatchEvent(new Event('input'));
+    const statusSelect = element.querySelector<HTMLSelectElement>('.report-history-status')!;
+    statusSelect.value = 'failed';
+    statusSelect.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(cards()).toHaveLength(1);
+    expect(element.querySelector('.report-card')?.textContent).toContain('Сбой формирования');
+
+    const typeSelect = element.querySelector<HTMLSelectElement>('.report-history-type')!;
+    typeSelect.value = 'ads';
+    typeSelect.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(cards()).toHaveLength(0);
+    expect(element.querySelector('.report-no-results')?.textContent).toContain('Ничего не найдено');
+
+    element.querySelector<HTMLButtonElement>('.report-history-reset')!.click();
+    fixture.detectChanges();
+    expect(cards()).toHaveLength(3);
+    expect(search.value).toBe('');
+    expect(statusSelect.value).toBe('');
+    expect(typeSelect.value).toBe('');
+
+    search.value = 'Реклама';
+    search.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(cards()).toHaveLength(1);
+    expect(element.querySelector('.report-card')?.textContent).toContain('user-2');
+  });
+
+  it('duplicates a report into the form without creating it immediately', async () => {
+    const scrollIntoView = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+      value: scrollIntoView,
+      configurable: true,
+    });
+    try {
+      const fixture = TestBed.createComponent(ReportsPage);
+      fixture.detectChanges();
+      expectList().flush([
+        report({
+          id: 'r-ads',
+          type: 'ads',
+          marketplace: 'ozon',
+          periodFrom: '2026-12-01',
+          periodTo: '2026-12-15',
+          category: 'Футболки',
+          sku: 'TSH-BASIC-01',
+          campaign: '701001',
+        }),
+      ]);
+      fixture.detectChanges();
+      const element = fixture.nativeElement as HTMLElement;
+
+      element.querySelector<HTMLButtonElement>('.report-duplicate')!.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      const optionsRequest = http.expectOne((request) => request.url === '/api/v1/dashboard/ads');
+      expect(optionsRequest.request.params.get('from')).toBe('2026-12-01');
+      expect(optionsRequest.request.params.get('to')).toBe('2026-12-15');
+      optionsRequest.flush({
+        categories: ['Футболки', 'Худи'],
+        campaigns: [{ marketplace: 'ozon', campaignId: '701001', campaignName: 'Поиск' }],
+        bySku: [{ vendorCode: 'TSH-BASIC-01' }],
+      });
+      await Promise.resolve();
+      fixture.detectChanges();
+
+      expect(element.querySelector<HTMLSelectElement>('.report-type-select')?.value).toBe('ads');
+      expect(element.querySelector<HTMLSelectElement>('.report-category-select')?.value).toBe(
+        'Футболки',
+      );
+      expect(element.querySelector<HTMLInputElement>('.dashboard-filter-grid input')?.value).toBe(
+        'TSH-BASIC-01',
+      );
+      expect(element.querySelector<HTMLSelectElement>('.report-campaign-select')?.value).toBe(
+        '701001',
+      );
+      const dates = element.querySelectorAll<HTMLInputElement>('.report-form input[type="date"]');
+      expect(dates[0]?.value).toBe('2026-12-01');
+      expect(dates[1]?.value).toBe('2026-12-15');
+      const toggles = element.querySelectorAll<HTMLButtonElement>('.marketplace-filter button');
+      expect(toggles[2]?.getAttribute('aria-checked')).toBe('true');
+      expect(scrollIntoView).toHaveBeenCalled();
+      expect(document.activeElement).toBe(element.querySelector('.report-type-select'));
+      http.expectNone((request) => request.method === 'POST' && request.url === '/api/v1/reports');
+    } finally {
+      Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+    }
+  });
+
+  it('opens report details in a drawer with full metadata', async () => {
+    const fixture = TestBed.createComponent(ReportsPage);
+    fixture.detectChanges();
+    expectList().flush([
+      report({
+        id: 'r-detail',
+        type: 'stocks',
+        status: 'failed',
+        requestedBy: 'user-7',
+        warehouse: 'Коледино',
+        fileName: null,
+        sizeBytes: null,
+        downloadUrl: null,
+        error: 'Сбой выгрузки',
+      }),
+    ]);
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+
+    element.querySelector<HTMLButtonElement>('.report-details')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const drawer = element.querySelector<HTMLElement>('[role="dialog"]')!;
+    expect(drawer).not.toBeNull();
+    const text = drawer.textContent ?? '';
+    expect(text).toContain('r-detail');
+    expect(text).toContain('Стоки и OOS');
+    expect(text).toContain('Ошибка');
+    expect(text).toContain('user-7');
+    expect(text).toContain('Коледино');
+    expect(text).toContain('Сбой выгрузки');
+    expect(text).toContain('01.12.2026');
+    expect(text).toContain('07.12.2026');
+    drawer.querySelector<HTMLButtonElement>('.drawer-close')!.click();
+    fixture.detectChanges();
+    expect(element.querySelector('[role="dialog"]')).toBeNull();
   });
 });

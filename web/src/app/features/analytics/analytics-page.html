@@ -1,0 +1,465 @@
+<section class="analytics-page">
+  <header class="page-header">
+    <div class="page-header-copy">
+      <h1>Аналитика</h1>
+      <p class="page-description">Конструктор анализа: показатели, сравнение периодов и разбивки</p>
+    </div>
+    <div class="page-actions">
+      <button
+        mat-stroked-button
+        type="button"
+        class="analytics-config-toggle"
+        aria-controls="analytics-config"
+        [attr.aria-expanded]="configOpen()"
+        (click)="toggleConfig()"
+      >
+        Настроить
+      </button>
+      <app-save-view-button
+        class="analytics-save-view"
+        section="analytics"
+        route="/analytics"
+        [queryParams]="savedViewParams()"
+        [metricIds]="activeMetricIds()"
+        [groupBy]="groupBy()"
+        [chartType]="chartType()"
+      />
+      <button
+        mat-flat-button
+        type="button"
+        class="analytics-export"
+        [disabled]="exporting() || !periodValid() || !summary()"
+        (click)="exportReport()"
+      >
+        {{ exporting() ? 'Создаём отчёт…' : 'Скачать XLSX' }}
+      </button>
+    </div>
+  </header>
+
+  @if (exportError()) {
+    <p class="analytics-export-error" role="alert">{{ exportError() }}</p>
+  }
+
+  <div class="analytics-layout">
+    <div
+      class="analytics-config-backdrop"
+      [class.open]="configOpen()"
+      aria-hidden="true"
+      (click)="closeConfig()"
+    ></div>
+
+    <aside
+      id="analytics-config"
+      class="analytics-config"
+      [class.open]="configOpen()"
+      aria-label="Настройки анализа"
+    >
+      <div class="config-head">
+        <h2>Настройки</h2>
+        <button
+          type="button"
+          class="config-close"
+          aria-label="Закрыть настройки"
+          (click)="closeConfig()"
+        >
+          ×
+        </button>
+      </div>
+
+      <div class="config-field">
+        <span class="config-label">Источник</span>
+        <span class="config-static">P&L и продажи</span>
+      </div>
+
+      <label class="config-field">
+        <span class="config-label">Показатель</span>
+        <select class="analytics-metric" [value]="metric()" (change)="onMetricChange($event)">
+          @for (option of metrics; track option.key) {
+            <option [value]="option.key" [selected]="option.key === metric()">
+              {{ option.label }}
+            </option>
+          }
+        </select>
+      </label>
+
+      <label class="config-field">
+        <span class="config-label">Второй показатель</span>
+        <select
+          class="analytics-secondary"
+          [value]="secondaryMetric()"
+          (change)="onSecondaryChange($event)"
+        >
+          <option value="" [selected]="secondaryMetric() === ''">Нет</option>
+          @for (option of metrics; track option.key) {
+            <option [value]="option.key" [selected]="option.key === secondaryMetric()">
+              {{ option.label }}
+            </option>
+          }
+        </select>
+      </label>
+
+      <div class="config-field">
+        <span class="config-label">Период</span>
+        <app-period-selector
+          [period]="period()"
+          (periodChange)="onPeriodChange($event)"
+          [stacked]="true"
+        />
+      </div>
+
+      <label class="config-field">
+        <span class="config-label">Маркетплейс</span>
+        <select
+          class="analytics-marketplace"
+          [value]="marketplace()"
+          (change)="onMarketplaceChange($event)"
+        >
+          <option value="" [selected]="marketplace() === ''">Все</option>
+          <option value="wb" [selected]="marketplace() === 'wb'">WB</option>
+          <option value="ozon" [selected]="marketplace() === 'ozon'">Ozon</option>
+        </select>
+      </label>
+
+      <label class="config-checkbox">
+        <input
+          type="checkbox"
+          class="analytics-compare"
+          [checked]="compare()"
+          (change)="onCompareChange($event)"
+        />
+        <span>Сравнить с предыдущим периодом</span>
+      </label>
+
+      <label class="config-field">
+        <span class="config-label">Группировка</span>
+        <select class="analytics-group" [value]="groupBy()" (change)="onGroupByChange($event)">
+          @for (option of groups; track option.key) {
+            <option [value]="option.key" [selected]="option.key === groupBy()">
+              {{ option.label }}
+            </option>
+          }
+        </select>
+      </label>
+
+      <label class="config-field">
+        <span class="config-label">Тип графика</span>
+        <select
+          class="analytics-chart-type"
+          [value]="chartType()"
+          (change)="onChartTypeChange($event)"
+        >
+          @for (type of availableChartTypes(); track type) {
+            <option [value]="type" [selected]="type === chartType()">{{ chartLabel(type) }}</option>
+          }
+        </select>
+      </label>
+    </aside>
+
+    <div class="analytics-main">
+      @if (error()) {
+        <mat-card appearance="outlined" class="analytics-error-card analytics-error" role="alert">
+          <mat-card-content>
+            <p>{{ error() }}</p>
+          </mat-card-content>
+          <mat-card-actions>
+            <button mat-stroked-button type="button" (click)="reload()">Повторить</button>
+          </mat-card-actions>
+        </mat-card>
+      }
+
+      @if (loading()) {
+        <div class="analytics-loading" role="status" aria-live="polite">
+          <mat-spinner diameter="28" aria-hidden="true" />
+          <span>Загружаем данные…</span>
+        </div>
+      }
+
+      @if (summary(); as data) {
+        <p class="analytics-period">
+          Период: {{ data.from | appMskDate }} – {{ data.to | appMskDate }} · предыдущий:
+          {{ data.previousFrom | appMskDate }} – {{ data.previousTo | appMskDate }}
+        </p>
+
+        <mat-card appearance="outlined" class="analytics-kpi-card analytics-kpi">
+          <mat-card-content>
+            <span class="analytics-kpi-label">{{ metricOption().label }}</span>
+            <span class="analytics-kpi-value">
+              @if (metricFormat() === 'money') {
+                {{ primaryValue() | appMoney }}
+              } @else if (metricFormat() === 'percent') {
+                {{ primaryValue() | appPercent }}
+              } @else {
+                {{ primaryValue() | appCount }}
+              }
+            </span>
+            <div class="analytics-kpi-meta">
+              @if (deltaPercent() !== null) {
+                <span
+                  class="analytics-kpi-delta"
+                  [class.positive]="(deltaPercent() ?? 0) > 0"
+                  [class.negative]="(deltaPercent() ?? 0) < 0"
+                >
+                  {{ deltaPercent() | appSignedPercent }} к прошлому периоду
+                </span>
+              }
+              @if (deltaAbs() !== null && metricFormat() !== 'percent') {
+                <span class="analytics-kpi-abs">
+                  @if ((deltaAbs() ?? 0) > 0) {
+                    +
+                  }
+                  @if (metricFormat() === 'money') {
+                    {{ deltaAbs() | appMoney }}
+                  } @else {
+                    {{ deltaAbs() | appCount }}
+                  }
+                </span>
+              }
+              <span class="analytics-kpi-prev">
+                прошлый период:
+                @if (metricFormat() === 'money') {
+                  {{ previousValue() | appMoney }}
+                } @else if (metricFormat() === 'percent') {
+                  {{ previousValue() | appPercent }}
+                } @else {
+                  {{ previousValue() | appCount }}
+                }
+              </span>
+            </div>
+          </mat-card-content>
+        </mat-card>
+
+        @if (cogsPartial()) {
+          <p class="analytics-partial" role="alert">
+            Себестоимость указана не для всех SKU:
+            {{ data.current.unitsWithoutCost | appCount }} ед. без себестоимости. Валовая прибыль и
+            маржа могут быть завышены.
+          </p>
+        }
+
+        @if (unavailableMetrics().length > 0) {
+          <div class="analytics-unavailable">
+            <span class="analytics-unavailable-label">Недоступные метрики:</span>
+            <ul>
+              @for (metric of unavailableMetrics(); track metric.code) {
+                <li>{{ metric.title }}</li>
+              }
+            </ul>
+          </div>
+        }
+
+        @if (previousError()) {
+          <p class="analytics-previous-error" role="status">
+            {{ previousError() }}. Показан только текущий период.
+          </p>
+        }
+
+        @if (noResults()) {
+          <mat-card appearance="outlined" class="analytics-empty summary-section">
+            <mat-card-content>
+              <h2>Нет данных за выбранный период</h2>
+              <p>
+                Попробуйте изменить период, маркетплейс или группировку. Если данные ещё не
+                загружены, проверьте синхронизацию в настройках.
+              </p>
+              <div class="analytics-empty-actions">
+                <button
+                  mat-stroked-button
+                  type="button"
+                  class="analytics-reset"
+                  (click)="resetFilters()"
+                >
+                  Сбросить фильтры
+                </button>
+                <a mat-button routerLink="/settings">Настройки синхронизации</a>
+              </div>
+            </mat-card-content>
+          </mat-card>
+        } @else {
+          <mat-card appearance="outlined" class="analytics-chart-panel summary-section">
+            <mat-card-header>
+              <h2 mat-card-title>{{ metricOption().shortLabel }} · {{ groupLabel() }}</h2>
+            </mat-card-header>
+            <mat-card-content>
+              @if (previousLoading()) {
+                <p class="analytics-previous-loading" role="status">Загружаем прошлый период…</p>
+              }
+              @if (isBarChart()) {
+                <app-bar-chart
+                  [labels]="chartLabels()"
+                  [datasets]="chartDatasets()"
+                  [horizontal]="isHorizontal()"
+                  [stacked]="isStacked()"
+                  [ariaLabel]="chartAriaLabel()"
+                />
+              } @else {
+                <app-line-chart
+                  [labels]="chartLabels()"
+                  [datasets]="chartDatasets()"
+                  [ariaLabel]="chartAriaLabel()"
+                />
+              }
+            </mat-card-content>
+          </mat-card>
+
+          <mat-card appearance="outlined" class="analytics-table-card summary-section">
+            <mat-card-header>
+              <h2 mat-card-title>Разбивка: {{ groupLabel() }}</h2>
+            </mat-card-header>
+            <mat-card-content>
+              <p class="table-scroll-hint">Прокрутите таблицу вбок, чтобы увидеть все колонки.</p>
+              <div
+                class="table-scroll analytics-table-scroll"
+                appScrollHint
+                tabindex="0"
+                role="region"
+                aria-label="Таблица разбивки показателя"
+              >
+                <table class="analytics-table">
+                  <caption class="visually-hidden">
+                    Разбивка показателя
+                    {{
+                      metricOption().label
+                    }}
+                    по группировке «{{
+                      groupLabel()
+                    }}»
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">{{ groupColumnLabel() }}</th>
+                      <th
+                        scope="col"
+                        [attr.aria-sort]="breakdownSort() === 'desc' ? 'descending' : 'ascending'"
+                      >
+                        <button
+                          type="button"
+                          class="breakdown-sort"
+                          (click)="toggleBreakdownSort()"
+                        >
+                          {{ metricOption().shortLabel }} {{ sortIndicator() }}
+                        </button>
+                      </th>
+                      @if (compare()) {
+                        <th scope="col">Прошлый период</th>
+                        <th scope="col">Изменение</th>
+                      }
+                      <th scope="col">Детали</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (row of sortedBreakdown(); track row.key) {
+                      <tr>
+                        <td>
+                          <button
+                            type="button"
+                            class="breakdown-row-button"
+                            (click)="openDetail(row)"
+                          >
+                            {{ row.label }}
+                          </button>
+                        </td>
+                        <td>
+                          @if (metricFormat() === 'money') {
+                            {{ row.value | appMoney }}
+                          } @else if (metricFormat() === 'percent') {
+                            {{ row.value | appPercent }}
+                          } @else {
+                            {{ row.value | appCount }}
+                          }
+                        </td>
+                        @if (compare()) {
+                          <td>
+                            @if (comparisonFor(row); as comparison) {
+                              @if (metricFormat() === 'money') {
+                                {{ comparison.previous | appMoney }}
+                              } @else if (metricFormat() === 'percent') {
+                                {{ comparison.previous | appPercent }}
+                              } @else {
+                                {{ comparison.previous | appCount }}
+                              }
+                            } @else {
+                              —
+                            }
+                          </td>
+                          <td>{{ comparisonFor(row)?.deltaPercent | appSignedPercent }}</td>
+                        }
+                        <td>
+                          <button
+                            type="button"
+                            class="breakdown-open"
+                            (click)="openDetail(row)"
+                            [attr.aria-label]="'Открыть детали: ' + row.label"
+                          >
+                            Подробнее
+                          </button>
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </mat-card-content>
+          </mat-card>
+        }
+      }
+    </div>
+  </div>
+
+  <app-detail-drawer
+    [open]="drawerOpen()"
+    [title]="selectedRow()?.label ?? ''"
+    [subtitle]="drawerSubtitle()"
+    (closed)="closeDrawer()"
+  >
+    @if (selectedRow(); as row) {
+      <div class="drawer-content">
+        <dl class="drawer-metrics">
+          <div>
+            <dt>{{ metricOption().shortLabel }}</dt>
+            <dd>
+              @if (metricFormat() === 'money') {
+                {{ row.value | appMoney }}
+              } @else if (metricFormat() === 'percent') {
+                {{ row.value | appPercent }}
+              } @else {
+                {{ row.value | appCount }}
+              }
+            </dd>
+          </div>
+          @if (selectedSharePercent() !== null) {
+            <div>
+              <dt>Доля в итоге</dt>
+              <dd>{{ selectedSharePercent() | appPercent }}</dd>
+            </div>
+          }
+          @if (selectedComparison(); as comparison) {
+            <div>
+              <dt>Прошлый период</dt>
+              <dd>
+                @if (metricFormat() === 'money') {
+                  {{ comparison.previous | appMoney }}
+                } @else if (metricFormat() === 'percent') {
+                  {{ comparison.previous | appPercent }}
+                } @else {
+                  {{ comparison.previous | appCount }}
+                }
+              </dd>
+            </div>
+            <div>
+              <dt>Изменение</dt>
+              <dd>{{ comparison.deltaPercent | appSignedPercent }}</dd>
+            </div>
+          }
+        </dl>
+        <a
+          mat-stroked-button
+          class="explorer-link"
+          routerLink="/explorer"
+          [queryParams]="explorerLinkParams()"
+        >
+          Открыть в таблице данных
+        </a>
+      </div>
+    }
+  </app-detail-drawer>
+</section>

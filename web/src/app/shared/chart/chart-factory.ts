@@ -1,5 +1,7 @@
 import { Injectable, InjectionToken, inject } from '@angular/core';
 import {
+  BarController,
+  BarElement,
   CategoryScale,
   Chart,
   Filler,
@@ -26,6 +28,8 @@ export interface LineChartDatasetInput {
   color: string;
   format?: ChartValueFormat;
   axis?: ChartAxisSide;
+  fill?: boolean;
+  borderDash?: number[];
 }
 
 type LineDataset = ChartDataset<'line', (number | null)[]> & {
@@ -60,6 +64,14 @@ export const DARK_CHART_THEME: ChartTheme = {
 export interface LineChartConfig {
   labels: string[];
   datasets: LineChartDatasetInput[];
+  theme?: ChartTheme;
+}
+
+export interface BarChartConfig {
+  labels: string[];
+  datasets: LineChartDatasetInput[];
+  horizontal?: boolean;
+  stacked?: boolean;
   theme?: ChartTheme;
 }
 
@@ -103,6 +115,8 @@ export class ChartFactory {
       PointElement,
       LinearScale,
       CategoryScale,
+      BarController,
+      BarElement,
       Tooltip,
       Legend,
       Filler,
@@ -156,6 +170,49 @@ export class ChartFactory {
       },
     };
   }
+
+  createBar(canvas: HTMLCanvasElement, config: BarChartConfig): ChartLike {
+    const theme = config.theme ?? LIGHT_CHART_THEME;
+    let axes = resolveDatasetAxes(config.datasets);
+    const horizontal = config.horizontal ?? false;
+    const stacked = config.stacked ?? false;
+    const chartConfig: ChartConfiguration<'bar'> = {
+      type: 'bar',
+      data: {
+        labels: [...config.labels],
+        datasets: toBarDatasets(
+          config.datasets,
+          axes,
+          horizontal,
+        ) as unknown as ChartConfiguration<'bar'>['data']['datasets'],
+      },
+      options: buildBarOptions(theme, () => axes, horizontal, stacked, config.datasets.length > 1),
+    };
+    const chart = new this.chartConstructor(
+      canvas,
+      chartConfig as unknown as ChartConfiguration<'line'>,
+    );
+    return {
+      destroy: () => chart.destroy(),
+      update: () => chart.update(),
+      setData: (labels, datasets, nextTheme) => {
+        axes = resolveDatasetAxes(datasets);
+        chart.data.labels = [...labels];
+        chart.data.datasets = toBarDatasets(datasets, axes, horizontal);
+        const options = chart.options as MutableBarChartOptions | undefined;
+        if (options?.scales) {
+          updateBarScaleCallbacks(options.scales, axes, horizontal);
+        }
+        if (options?.plugins?.legend) {
+          options.plugins.legend.display = datasets.length > 1;
+        }
+        if (nextTheme) {
+          applyTheme(chart, nextTheme);
+        }
+        chart.update();
+      },
+    };
+  }
 }
 
 function resolveDatasetAxes(datasets: LineChartDatasetInput[]): DatasetAxes {
@@ -182,16 +239,58 @@ function toDatasets(datasets: LineChartDatasetInput[], axes: DatasetAxes): LineD
     label: dataset.label,
     data: [...dataset.data],
     borderColor: dataset.color,
-    backgroundColor: dataset.color,
+    backgroundColor: dataset.fill ? withFillAlpha(dataset.color) : dataset.color,
     pointBackgroundColor: dataset.color,
     tension: 0.3,
-    fill: false,
+    fill: dataset.fill ?? false,
+    borderDash: dataset.borderDash ?? [],
     borderWidth: 2,
     pointRadius: 2,
     pointHoverRadius: 4,
     format: dataset.format ?? 'money',
     yAxisID: axes.sides[index] === 'right' ? 'y1' : 'y',
   }));
+}
+
+function toBarDatasets(
+  datasets: LineChartDatasetInput[],
+  axes: DatasetAxes,
+  horizontal: boolean,
+): Record<string, unknown>[] {
+  return datasets.map((dataset, index) => {
+    const side = axes.sides[index];
+    return {
+      label: dataset.label,
+      data: [...dataset.data],
+      backgroundColor: dataset.color,
+      borderColor: dataset.color,
+      borderWidth: 0,
+      borderRadius: 3,
+      barPercentage: 0.72,
+      categoryPercentage: 0.72,
+      format: dataset.format ?? 'money',
+      xAxisID: horizontal && side === 'right' ? 'x1' : 'x',
+      yAxisID: !horizontal && side === 'right' ? 'y1' : 'y',
+    };
+  });
+}
+
+function withFillAlpha(color: string): string {
+  const hex = color.trim().match(/^#([0-9a-f]{6})$/i);
+  if (hex) {
+    const value = Number.parseInt(hex[1]!, 16);
+    const red = (value >> 16) & 255;
+    const green = (value >> 8) & 255;
+    const blue = value & 255;
+    return `rgba(${red}, ${green}, ${blue}, 0.16)`;
+  }
+
+  const rgb = color.trim().match(/^rgb\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)$/i);
+  if (rgb) {
+    return `rgba(${rgb[1]}, ${rgb[2]}, ${rgb[3]}, 0.16)`;
+  }
+
+  return color;
 }
 
 function formatAxisValue(value: number, format: ChartValueFormat): string {
@@ -290,14 +389,15 @@ function buildOptions(
 interface MutableAxisScale {
   position?: string;
   beginAtZero?: boolean;
+  stacked?: boolean;
   ticks?: { color?: string; callback?: (value: number | string) => string };
-  grid?: { color?: string; drawOnChartArea?: boolean };
+  grid?: { color?: string; drawOnChartArea?: boolean; display?: boolean };
   border?: { color?: string };
 }
 
 interface MutableChartOptions {
   plugins?: {
-    legend?: { labels?: { color?: string } };
+    legend?: { display?: boolean; labels?: { color?: string } };
     tooltip?: {
       backgroundColor?: string;
       titleColor?: string;
@@ -306,14 +406,133 @@ interface MutableChartOptions {
     };
   };
   scales?: {
-    x?: {
-      ticks?: { color?: string };
-      grid?: { color?: string };
-      border?: { color?: string };
-    };
+    x?: MutableAxisScale;
+    x1?: MutableAxisScale;
     y?: MutableAxisScale;
     y1?: MutableAxisScale;
   };
+}
+
+interface MutableBarChartOptions {
+  indexAxis?: 'x' | 'y';
+  plugins?: {
+    legend?: { display?: boolean; labels?: { color?: string } };
+    tooltip?: {
+      backgroundColor?: string;
+      titleColor?: string;
+      bodyColor?: string;
+      borderColor?: string;
+    };
+  };
+  scales?: Record<string, MutableAxisScale | undefined>;
+}
+
+function buildBarOptions(
+  theme: ChartTheme,
+  getAxes: () => DatasetAxes,
+  horizontal: boolean,
+  stacked: boolean,
+  showLegend: boolean,
+): NonNullable<ChartConfiguration<'bar'>['options']> {
+  const categoryKey = horizontal ? 'y' : 'x';
+  const valueKey = horizontal ? 'x' : 'y';
+  const scales: Record<string, unknown> = {
+    [categoryKey]: {
+      stacked: stacked || undefined,
+      ticks: { color: theme.mutedColor, maxRotation: 0, autoSkip: true, autoSkipPadding: 8 },
+      grid: { display: false },
+      border: { color: theme.gridColor },
+    },
+    [valueKey]: {
+      position: horizontal ? 'bottom' : 'left',
+      beginAtZero: true,
+      stacked: stacked || undefined,
+      ticks: {
+        color: theme.mutedColor,
+        callback: (value: number | string) =>
+          formatAxisValue(Number(value), getAxes().primaryFormat),
+      },
+      grid: { color: theme.gridColor },
+      border: { color: theme.gridColor },
+    },
+  };
+  const secondary = getAxes().secondaryFormat;
+  if (secondary !== null) {
+    scales[horizontal ? 'x1' : 'y1'] = {
+      position: horizontal ? 'top' : 'right',
+      beginAtZero: true,
+      stacked: stacked || undefined,
+      ticks: {
+        color: theme.mutedColor,
+        callback: (value: number | string) => formatAxisValue(Number(value), secondary),
+      },
+      grid: { color: theme.gridColor, drawOnChartArea: false },
+      border: { color: theme.gridColor },
+    };
+  }
+
+  return {
+    responsive: true,
+    maintainAspectRatio: false,
+    animation: false,
+    indexAxis: horizontal ? 'y' : 'x',
+    interaction: { mode: 'index', intersect: false },
+    plugins: {
+      legend: {
+        display: showLegend,
+        position: 'bottom',
+        labels: { color: theme.textColor, boxWidth: 12, usePointStyle: true },
+      },
+      tooltip: {
+        backgroundColor: theme.tooltipBackground,
+        titleColor: theme.tooltipText,
+        bodyColor: theme.tooltipText,
+        borderColor: theme.gridColor,
+        borderWidth: 1,
+        callbacks: {
+          label: (context) => {
+            const label = context.dataset.label ? `${context.dataset.label}: ` : '';
+            const raw = horizontal ? context.parsed.x : context.parsed.y;
+            const format =
+              (context.dataset as unknown as { format?: ChartValueFormat }).format ??
+              getAxes().primaryFormat;
+            return `${label}${formatChartValue(typeof raw === 'number' ? raw : null, format)}`;
+          },
+        },
+      },
+    },
+    scales: scales as NonNullable<ChartConfiguration<'bar'>['options']>['scales'],
+  };
+}
+
+function updateBarScaleCallbacks(
+  scales: Record<string, MutableAxisScale | undefined>,
+  axes: DatasetAxes,
+  horizontal: boolean,
+): void {
+  const valueKey = horizontal ? 'x' : 'y';
+  const secondaryKey = horizontal ? 'x1' : 'y1';
+  const valueScale = scales[valueKey];
+  if (valueScale?.ticks) {
+    valueScale.ticks.callback = (value) => formatAxisValue(Number(value), axes.primaryFormat);
+  }
+
+  if (axes.secondaryFormat !== null) {
+    const existing = scales[secondaryKey];
+    scales[secondaryKey] = {
+      ...(existing ?? {
+        position: horizontal ? 'top' : 'right',
+        beginAtZero: true,
+        grid: { drawOnChartArea: false },
+      }),
+      ticks: {
+        ...(existing?.ticks ?? {}),
+        callback: (value) => formatAxisValue(Number(value), axes.secondaryFormat ?? 'money'),
+      },
+    };
+  } else {
+    delete scales[secondaryKey];
+  }
 }
 
 function createSecondaryScale(theme: ChartTheme, format: ChartValueFormat): MutableAxisScale {
@@ -348,7 +567,12 @@ function applyTheme(chart: ChartInstanceLike, theme: ChartTheme): void {
     tooltip.borderColor = theme.gridColor;
   }
 
-  for (const scale of [options.scales?.x, options.scales?.y, options.scales?.y1]) {
+  for (const scale of [
+    options.scales?.x,
+    options.scales?.x1,
+    options.scales?.y,
+    options.scales?.y1,
+  ]) {
     if (!scale) {
       continue;
     }

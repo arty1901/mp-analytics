@@ -36,6 +36,7 @@ const SERIES_COLOR_TOKENS: Record<string, string> = {
 export function resolveSeriesColor(
   color: string,
   readVariable: (name: string) => string | null = readCssVariable,
+  resolveColor: (name: string) => string | null = readCanvasColor,
 ): string {
   const variable = SERIES_COLOR_TOKENS[color.trim().toLowerCase()];
   if (!variable) {
@@ -47,7 +48,7 @@ export function resolveSeriesColor(
     return color;
   }
 
-  return normalizeCssColor(value) ?? value;
+  return normalizeCssColor(value) ?? resolveColor(variable) ?? value;
 }
 
 export function normalizeCssColor(value: string): string | null {
@@ -138,7 +139,7 @@ export class LineChart {
   }
 }
 
-function resolveChartTheme(
+export function resolveChartTheme(
   scheme: TelegramColorScheme,
   params: Record<string, string>,
 ): ChartTheme {

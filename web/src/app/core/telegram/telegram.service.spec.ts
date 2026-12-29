@@ -9,6 +9,7 @@ const THEME_VARIABLES = [
 
 describe('TelegramService', () => {
   afterEach(() => {
+    vi.unstubAllGlobals();
     delete window.Telegram;
     const root = document.documentElement;
     delete root.dataset['theme'];
@@ -162,5 +163,73 @@ describe('TelegramService', () => {
     const service = new TelegramService();
 
     expect(service.startParam()).toBe('settings');
+  });
+
+  it('tracks prefers-color-scheme changes outside a Telegram Mini App', () => {
+    delete window.Telegram;
+    let matches = true;
+    let listener: ((event: MediaQueryListEvent) => void) | undefined;
+    const mediaQueryList = {
+      get matches() {
+        return matches;
+      },
+      media: '(prefers-color-scheme: dark)',
+      addEventListener: vi.fn((type: string, callback: (event: MediaQueryListEvent) => void) => {
+        if (type === 'change') {
+          listener = callback;
+        }
+      }),
+      removeEventListener: vi.fn(),
+    };
+    const matchMedia = vi.fn(() => mediaQueryList as unknown as MediaQueryList);
+    vi.stubGlobal('matchMedia', matchMedia);
+
+    const service = new TelegramService();
+
+    expect(matchMedia).toHaveBeenCalledWith('(prefers-color-scheme: dark)');
+    expect(service.colorScheme()).toBe('dark');
+
+    matches = false;
+    listener?.({ matches: false } as MediaQueryListEvent);
+
+    expect(service.colorScheme()).toBe('light');
+  });
+
+  it('lets a user theme override take precedence outside Telegram and restores system mode', () => {
+    delete window.Telegram;
+    const service = new TelegramService();
+
+    service.setColorSchemeOverride('dark');
+    const root = document.documentElement;
+    expect(service.colorScheme()).toBe('dark');
+    expect(root.dataset['theme']).toBe('dark');
+    expect(root.style.colorScheme).toBe('dark');
+
+    service.setColorSchemeOverride(null);
+    expect(service.colorScheme()).toBe('light');
+    expect(root.dataset['theme']).toBeUndefined();
+    expect(root.style.colorScheme).toBe('');
+  });
+
+  it('applies the override in a Mini App and restores the Telegram scheme when cleared', () => {
+    delete window.Telegram;
+    window.Telegram = {
+      WebApp: {
+        initData: 'auth_date=1&hash=test',
+        ready: vi.fn(),
+        expand: vi.fn(),
+        colorScheme: 'light',
+        themeParams: {},
+      },
+    };
+    const service = new TelegramService();
+
+    service.setColorSchemeOverride('dark');
+    expect(document.documentElement.dataset['theme']).toBe('dark');
+    expect(service.colorScheme()).toBe('dark');
+
+    service.setColorSchemeOverride(null);
+    expect(document.documentElement.dataset['theme']).toBe('light');
+    expect(service.colorScheme()).toBe('light');
   });
 });

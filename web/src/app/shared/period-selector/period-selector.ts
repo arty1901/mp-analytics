@@ -4,6 +4,7 @@ import {
   DestroyRef,
   computed,
   inject,
+  input,
   model,
   signal,
 } from '@angular/core';
@@ -28,9 +29,11 @@ interface PresetOption {
   templateUrl: './period-selector.html',
   styleUrl: './period-selector.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '[class.period-selector-stacked]': 'stacked()' },
 })
 export class PeriodSelector {
   readonly period = model.required<PeriodRange>();
+  readonly stacked = input(false);
 
   protected readonly presetOptions: readonly PresetOption[] = [
     { days: 7, label: '7 дней' },

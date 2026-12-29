@@ -49,7 +49,7 @@
       {{ current.previousFrom | appMskDate }} – {{ current.previousTo | appMskDate }}
     </p>
 
-    <div class="dashboard-kpi-grid">
+    <div class="dashboard-kpi-grid dashboard-kpi-grid--seven">
       <mat-card appearance="outlined" class="dashboard-kpi-card">
         <mat-card-content>
           <span class="dashboard-kpi-label">Выручка по финансам</span>
@@ -81,7 +81,7 @@
 
       <mat-card appearance="outlined" class="dashboard-kpi-card">
         <mat-card-content>
-          <span class="dashboard-kpi-label">Себестоимость (COGS)</span>
+          <span class="dashboard-kpi-label">Себестоимость</span>
           <span class="dashboard-kpi-value">{{ current.current.cogs | appMoney }}</span>
           <span class="dashboard-kpi-sub">
             без себестоимости: {{ current.current.unitsWithoutCost | appCount }} ед.
@@ -123,19 +123,30 @@
 
     @if (current.current.unitsWithoutCost > 0) {
       <p class="dashboard-warning" role="alert">
-        COGS неполная — {{ current.current.unitsWithoutCost | appCount }} ед. без себестоимости.
-        Маржинальная прибыль и маржа рассчитаны по доступным данным.
+        Себестоимость указана не для всех SKU: {{ current.current.unitsWithoutCost | appCount }} ед.
+        без себестоимости. Маржинальная прибыль и маржа рассчитаны по доступным данным.
       </p>
     }
 
     @if (isEmpty()) {
       <mat-card appearance="outlined" class="dashboard-empty-card">
         <mat-card-content>
-          <p>
-            Финансовых операций за период нет. Запустите полную синхронизацию, а себестоимость
-            загрузите в разделе управления себестоимостью.
-          </p>
-          <p class="dashboard-kpi-sub"><a routerLink="/settings">Перейти в настройки</a></p>
+          @if (hasActiveFilters()) {
+            <p>
+              По выбранным фильтрам финансовых операций нет. Измените условия или сбросьте фильтры.
+            </p>
+            <p>
+              <button mat-stroked-button type="button" (click)="resetFilters()">
+                Сбросить фильтры
+              </button>
+            </p>
+          } @else {
+            <p>
+              Финансовых операций за период нет. Запустите полную синхронизацию и загрузите
+              себестоимость в разделе «Себестоимость».
+            </p>
+            <p class="dashboard-kpi-sub"><a routerLink="/settings">Перейти в настройки</a></p>
+          }
         </mat-card-content>
       </mat-card>
     } @else {
@@ -160,6 +171,7 @@
           <p class="dashboard-table-hint">Прокрутите таблицу вбок, чтобы увидеть все колонки.</p>
           <div
             class="dashboard-table-scroll"
+            appScrollHint
             tabindex="0"
             role="region"
             aria-label="Сверка финансовых операций с продажами"
@@ -260,8 +272,10 @@
             <h2 mat-card-title>Операции по типам</h2>
           </mat-card-header>
           <mat-card-content>
+            <p class="dashboard-table-hint">Прокрутите таблицу вбок, чтобы увидеть все колонки.</p>
             <div
               class="dashboard-table-scroll"
+              appScrollHint
               tabindex="0"
               role="region"
               aria-label="Финансовые операции по типам"
@@ -301,6 +315,7 @@
             <p class="dashboard-table-hint">Прокрутите таблицу вбок, чтобы увидеть все колонки.</p>
             <div
               class="dashboard-table-scroll"
+              appScrollHint
               tabindex="0"
               role="region"
               aria-label="Юнит-экономика по SKU"
@@ -401,7 +416,7 @@
                     </th>
                     <th scope="col" [attr.aria-sort]="ariaSort('otherDeductions')">
                       <button type="button" class="sort-button" (click)="sortBy('otherDeductions')">
-                        Прочие
+                        Прочие удержания
                         <span class="sort-indicator" aria-hidden="true">{{
                           sortIndicator('otherDeductions')
                         }}</span>
@@ -425,7 +440,7 @@
                     </th>
                     <th scope="col" [attr.aria-sort]="ariaSort('cogs')">
                       <button type="button" class="sort-button" (click)="sortBy('cogs')">
-                        COGS
+                        Себестоимость
                         <span class="sort-indicator" aria-hidden="true">{{
                           sortIndicator('cogs')
                         }}</span>
@@ -477,7 +492,7 @@
                         class="sort-button"
                         (click)="sortBy('unitsWithoutCost')"
                       >
-                        Без COGS, ед.
+                        Без себестоимости, ед.
                         <span class="sort-indicator" aria-hidden="true">{{
                           sortIndicator('unitsWithoutCost')
                         }}</span>
@@ -566,6 +581,7 @@
             <p class="dashboard-table-hint">Прокрутите таблицу вбок, чтобы увидеть все колонки.</p>
             <div
               class="dashboard-table-scroll"
+              appScrollHint
               tabindex="0"
               role="region"
               aria-label="Финансовые операции за период"
@@ -628,7 +644,7 @@
       <button
         mat-flat-button
         type="button"
-        [disabled]="exporting() || !periodValid()"
+        [disabled]="exporting() || !periodValid() || isEmpty()"
         (click)="exportReport()"
       >
         {{ exporting() ? 'Создаём отчёт…' : 'Скачать XLSX' }}

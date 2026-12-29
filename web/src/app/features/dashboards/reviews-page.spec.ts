@@ -113,6 +113,7 @@ describe('ReviewsPage', () => {
     const element = fixture.nativeElement as HTMLElement;
 
     expect(element.textContent).toContain('Отзывов и вопросов за период нет');
+    expect(element.textContent).not.toContain('синка');
     expect(context.createChart).not.toHaveBeenCalled();
     expect(element.querySelector('.dashboard-table')).toBeNull();
   });

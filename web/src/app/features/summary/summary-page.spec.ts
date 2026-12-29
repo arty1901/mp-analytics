@@ -1,14 +1,23 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
-import { Router, provideRouter } from '@angular/router';
+import {
+  ActivatedRoute,
+  Router,
+  convertToParamMap,
+  provideRouter,
+  type ParamMap,
+} from '@angular/router';
+import { BehaviorSubject } from 'rxjs';
 import { vi } from 'vitest';
 import type { PnlMetrics, SummaryResponse } from '../../core/api/api.models';
 import {
   ChartFactory,
+  type BarChartConfig,
   type ChartLike,
   type LineChartConfig,
 } from '../../shared/chart/chart-factory';
+import { SavedViewsService } from '../../core/saved-views/saved-views.service';
 import { SummaryPage } from './summary-page';
 
 function pnl(overrides: Partial<PnlMetrics> = {}): PnlMetrics {
@@ -155,8 +164,12 @@ function createSummary(overrides: Partial<SummaryResponse> = {}): SummaryRespons
 
 describe('SummaryPage', () => {
   let http: HttpTestingController;
+  let queryParamMap$: BehaviorSubject<ParamMap> | null = null;
   let createChart: ReturnType<
     typeof vi.fn<(canvas: HTMLCanvasElement, config: LineChartConfig) => ChartLike>
+  >;
+  let createBar: ReturnType<
+    typeof vi.fn<(canvas: HTMLCanvasElement, config: BarChartConfig) => ChartLike>
   >;
   let navigateSpy: ReturnType<typeof vi.spyOn>;
 
@@ -165,13 +178,15 @@ describe('SummaryPage', () => {
     vi.setSystemTime(new Date('2026-12-27T22:30:00Z'));
     const chart: ChartLike = { destroy: vi.fn(), update: vi.fn(), setData: vi.fn() };
     createChart = vi.fn(() => chart);
+    createBar = vi.fn(() => chart);
+    localStorage.clear();
     TestBed.configureTestingModule({
       imports: [SummaryPage],
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
         provideRouter([]),
-        { provide: ChartFactory, useValue: { create: createChart } },
+        { provide: ChartFactory, useValue: { create: createChart, createBar } },
       ],
     });
     http = TestBed.inject(HttpTestingController);
@@ -181,6 +196,7 @@ describe('SummaryPage', () => {
   afterEach(() => {
     vi.useRealTimers();
     http.verify();
+    localStorage.clear();
   });
 
   async function createPage(): Promise<ComponentFixture<SummaryPage>> {
@@ -188,6 +204,32 @@ describe('SummaryPage', () => {
     fixture.detectChanges();
     await fixture.whenStable();
     return fixture;
+  }
+
+  async function createPageWithQuery(
+    queryParams: Record<string, string>,
+  ): Promise<ComponentFixture<SummaryPage>> {
+    queryParamMap$ = new BehaviorSubject(convertToParamMap(queryParams));
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [SummaryPage],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        { provide: ChartFactory, useValue: { create: createChart, createBar } },
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            snapshot: { queryParamMap: queryParamMap$.value },
+            queryParamMap: queryParamMap$,
+          },
+        },
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+    navigateSpy = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    return createPage();
   }
 
   function expectSummaryRequest(): ReturnType<HttpTestingController['expectOne']> {
@@ -225,16 +267,14 @@ describe('SummaryPage', () => {
     expect(text).toContain('выкупы 8 · отмены 1 · возвраты 1');
     expect(text).toContain('125\u00A0000,00\u00A0₽');
     expect(text).toContain('Валовая прибыль = GMV выкупленный − COGS');
-    expect(text).toContain('COGS неполная — 2 ед. без себестоимости');
-    expect(text).toContain('себестоимость не указана (учтена как 0 ₽)');
+    expect(text).toContain('Себестоимость указана не для всех SKU: 2 ед. без себестоимости');
+    expect(text).toContain('себестоимость учтена как 0 ₽');
     expect(text).toContain('SKU отсортированы по GMV выкупленному');
     expect(text).toContain('TSH-BASIC-01');
     expect(text).toContain('Футболка');
     expect(text).toContain('Одежда');
     expect(text).toContain('Комиссия МП');
-    expect(text).toContain(
-      'Комиссия, логистика, хранение и эквайринг не синхронизированы — нет данных.',
-    );
+    expect(text).toContain('Комиссия, логистика, хранение и эквайринг ещё не синхронизированы.');
     expect(createChart).toHaveBeenCalledTimes(1);
     const config = createChart.mock.calls[0]?.[1];
     expect(config?.labels).toEqual(['27.12', '28.12']);
@@ -375,7 +415,7 @@ describe('SummaryPage', () => {
     const text = element.textContent ?? '';
     expect(text).toContain('0,00\u00A0₽');
     expect(text).toContain('Нет данных за период');
-    expect(text).not.toContain('COGS неполная');
+    expect(text).not.toContain('Неполная себестоимость');
     expect(element.querySelector('.summary-empty-card a')?.getAttribute('href')).toBe('/settings');
   });
 
@@ -440,6 +480,29 @@ describe('SummaryPage', () => {
     http.expectNone((request) => request.url === '/api/v1/dashboard/summary');
     expect(element.textContent).toContain('Укажите даты начала и окончания периода');
     expect(element.querySelector('.summary-actions')).toBeNull();
+  });
+
+  it('keeps the last summary visible while the selected period is invalid', async () => {
+    const fixture = await createPage();
+    expectSummaryRequest().flush(createSummary());
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.textContent).toContain('1\u00A0234\u00A0567,50\u00A0₽');
+
+    const fromInput = element.querySelectorAll<HTMLInputElement>('input[type="date"]')[0]!;
+    fromInput.value = '2026-12-31';
+    fromInput.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    http.expectNone((request) => request.url === '/api/v1/dashboard/summary');
+    expect(element.textContent).toContain('Дата начала должна быть не позже даты окончания');
+    expect(element.textContent).toContain('1\u00A0234\u00A0567,50\u00A0₽');
+    expect(element.querySelector('.summary-actions')).not.toBeNull();
+    expect(element.querySelector<HTMLButtonElement>('.summary-actions button')?.disabled).toBe(
+      true,
+    );
   });
 
   it('hides the previous summary when a new request fails', async () => {
@@ -522,6 +585,170 @@ describe('SummaryPage', () => {
     expect(element.querySelectorAll('.summary-table caption')).toHaveLength(3);
     expect(element.querySelectorAll('.cell-ellipsis')).toHaveLength(2);
     expect(element.querySelectorAll('.cell-wrap').length).toBeGreaterThan(0);
+  });
+
+  it('renders the Overview header, KPI sparklines, insights and category bars', async () => {
+    const fixture = await createPage();
+    expectSummaryRequest().flush(createSummary());
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const element = fixture.nativeElement as HTMLElement;
+
+    expect(element.querySelector('h1')?.textContent?.trim()).toBe('Обзор');
+    expect(element.querySelector('.page-description')?.textContent).toContain(
+      'Ключевые показатели',
+    );
+    expect(element.querySelector('.page-meta')?.textContent).toContain('Данные обновлены');
+    expect(element.querySelector('.overview-refresh')).not.toBeNull();
+    expect(element.querySelectorAll('.kpi-card')).toHaveLength(6);
+    expect(element.querySelectorAll('app-sparkline svg')).toHaveLength(6);
+    const gmvBought = element.querySelector('.kpi-card[data-kpi="gmvBought"]');
+    expect(gmvBought?.textContent).toContain(`+25,0${'\u00A0'}% к прошлому периоду`);
+    expect(gmvBought?.querySelector('.kpi-delta.positive')).not.toBeNull();
+    expect(element.querySelector('.kpi-card[data-kpi="cogs"] .kpi-badge')?.textContent).toContain(
+      'Неполная себестоимость',
+    );
+    expect(element.querySelector('.filter-chips')?.textContent).toContain('Период');
+    expect(element.querySelector('.filter-reset')?.textContent).toContain('Сбросить');
+
+    const insights = element.querySelector('.overview-insights');
+    expect(insights?.textContent).toContain('Важные изменения');
+    expect(insights?.textContent).toContain('Неполная себестоимость');
+    expect(insights?.textContent).toContain('Рост: GMV выкупленный');
+    expect(insights?.textContent).toContain('+25,0');
+
+    expect(createBar).toHaveBeenCalledTimes(1);
+    const barConfig = createBar.mock.calls[0]?.[1];
+    expect(barConfig?.horizontal).toBe(true);
+    expect(barConfig?.labels).toEqual(['Одежда']);
+    expect(barConfig?.datasets.map((dataset) => dataset.label)).toEqual([
+      'GMV выкупленный',
+      'Валовая прибыль',
+    ]);
+    expect(element.querySelector('app-bar-chart')).not.toBeNull();
+  });
+
+  it('hydrates filters from query params and saves the current overview as a view', async () => {
+    const fixture = await createPageWithQuery({
+      from: '2026-12-01',
+      to: '2026-12-15',
+      marketplace: 'ozon',
+    });
+    const request = expectSummaryRequest();
+    expect(request.request.params.get('from')).toBe('2026-12-01');
+    expect(request.request.params.get('to')).toBe('2026-12-15');
+    expect(request.request.params.get('marketplace')).toBe('ozon');
+    request.flush(
+      createSummary({
+        from: '2026-12-01',
+        to: '2026-12-15',
+        marketplace: 'ozon',
+        byMarketplace: [],
+      }),
+    );
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const element = fixture.nativeElement as HTMLElement;
+
+    expect(element.querySelector('.filter-chips')?.textContent).toContain('01.12.2026');
+    expect(element.querySelector('.filter-chips')?.textContent).toContain('15.12.2026');
+    expect(element.querySelector('.filter-chips')?.textContent).toContain('Ozon');
+
+    element.querySelector<HTMLButtonElement>('.save-view-button')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const nameInput = element.querySelector<HTMLInputElement>('.saved-view-name')!;
+    nameInput.value = 'Ozon декабрь';
+    nameInput.dispatchEvent(new Event('input'));
+    element.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'));
+    fixture.detectChanges();
+
+    const views = TestBed.inject(SavedViewsService).views();
+    expect(views).toHaveLength(1);
+    expect(views[0]).toMatchObject({
+      name: 'Ozon декабрь',
+      section: 'overview',
+      route: '/overview',
+      queryParams: { from: '2026-12-01', to: '2026-12-15', marketplace: 'ozon' },
+    });
+  });
+
+  it('resets hydrated filters from the active filter chips', async () => {
+    const fixture = await createPageWithQuery({
+      from: '2026-12-01',
+      to: '2026-12-07',
+      marketplace: 'wb',
+    });
+    expectSummaryRequest().flush(
+      createSummary({ from: '2026-12-01', to: '2026-12-07', marketplace: 'wb' }),
+    );
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const element = fixture.nativeElement as HTMLElement;
+
+    element.querySelector<HTMLButtonElement>('button[aria-label="Сбросить маркетплейс"]')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const noMarketplace = expectSummaryRequest();
+    expect(noMarketplace.request.params.has('marketplace')).toBe(false);
+    expect(noMarketplace.request.params.get('from')).toBe('2026-12-01');
+    noMarketplace.flush(createSummary({ from: '2026-12-01', to: '2026-12-07' }));
+    fixture.detectChanges();
+
+    element.querySelector<HTMLButtonElement>('.filter-reset')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const defaults = expectSummaryRequest();
+    expect(defaults.request.params.get('from')).toBe('2026-11-29');
+    expect(defaults.request.params.get('to')).toBe('2026-12-28');
+    expect(defaults.request.params.has('marketplace')).toBe(false);
+    defaults.flush(createSummary());
+    fixture.detectChanges();
+  });
+
+  it('rehydrates filters when route query params change on the same route', async () => {
+    const fixture = await createPageWithQuery({
+      from: '2026-12-01',
+      to: '2026-12-07',
+      marketplace: 'wb',
+    });
+    expectSummaryRequest().flush(
+      createSummary({ from: '2026-12-01', to: '2026-12-07', marketplace: 'wb' }),
+    );
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    queryParamMap$!.next(
+      convertToParamMap({
+        from: '2026-12-10',
+        to: '2026-12-20',
+        marketplace: 'ozon',
+      }),
+    );
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const request = expectSummaryRequest();
+    expect(request.request.params.get('from')).toBe('2026-12-10');
+    expect(request.request.params.get('to')).toBe('2026-12-20');
+    expect(request.request.params.get('marketplace')).toBe('ozon');
+    request.flush(
+      createSummary({
+        from: '2026-12-10',
+        to: '2026-12-20',
+        marketplace: 'ozon',
+        byMarketplace: [],
+      }),
+    );
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const chips = (fixture.nativeElement as HTMLElement).querySelector(
+      '.filter-chips',
+    )?.textContent;
+    expect(chips).toContain('10.12.2026');
+    expect(chips).toContain('20.12.2026');
+    expect(chips).toContain('Ozon');
   });
 
   it('renders section card titles as level-2 headings', async () => {

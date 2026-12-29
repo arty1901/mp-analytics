@@ -121,8 +121,8 @@
       <mat-card appearance="outlined" class="dashboard-empty-card">
         <mat-card-content>
           <p>
-            Отзывов и вопросов за период нет. Запустите полную синхронизацию — для Ozon и WB отзывы
-            загружаются в рамках полного синка.
+            Отзывов и вопросов за период нет. Запустите полную синхронизацию — отзывы Ozon и WB
+            загружаются только при полной синхронизации.
           </p>
           <p class="dashboard-kpi-sub"><a routerLink="/settings">Перейти в настройки</a></p>
         </mat-card-content>
@@ -146,8 +146,10 @@
           <h2 mat-card-title>Распределение оценок</h2>
         </mat-card-header>
         <mat-card-content>
+          <p class="dashboard-table-hint">Прокрутите таблицу вбок, чтобы увидеть все колонки.</p>
           <div
             class="dashboard-table-scroll"
+            appScrollHint
             tabindex="0"
             role="region"
             aria-label="Распределение оценок отзывов"
@@ -195,8 +197,10 @@
             <h2 mat-card-title>Темы отзывов</h2>
           </mat-card-header>
           <mat-card-content>
+            <p class="dashboard-table-hint">Прокрутите таблицу вбок, чтобы увидеть все колонки.</p>
             <div
               class="dashboard-table-scroll"
+              appScrollHint
               tabindex="0"
               role="region"
               aria-label="Темы отзывов"
@@ -246,6 +250,7 @@
             <p class="dashboard-table-hint">Прокрутите таблицу вбок, чтобы увидеть все колонки.</p>
             <div
               class="dashboard-table-scroll"
+              appScrollHint
               tabindex="0"
               role="region"
               aria-label="Примеры отзывов"
@@ -306,6 +311,7 @@
             <p class="dashboard-table-hint">Прокрутите таблицу вбок, чтобы увидеть все колонки.</p>
             <div
               class="dashboard-table-scroll"
+              appScrollHint
               tabindex="0"
               role="region"
               aria-label="Таблица отзывов и вопросов по SKU"

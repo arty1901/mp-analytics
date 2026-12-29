@@ -19,6 +19,8 @@ describe('AccessDeniedPage', () => {
     await fixture.whenStable();
     const element = fixture.nativeElement as HTMLElement;
     expect(element.textContent).toContain('Нет доступа');
+    expect(element.textContent).toContain('список разрешённых пользователей');
+    expect(element.textContent).not.toContain('allowlist');
 
     const button = element.querySelector('button') as HTMLButtonElement;
     button.click();
@@ -40,7 +42,7 @@ describe('AccessDeniedPage', () => {
     (fixture.nativeElement as HTMLElement).querySelector('button')?.click();
     await fixture.whenStable();
 
-    expect(fixture.nativeElement.textContent).toContain('Авторизация не удалась');
+    expect(fixture.nativeElement.textContent).toContain('Не удалось войти');
   });
 
   it('ignores a retry response after the page is destroyed', async () => {

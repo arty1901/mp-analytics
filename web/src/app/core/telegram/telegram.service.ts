@@ -22,6 +22,7 @@ const THEME_PARAM_VARIABLES: Record<string, string> = {
 export class TelegramService {
   private readonly webApp: TelegramWebApp | undefined = window.Telegram?.WebApp;
   private backHandler: (() => void) | null = null;
+  private colorSchemeOverride: TelegramColorScheme | null = null;
   private readonly handleThemeChanged = (): void => {
     this.applyTheme();
   };
@@ -39,6 +40,8 @@ export class TelegramService {
       this.applyTheme();
       this.webApp?.onEvent?.('themeChanged', this.handleThemeChanged);
       this.webApp?.BackButton?.onClick(() => this.backHandler?.());
+    } else {
+      this.watchSystemColorScheme();
     }
   }
 
@@ -66,8 +69,47 @@ export class TelegramService {
     return true;
   }
 
+  setColorSchemeOverride(scheme: TelegramColorScheme | null): void {
+    this.colorSchemeOverride = scheme;
+    const root = document.documentElement;
+    if (scheme) {
+      this.colorScheme.set(scheme);
+      root.dataset['theme'] = scheme;
+      root.style.colorScheme = scheme;
+      return;
+    }
+
+    const base = this.initialColorScheme();
+    this.colorScheme.set(base);
+    if (this.isMiniApp()) {
+      root.dataset['theme'] = base;
+      root.style.colorScheme = base;
+    } else {
+      delete root.dataset['theme'];
+      root.style.removeProperty('color-scheme');
+    }
+  }
+
   private initialColorScheme(): TelegramColorScheme {
-    return this.webApp?.colorScheme === 'dark' ? 'dark' : 'light';
+    if (this.isMiniApp()) {
+      return this.webApp?.colorScheme === 'dark' ? 'dark' : 'light';
+    }
+
+    return systemPrefersDark() ? 'dark' : 'light';
+  }
+
+  private watchSystemColorScheme(): void {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return;
+    }
+
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    this.colorScheme.set(media.matches ? 'dark' : 'light');
+    media.addEventListener('change', (event) => {
+      if (!this.colorSchemeOverride) {
+        this.colorScheme.set(event.matches ? 'dark' : 'light');
+      }
+    });
   }
 
   private applyTheme(): void {
@@ -76,7 +118,7 @@ export class TelegramService {
       return;
     }
 
-    const scheme = this.initialColorScheme();
+    const scheme = this.colorSchemeOverride ?? this.initialColorScheme();
     this.colorScheme.set(scheme);
     const root = document.documentElement;
     root.dataset['theme'] = scheme;
@@ -99,4 +141,12 @@ export class TelegramService {
       webApp.setBackgroundColor?.(background);
     }
   }
+}
+
+function systemPrefersDark(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-color-scheme: dark)').matches
+  );
 }

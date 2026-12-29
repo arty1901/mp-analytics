@@ -1,0 +1,225 @@
+<section class="saved-views-page">
+  <header class="page-header">
+    <div class="page-header-copy">
+      <h1>Сохранённые представления</h1>
+      <p class="page-description">
+        Именованные фильтры, показатели и макеты для быстрого возврата к анализу
+      </p>
+    </div>
+    <div class="page-actions">
+      <a mat-stroked-button routerLink="/overview">Создать в Обзоре</a>
+    </div>
+  </header>
+
+  @if (status()) {
+    <p class="saved-views-status" role="status">{{ status() }}</p>
+  }
+
+  @if (savedViews.views().length === 0) {
+    <mat-card appearance="outlined" class="saved-views-empty">
+      <mat-card-content>
+        <h2>Сохранённых представлений пока нет</h2>
+        <p>
+          Настройте показатели, фильтры или макет в разделах «Обзор», «Аналитика» и «Таблицы данных»
+          и нажмите «Сохранить представление», чтобы вернуться к ним позже.
+        </p>
+        <div class="saved-views-empty-actions">
+          <a mat-stroked-button routerLink="/overview">Перейти в Обзор</a>
+          <a mat-stroked-button routerLink="/analytics">Открыть Аналитику</a>
+          <a mat-stroked-button routerLink="/explorer">Открыть Таблицы данных</a>
+        </div>
+      </mat-card-content>
+    </mat-card>
+  } @else {
+    <div class="saved-views-toolbar">
+      <label class="saved-views-field saved-views-search-field">
+        <span>Поиск</span>
+        <input
+          type="search"
+          class="saved-views-search"
+          placeholder="Название, описание, параметры…"
+          [value]="search()"
+          (input)="onSearchInput($event)"
+        />
+      </label>
+      <label class="saved-views-field">
+        <span>Раздел</span>
+        <select
+          class="saved-views-section"
+          [value]="sectionFilter()"
+          (change)="onSectionChange($event)"
+        >
+          @for (option of sectionOptions; track option.value) {
+            <option [value]="option.value" [selected]="option.value === sectionFilter()">
+              {{ option.label }}
+            </option>
+          }
+        </select>
+      </label>
+      <label class="saved-views-checkbox">
+        <input
+          type="checkbox"
+          class="saved-views-favorites"
+          [checked]="favoritesOnly()"
+          (change)="onFavoritesChange($event)"
+        />
+        <span>Только избранные</span>
+      </label>
+      <label class="saved-views-field">
+        <span>Сортировка</span>
+        <select class="saved-views-sort" [value]="sort()" (change)="onSortChange($event)">
+          <option value="updated" [selected]="sort() === 'updated'">По обновлению</option>
+          <option value="name" [selected]="sort() === 'name'">По названию</option>
+        </select>
+      </label>
+    </div>
+
+    @if (hasActiveFilters()) {
+      <div class="saved-views-filter-summary">
+        <span>Показано {{ filteredViews().length }} из {{ savedViews.views().length }}</span>
+        <button mat-button type="button" class="saved-views-toolbar-reset" (click)="resetFilters()">
+          Сбросить фильтры
+        </button>
+      </div>
+    }
+
+    @if (filteredViews().length === 0) {
+      <mat-card appearance="outlined" class="saved-views-no-results">
+        <mat-card-content>
+          <h2>Ничего не найдено</h2>
+          <p>По текущему поиску и фильтрам представлений нет.</p>
+          <button
+            mat-stroked-button
+            type="button"
+            class="saved-views-reset"
+            (click)="resetFilters()"
+          >
+            Сбросить фильтры
+          </button>
+        </mat-card-content>
+      </mat-card>
+    } @else {
+      <div class="saved-views-list">
+        @for (view of filteredViews(); track view.id) {
+          <mat-card
+            appearance="outlined"
+            class="saved-view-card"
+            [attr.data-section]="view.section"
+          >
+            <mat-card-content>
+              <div class="saved-view-head">
+                <div class="saved-view-heading">
+                  <span class="saved-view-section">{{ sectionLabel(view.section) }}</span>
+                  <h2 class="saved-view-title">{{ view.name }}</h2>
+                </div>
+                <button
+                  type="button"
+                  class="saved-view-favorite"
+                  [attr.aria-pressed]="view.favorites"
+                  [attr.aria-label]="
+                    (view.favorites ? 'Убрать из избранного: ' : 'Добавить в избранное: ') +
+                    view.name
+                  "
+                  (click)="toggleFavorite(view)"
+                >
+                  {{ view.favorites ? '★' : '☆' }}
+                </button>
+              </div>
+              @if (view.description) {
+                <p class="saved-view-description">{{ view.description }}</p>
+              }
+              @if (paramEntries(view).length > 0) {
+                <div class="saved-view-chips">
+                  @for (param of paramEntries(view); track param.key) {
+                    <span class="saved-view-chip">{{ param.text }}</span>
+                  }
+                </div>
+              }
+              <p class="saved-view-meta">
+                @if (view.periodMode === 'relative') {
+                  Период пересчитывается при открытии
+                } @else {
+                  Фиксированные даты
+                }
+                · Обновлено: {{ view.updatedAt | appMskDateTime }}
+              </p>
+              @if (pendingDeleteId() === view.id) {
+                <div
+                  class="saved-view-confirm"
+                  role="alertdialog"
+                  aria-label="Подтверждение удаления"
+                >
+                  <p>Удалить представление «{{ view.name }}»? Действие нельзя отменить.</p>
+                  <div class="saved-view-confirm-actions">
+                    <button
+                      mat-stroked-button
+                      type="button"
+                      class="saved-view-confirm-cancel"
+                      (click)="cancelDelete()"
+                    >
+                      Отмена
+                    </button>
+                    <button
+                      mat-flat-button
+                      type="button"
+                      class="saved-view-confirm-delete"
+                      (click)="confirmDelete(view)"
+                    >
+                      Удалить
+                    </button>
+                  </div>
+                </div>
+              }
+            </mat-card-content>
+            <mat-card-actions class="saved-view-actions">
+              <button
+                mat-flat-button
+                type="button"
+                class="saved-view-open"
+                (click)="openView(view)"
+              >
+                Открыть
+              </button>
+              <button
+                mat-stroked-button
+                type="button"
+                class="saved-view-duplicate"
+                (click)="duplicateView(view)"
+              >
+                Дублировать
+              </button>
+              <button
+                mat-stroked-button
+                type="button"
+                class="saved-view-rename"
+                (click)="openRename(view)"
+              >
+                Изменить
+              </button>
+              <button
+                mat-button
+                type="button"
+                class="saved-view-delete"
+                (click)="requestDelete(view)"
+              >
+                Удалить
+              </button>
+            </mat-card-actions>
+          </mat-card>
+        }
+      </div>
+    }
+  }
+
+  <app-saved-view-dialog
+    [open]="dialogOpen()"
+    title="Изменить представление"
+    [initialName]="editingView()?.name ?? ''"
+    [initialDescription]="editingView()?.description ?? ''"
+    [initialFavorite]="editingView()?.favorites ?? false"
+    [initialPeriodMode]="editingView()?.periodMode ?? 'relative'"
+    submitLabel="Сохранить"
+    (closed)="closeRename()"
+    (submitted)="saveRename($event)"
+  />
+</section>

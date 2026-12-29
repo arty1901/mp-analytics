@@ -45,6 +45,8 @@ describe('PricesPage', () => {
     expect(text).toContain('9,09\u00A0%');
     expect(text).toContain('Дороже');
     expect(text).toContain('Конкурент А');
+    expect(text).toContain('Мин. цена конкурента');
+    expect(text).toContain('Продавец с мин. ценой');
     expect(text).toContain('OZ-1');
     expect(context.createChart).toHaveBeenCalledTimes(1);
     expect(context.createChart.mock.calls[0]?.[1]?.datasets.map((item) => item.label)).toEqual([
@@ -125,6 +127,7 @@ describe('PricesPage', () => {
     fixture.detectChanges();
     await fixture.whenStable();
     expect(element.textContent).toContain('Данных о ценах за период нет');
+    expect(element.textContent).not.toContain('синка');
     expect(context.createChart).toHaveBeenCalledTimes(1);
 
     const toggles = element.querySelectorAll<HTMLButtonElement>('.marketplace-filter button');
