@@ -1,4 +1,6 @@
-import { Pipe, PipeTransform } from '@angular/core';
+import { Inject, Optional, Pipe, type PipeTransform } from '@angular/core';
+import { PreferencesService } from '../../core/preferences/preferences.service';
+import type { DateFormatOptions } from './format-options';
 
 const MOSCOW_OFFSET_MS = 3 * 60 * 60 * 1000;
 const ISO_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -7,14 +9,23 @@ function pad(value: number): string {
   return String(value).padStart(2, '0');
 }
 
-export function formatMskDate(value: string | null | undefined): string {
+function renderDate(year: string, month: string, day: string, options?: DateFormatOptions): string {
+  return options?.dateFormat === 'yyyy-MM-dd'
+    ? `${year}-${month}-${day}`
+    : `${day}.${month}.${year}`;
+}
+
+export function formatMskDate(
+  value: string | null | undefined,
+  options?: DateFormatOptions,
+): string {
   if (!value) {
     return '—';
   }
 
   const dateOnly = ISO_DATE_PATTERN.exec(value);
   if (dateOnly) {
-    return `${dateOnly[3]}.${dateOnly[2]}.${dateOnly[1]}`;
+    return renderDate(dateOnly[1]!, dateOnly[2]!, dateOnly[3]!, options);
   }
 
   const parsed = new Date(value);
@@ -23,10 +34,18 @@ export function formatMskDate(value: string | null | undefined): string {
   }
 
   const msk = new Date(parsed.getTime() + MOSCOW_OFFSET_MS);
-  return `${pad(msk.getUTCDate())}.${pad(msk.getUTCMonth() + 1)}.${msk.getUTCFullYear()}`;
+  return renderDate(
+    String(msk.getUTCFullYear()),
+    pad(msk.getUTCMonth() + 1),
+    pad(msk.getUTCDate()),
+    options,
+  );
 }
 
-export function formatMskDateTime(value: string | null | undefined): string {
+export function formatMskDateTime(
+  value: string | null | undefined,
+  options?: DateFormatOptions,
+): string {
   if (!value) {
     return '—';
   }
@@ -37,21 +56,39 @@ export function formatMskDateTime(value: string | null | undefined): string {
   }
 
   const msk = new Date(parsed.getTime() + MOSCOW_OFFSET_MS);
-  return `${pad(msk.getUTCDate())}.${pad(msk.getUTCMonth() + 1)}.${msk.getUTCFullYear()} ${pad(
-    msk.getUTCHours(),
-  )}:${pad(msk.getUTCMinutes())}`;
+  const date = renderDate(
+    String(msk.getUTCFullYear()),
+    pad(msk.getUTCMonth() + 1),
+    pad(msk.getUTCDate()),
+    options,
+  );
+  return `${date} ${pad(msk.getUTCHours())}:${pad(msk.getUTCMinutes())}`;
 }
 
-@Pipe({ name: 'appMskDate' })
+@Pipe({ name: 'appMskDate', pure: false })
 export class MskDatePipe implements PipeTransform {
+  constructor(
+    // eslint-disable-next-line @angular-eslint/prefer-inject -- direct pipe construction in tests
+    @Optional()
+    @Inject(PreferencesService)
+    private readonly preferences?: PreferencesService,
+  ) {}
+
   transform(value: string | null | undefined): string {
-    return formatMskDate(value);
+    return formatMskDate(value, { dateFormat: this.preferences?.dateFormat() });
   }
 }
 
-@Pipe({ name: 'appMskDateTime' })
+@Pipe({ name: 'appMskDateTime', pure: false })
 export class MskDateTimePipe implements PipeTransform {
+  constructor(
+    // eslint-disable-next-line @angular-eslint/prefer-inject -- direct pipe construction in tests
+    @Optional()
+    @Inject(PreferencesService)
+    private readonly preferences?: PreferencesService,
+  ) {}
+
   transform(value: string | null | undefined): string {
-    return formatMskDateTime(value);
+    return formatMskDateTime(value, { dateFormat: this.preferences?.dateFormat() });
   }
 }

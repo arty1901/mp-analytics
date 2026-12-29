@@ -1,0 +1,511 @@
+<section class="explorer-page">
+  <header class="page-header">
+    <div class="page-header-copy">
+      <h1>Проводник данных</h1>
+      <p class="page-description">
+        Табличное исследование наборов данных: поиск, фильтры, сортировка и выгрузка
+      </p>
+    </div>
+    <div class="page-actions">
+      <app-save-view-button
+        class="explorer-save-view"
+        section="explorer"
+        route="/explorer"
+        [dataset]="dataset()"
+        [groupBy]="groupBy() || undefined"
+        [queryParams]="savedViewParams()"
+      />
+    </div>
+  </header>
+
+  <ng-template #rowTemplate let-row>
+    <div
+      class="explorer-row"
+      role="row"
+      tabindex="0"
+      [style.height.px]="rowHeight()"
+      [style.grid-template-columns]="gridTemplateColumns()"
+      (click)="openRecord(row)"
+      (keydown)="onRowKeydown($event, row)"
+    >
+      @for (column of visibleColumns(); track column.key) {
+        <div
+          class="explorer-cell"
+          role="gridcell"
+          [class.explorer-cell-numeric]="
+            column.kind === 'money' ||
+            column.kind === 'percent' ||
+            column.kind === 'integer' ||
+            column.kind === 'decimal'
+          "
+          [class.pinned]="isPinned(column.key)"
+          [style.left.px]="pinnedLeft(column.key)"
+          [style.width.px]="widthFor(column)"
+        >
+          @switch (column.kind) {
+            @case ('money') {
+              {{ asNumber(column.getValue(row)) | appMoney }}
+            }
+            @case ('percent') {
+              {{ asNumber(column.getValue(row)) | appPercent }}
+            }
+            @case ('integer') {
+              {{ asNumber(column.getValue(row)) | appCount }}
+            }
+            @case ('decimal') {
+              {{ asNumber(column.getValue(row)) | appDecimal }}
+            }
+            @case ('date') {
+              {{ asDate(column.getValue(row)) | appMskDate }}
+            }
+            @default {
+              {{ asText(column.getValue(row)) }}
+            }
+          }
+        </div>
+      }
+    </div>
+  </ng-template>
+
+  <section class="explorer-filters" aria-label="Фильтры набора данных">
+    @if (dataset() !== 'costs') {
+      <div class="explorer-field explorer-period-field">
+        <span class="explorer-field-label">Период</span>
+        <app-period-selector [period]="period()" (periodChange)="onPeriodChange($event)" />
+      </div>
+    }
+
+    <label class="explorer-field explorer-dataset-field">
+      <span class="explorer-field-label">Набор данных</span>
+      <select class="explorer-dataset" [value]="dataset()" (change)="onDatasetChange($event)">
+        @for (item of datasets; track item.id) {
+          <option [value]="item.id" [selected]="item.id === dataset()">{{ item.label }}</option>
+        }
+      </select>
+    </label>
+
+    @if (dataset() !== 'costs') {
+      <label class="explorer-field">
+        <span class="explorer-field-label">Маркетплейс</span>
+        <select
+          class="explorer-marketplace"
+          [value]="marketplace()"
+          (change)="onMarketplaceChange($event)"
+        >
+          <option value="" [selected]="marketplace() === ''">Все</option>
+          <option value="wb" [selected]="marketplace() === 'wb'">WB</option>
+          <option value="ozon" [selected]="marketplace() === 'ozon'">Ozon</option>
+        </select>
+      </label>
+
+      <label class="explorer-field">
+        <span class="explorer-field-label">Категория</span>
+        <select
+          class="explorer-category"
+          [disabled]="categoryOptions().length === 0"
+          [value]="category()"
+          (change)="onCategoryChange($event)"
+        >
+          <option value="" [selected]="category() === ''">Все категории</option>
+          @for (option of categoryOptions(); track option) {
+            <option [value]="option" [selected]="option === category()">{{ option }}</option>
+          }
+        </select>
+      </label>
+    }
+
+    <label class="explorer-field explorer-search-field">
+      <span class="explorer-field-label">Поиск</span>
+      <input
+        type="search"
+        class="explorer-search"
+        placeholder="Поиск по таблице"
+        [value]="search()"
+        (input)="onSearchInput($event)"
+      />
+    </label>
+  </section>
+
+  @if (filterChips().length > 0) {
+    <div class="explorer-chips" aria-label="Активные фильтры">
+      @for (chip of filterChips(); track chip.key) {
+        <span class="explorer-chip">
+          <span>{{ chip.label }}</span>
+          <button
+            type="button"
+            class="explorer-chip-remove"
+            [attr.aria-label]="chipRemoveLabel(chip.key)"
+            (click)="removeFilterChip(chip.key)"
+          >
+            ×
+          </button>
+        </span>
+      }
+    </div>
+  }
+
+  <div class="explorer-toolbar">
+    <div class="explorer-toolbar-actions">
+      <button
+        mat-stroked-button
+        type="button"
+        class="explorer-columns-toggle"
+        [attr.aria-expanded]="columnsOpen()"
+        (click)="toggleColumnsPanel()"
+      >
+        Колонки
+      </button>
+      <label class="explorer-toolbar-field">
+        <span>Группировка</span>
+        <select class="explorer-group" [value]="groupBy()" (change)="onGroupByChange($event)">
+          <option value="" [selected]="groupBy() === ''">Без группировки</option>
+          @for (column of groupOptions(); track column.key) {
+            <option [value]="column.key" [selected]="column.key === groupBy()">
+              {{ column.label }}
+            </option>
+          }
+        </select>
+      </label>
+      <label class="explorer-toolbar-field">
+        <span>Плотность</span>
+        <select class="explorer-density" [value]="density()" (change)="onDensityChange($event)">
+          <option value="standard" [selected]="density() === 'standard'">Обычная</option>
+          <option value="compact" [selected]="density() === 'compact'">Компактная</option>
+        </select>
+      </label>
+      <button
+        mat-stroked-button
+        type="button"
+        class="explorer-csv"
+        [disabled]="filteredRows().length === 0"
+        (click)="exportCsv()"
+      >
+        Экспорт CSV
+      </button>
+      <button mat-button type="button" class="explorer-toolbar-reset" (click)="resetFilters()">
+        Сбросить фильтры
+      </button>
+    </div>
+
+    @if (columnsOpen()) {
+      <div class="explorer-columns-panel" role="group" aria-label="Настройка колонок">
+        <div class="explorer-columns-head">
+          <span>Колонки</span>
+          <button
+            type="button"
+            class="explorer-columns-close"
+            aria-label="Закрыть настройки колонок"
+            (click)="closeColumnsPanel()"
+          >
+            ×
+          </button>
+        </div>
+        @for (column of orderedColumns(); track column.key; let index = $index) {
+          <div class="explorer-column-row">
+            <label class="explorer-column-toggle">
+              <input
+                type="checkbox"
+                class="column-toggle"
+                [checked]="!isHidden(column.key)"
+                (change)="toggleColumn(column.key, $event)"
+              />
+              <span>{{ column.label }}</span>
+            </label>
+            <div class="explorer-column-actions">
+              <button
+                type="button"
+                class="column-up"
+                [disabled]="index === 0"
+                [attr.aria-label]="'Переместить выше: ' + column.label"
+                (click)="moveColumn(column.key, -1)"
+              >
+                ↑
+              </button>
+              <button
+                type="button"
+                class="column-down"
+                [disabled]="index === orderedColumns().length - 1"
+                [attr.aria-label]="'Переместить ниже: ' + column.label"
+                (click)="moveColumn(column.key, 1)"
+              >
+                ↓
+              </button>
+              <button
+                type="button"
+                class="column-pin"
+                [attr.aria-pressed]="isPinned(column.key)"
+                [attr.aria-label]="
+                  (isPinned(column.key) ? 'Открепить колонку: ' : 'Закрепить колонку: ') +
+                  column.label
+                "
+                (click)="togglePin(column.key)"
+              >
+                {{ isPinned(column.key) ? 'Закреплена' : 'Закрепить' }}
+              </button>
+            </div>
+          </div>
+        }
+      </div>
+    }
+  </div>
+
+  @if (error()) {
+    <mat-card appearance="outlined" class="explorer-error" role="alert">
+      <mat-card-content>
+        <p>{{ error() }}</p>
+      </mat-card-content>
+      <mat-card-actions>
+        <button mat-stroked-button type="button" class="explorer-retry" (click)="reload()">
+          Повторить
+        </button>
+      </mat-card-actions>
+    </mat-card>
+  }
+
+  @if (loading()) {
+    <div class="explorer-loading" role="status" aria-live="polite">
+      <mat-spinner diameter="28" aria-hidden="true" />
+      <span>Загружаем набор данных…</span>
+    </div>
+  }
+
+  @if (!loading() && !error()) {
+    @if (rows().length === 0) {
+      <mat-card appearance="outlined" class="explorer-empty">
+        <mat-card-content>
+          <h2>Нет данных в наборе</h2>
+          <p>
+            За выбранный период записей нет. Измените период или проверьте синхронизацию в
+            настройках.
+          </p>
+          <a mat-stroked-button routerLink="/settings">Перейти к синхронизации</a>
+        </mat-card-content>
+      </mat-card>
+    } @else if (filteredRows().length === 0) {
+      <mat-card appearance="outlined" class="explorer-no-results">
+        <mat-card-content>
+          <h2>Ничего не найдено</h2>
+          <p>По текущим фильтрам и поиску записей нет.</p>
+          <button mat-stroked-button type="button" class="explorer-reset" (click)="resetFilters()">
+            Сбросить фильтры
+          </button>
+        </mat-card-content>
+      </mat-card>
+    } @else {
+      <div class="explorer-grid-wrap">
+        <div
+          class="explorer-scroll"
+          (scroll)="onScroll($event)"
+          role="region"
+          tabindex="0"
+          aria-label="Таблица данных"
+          [attr.data-density]="density()"
+        >
+          <div
+            class="explorer-table"
+            role="grid"
+            [attr.aria-label]="'Таблица данных: ' + definition().label"
+            [attr.aria-rowcount]="filteredRows().length + 1"
+            [style.min-width.px]="visibleColumns().length * 120"
+          >
+            <div
+              class="explorer-head"
+              role="row"
+              [style.grid-template-columns]="gridTemplateColumns()"
+            >
+              @for (column of visibleColumns(); track column.key) {
+                <div
+                  class="explorer-header-cell"
+                  role="columnheader"
+                  [class.pinned]="isPinned(column.key)"
+                  [style.left.px]="pinnedLeft(column.key)"
+                  [style.width.px]="widthFor(column)"
+                  [attr.aria-sort]="ariaSort(column.key)"
+                >
+                  <button
+                    type="button"
+                    class="explorer-sort-button"
+                    (click)="onSort(column, $event)"
+                  >
+                    <span>{{ column.label }}</span>
+                    @if (sortIndicator(column.key)) {
+                      <span class="explorer-sort-indicator">{{ sortIndicator(column.key) }}</span>
+                    }
+                  </button>
+                  <span
+                    class="col-resize-handle"
+                    aria-hidden="true"
+                    (mousedown)="startResize($event, column)"
+                    (click)="$event.stopPropagation()"
+                  ></span>
+                </div>
+              }
+            </div>
+
+            @if (groupBy()) {
+              <div class="explorer-groups">
+                @for (group of groupedRows(); track group.key) {
+                  <div class="explorer-group" role="rowgroup">
+                    <div class="explorer-group-header" role="row">
+                      <span class="explorer-group-title">{{ group.label }}</span>
+                      <span class="explorer-group-count">{{ group.count }} строк</span>
+                      <span class="explorer-group-summary">
+                        @for (column of summaryColumns(); track column.key) {
+                          @if (
+                            group.summary[column.key] !== null &&
+                            group.summary[column.key] !== undefined
+                          ) {
+                            <span class="explorer-group-summary-item">
+                              {{ column.label }}:
+                              @if (column.kind === 'money') {
+                                {{ group.summary[column.key] | appMoney }}
+                              } @else if (column.kind === 'percent') {
+                                {{ group.summary[column.key] | appPercent }}
+                              } @else if (column.kind === 'decimal') {
+                                {{ group.summary[column.key] | appDecimal }}
+                              } @else {
+                                {{ group.summary[column.key] | appCount }}
+                              }
+                            </span>
+                          }
+                        }
+                      </span>
+                    </div>
+                    @for (row of group.rows; track $index) {
+                      <ng-container
+                        [ngTemplateOutlet]="rowTemplate"
+                        [ngTemplateOutletContext]="{ $implicit: row }"
+                      />
+                    }
+                  </div>
+                }
+              </div>
+            } @else {
+              @if (virtual().topSpacer > 0) {
+                <div
+                  class="explorer-spacer"
+                  aria-hidden="true"
+                  [style.height.px]="virtual().topSpacer"
+                ></div>
+              }
+              @for (row of virtual().rows; track $index) {
+                <ng-container
+                  [ngTemplateOutlet]="rowTemplate"
+                  [ngTemplateOutletContext]="{ $implicit: row }"
+                />
+              }
+              @if (virtual().bottomSpacer > 0) {
+                <div
+                  class="explorer-spacer"
+                  aria-hidden="true"
+                  [style.height.px]="virtual().bottomSpacer"
+                ></div>
+              }
+            }
+          </div>
+        </div>
+
+        @if (!groupBy()) {
+          <div class="explorer-pager">
+            <span class="explorer-page-status">
+              Страница {{ paged().page }} из {{ paged().totalPages }} · {{ pageRange().start }}–{{
+                pageRange().end
+              }}
+              из {{ paged().total }}
+            </span>
+            <div class="explorer-pager-actions">
+              <button
+                mat-stroked-button
+                type="button"
+                class="explorer-page-prev"
+                [disabled]="paged().page <= 1"
+                (click)="previousPage()"
+              >
+                Назад
+              </button>
+              <button
+                mat-stroked-button
+                type="button"
+                class="explorer-page-next"
+                [disabled]="paged().page >= paged().totalPages"
+                (click)="nextPage()"
+              >
+                Вперёд
+              </button>
+              <label class="explorer-page-size-field">
+                <span>На странице</span>
+                <select
+                  class="explorer-page-size"
+                  [value]="pageSize()"
+                  (change)="onPageSizeChange($event)"
+                >
+                  <option value="50" [selected]="pageSize() === 50">50</option>
+                  <option value="100" [selected]="pageSize() === 100">100</option>
+                  <option value="250" [selected]="pageSize() === 250">250</option>
+                </select>
+              </label>
+            </div>
+          </div>
+        }
+      </div>
+    }
+  }
+
+  <app-detail-drawer
+    [open]="drawerOpen()"
+    [title]="selectedTitle()"
+    [subtitle]="selectedSubtitle()"
+    (closed)="closeDrawer()"
+  >
+    @if (selectedRow(); as row) {
+      <div class="explorer-drawer-content">
+        <dl class="explorer-record-fields">
+          @for (column of definition().columns; track column.key) {
+            <div class="explorer-record-field">
+              <dt>{{ column.label }}</dt>
+              <dd>
+                @switch (column.kind) {
+                  @case ('money') {
+                    {{ asNumber(column.getValue(row)) | appMoney }}
+                  }
+                  @case ('percent') {
+                    {{ asNumber(column.getValue(row)) | appPercent }}
+                  }
+                  @case ('integer') {
+                    {{ asNumber(column.getValue(row)) | appCount }}
+                  }
+                  @case ('decimal') {
+                    {{ asNumber(column.getValue(row)) | appDecimal }}
+                  }
+                  @case ('date') {
+                    {{ asDate(column.getValue(row)) | appMskDate }}
+                  }
+                  @default {
+                    {{ asText(column.getValue(row)) }}
+                  }
+                }
+              </dd>
+            </div>
+          }
+        </dl>
+        <div class="explorer-drawer-actions">
+          <a
+            mat-stroked-button
+            class="explorer-analytics-link"
+            routerLink="/analytics"
+            [queryParams]="analyticsLinkParams()"
+          >
+            Открыть в Аналитике
+          </a>
+          <a
+            mat-button
+            routerLink="/ai"
+            [queryParams]="{ context: 'dashboards/summary', from: period().from, to: period().to }"
+          >
+            Спросить ИИ
+          </a>
+        </div>
+      </div>
+    }
+  </app-detail-drawer>
+</section>

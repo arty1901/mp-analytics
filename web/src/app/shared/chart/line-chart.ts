@@ -139,7 +139,7 @@ export class LineChart {
   }
 }
 
-function resolveChartTheme(
+export function resolveChartTheme(
   scheme: TelegramColorScheme,
   params: Record<string, string>,
 ): ChartTheme {

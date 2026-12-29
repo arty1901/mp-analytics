@@ -194,4 +194,42 @@ describe('TelegramService', () => {
 
     expect(service.colorScheme()).toBe('light');
   });
+
+  it('lets a user theme override take precedence outside Telegram and restores system mode', () => {
+    delete window.Telegram;
+    const service = new TelegramService();
+
+    service.setColorSchemeOverride('dark');
+    const root = document.documentElement;
+    expect(service.colorScheme()).toBe('dark');
+    expect(root.dataset['theme']).toBe('dark');
+    expect(root.style.colorScheme).toBe('dark');
+
+    service.setColorSchemeOverride(null);
+    expect(service.colorScheme()).toBe('light');
+    expect(root.dataset['theme']).toBeUndefined();
+    expect(root.style.colorScheme).toBe('');
+  });
+
+  it('applies the override in a Mini App and restores the Telegram scheme when cleared', () => {
+    delete window.Telegram;
+    window.Telegram = {
+      WebApp: {
+        initData: 'auth_date=1&hash=test',
+        ready: vi.fn(),
+        expand: vi.fn(),
+        colorScheme: 'light',
+        themeParams: {},
+      },
+    };
+    const service = new TelegramService();
+
+    service.setColorSchemeOverride('dark');
+    expect(document.documentElement.dataset['theme']).toBe('dark');
+    expect(service.colorScheme()).toBe('dark');
+
+    service.setColorSchemeOverride(null);
+    expect(document.documentElement.dataset['theme']).toBe('light');
+    expect(service.colorScheme()).toBe('light');
+  });
 });

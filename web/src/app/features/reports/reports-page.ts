@@ -3,10 +3,12 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  ElementRef,
   computed,
   effect,
   inject,
   signal,
+  viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
@@ -35,6 +37,7 @@ import {
   type PeriodPreset,
   type PeriodRange,
 } from '../../shared/format/period';
+import { DetailDrawer } from '../../shared/layout/detail-drawer';
 import { PeriodSelector } from '../../shared/period-selector/period-selector';
 import { uniqueOptions } from '../dashboards/dashboard-helpers';
 
@@ -47,6 +50,14 @@ const STATUS_LABELS: Record<ReportStatus, string> = {
   failed: 'Ошибка',
   expired: 'Истёк',
 };
+
+const STATUS_OPTIONS: readonly { value: ReportStatus; label: string }[] = [
+  { value: 'queued', label: 'В очереди' },
+  { value: 'running', label: 'Формируется' },
+  { value: 'succeeded', label: 'Готов' },
+  { value: 'failed', label: 'Ошибка' },
+  { value: 'expired', label: 'Истёк' },
+];
 
 const TYPE_OPTIONS: readonly { value: ReportType; label: string }[] = [
   { value: 'summary', label: 'Сводка' },
@@ -100,6 +111,7 @@ type FilterKind = 'ads' | 'stocks';
     MatButtonToggleModule,
     MatCardModule,
     MatProgressSpinnerModule,
+    DetailDrawer,
     MskDatePipe,
     MskDateTimePipe,
     PeriodSelector,
@@ -131,6 +143,7 @@ export class ReportsPage {
   protected readonly warehouse = signal('');
   protected readonly campaign = signal('');
   protected readonly typeOptions = TYPE_OPTIONS;
+  protected readonly statusOptions = STATUS_OPTIONS;
   protected readonly reports = signal<ReportJobResponse[]>([]);
   protected readonly loading = signal(false);
   protected readonly error = signal<string | null>(null);
@@ -141,7 +154,63 @@ export class ReportsPage {
   protected readonly manualDownload = signal<{ url: string; fileName: string } | null>(null);
   protected readonly filterOptions = signal<FilterOptions>(EMPTY_FILTER_OPTIONS);
   protected readonly optionsError = signal<string | null>(null);
+  protected readonly historySearch = signal('');
+  protected readonly historyStatus = signal<'' | ReportStatus>('');
+  protected readonly historyType = signal<'' | ReportType>('');
+  protected readonly selectedReport = signal<ReportJobResponse | null>(null);
+  protected readonly detailsOpen = signal(false);
+  private readonly reportForm = viewChild<ElementRef<HTMLElement>>('reportForm');
 
+  protected readonly filteredReports = computed<ReportJobResponse[]>(() => {
+    const search = this.historySearch().trim().toLowerCase();
+    const status = this.historyStatus();
+    const type = this.historyType();
+    return this.reports().filter((report) => {
+      if (status && report.status !== status) {
+        return false;
+      }
+      if (type && report.type !== type) {
+        return false;
+      }
+      if (!search) {
+        return true;
+      }
+      const haystack = [
+        this.typeLabel(report.type),
+        report.type,
+        this.statusLabel(report.status),
+        report.status,
+        report.requestedBy ?? '',
+        report.fileName ?? '',
+        report.periodFrom,
+        report.periodTo,
+        report.marketplace ?? '',
+        report.category ?? '',
+        report.sku ?? '',
+        report.warehouse ?? '',
+        report.campaign ?? '',
+      ]
+        .join(' ')
+        .toLowerCase();
+      return haystack.includes(search);
+    });
+  });
+  protected readonly hasActiveHistoryFilters = computed(
+    () =>
+      this.historySearch().trim() !== '' ||
+      this.historyStatus() !== '' ||
+      this.historyType() !== '',
+  );
+  protected readonly selectedDetailsTitle = computed(() => {
+    const report = this.selectedReport();
+    return report
+      ? `${this.typeLabel(report.type)} · ${report.fileName ?? report.id}`
+      : 'Детали отчёта';
+  });
+  protected readonly selectedDetailsSubtitle = computed(() => {
+    const report = this.selectedReport();
+    return report ? `Отчёт ${report.id}` : '';
+  });
   protected readonly categoryOptions = computed(() =>
     uniqueOptions(this.filterOptions().categories, this.category()),
   );
@@ -267,6 +336,62 @@ export class ReportsPage {
 
   protected onCampaignChange(event: Event): void {
     this.campaign.set((event.target as HTMLSelectElement).value);
+  }
+
+  protected onHistorySearchInput(event: Event): void {
+    this.historySearch.set((event.target as HTMLInputElement).value);
+  }
+
+  protected onHistoryStatusChange(event: Event): void {
+    const value = (event.target as HTMLSelectElement).value as '' | ReportStatus;
+    this.historyStatus.set(STATUS_OPTIONS.some((option) => option.value === value) ? value : '');
+  }
+
+  protected onHistoryTypeChange(event: Event): void {
+    const value = (event.target as HTMLSelectElement).value as '' | ReportType;
+    this.historyType.set(REPORT_TYPE_VALUES.has(value) ? value : '');
+  }
+
+  protected resetHistoryFilters(): void {
+    this.historySearch.set('');
+    this.historyStatus.set('');
+    this.historyType.set('');
+  }
+
+  protected duplicateReport(report: ReportJobResponse): void {
+    if (REPORT_TYPE_VALUES.has(report.type)) {
+      this.reportType.set(report.type as ReportType);
+    }
+    this.period.set({ from: report.periodFrom, to: report.periodTo, preset: null });
+    this.marketplace.set(
+      report.marketplace === 'wb' || report.marketplace === 'ozon' ? report.marketplace : '',
+    );
+    this.category.set(report.category ?? '');
+    this.sku.set(report.sku ?? '');
+    this.warehouse.set(report.warehouse ?? '');
+    this.campaign.set(report.campaign ?? '');
+    this.formError.set(null);
+    this.ensureFilterOptions();
+    queueMicrotask(() => {
+      const form = this.reportForm()?.nativeElement;
+      if (!form) {
+        return;
+      }
+      form.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+      const target =
+        form.querySelector<HTMLElement>('.report-type-select') ??
+        form.querySelector<HTMLElement>('select, input, button');
+      target?.focus();
+    });
+  }
+
+  protected openDetails(report: ReportJobResponse): void {
+    this.selectedReport.set(report);
+    this.detailsOpen.set(true);
+  }
+
+  protected closeDetails(): void {
+    this.detailsOpen.set(false);
   }
 
   protected retryFilterOptions(): void {

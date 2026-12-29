@@ -18,133 +18,197 @@
     созданные в Mini App, не отправляются — файл открывается по кнопке «Скачать».
   </p>
 
-  <mat-card appearance="outlined" class="report-form">
-    <mat-card-header>
-      <h2 mat-card-title>Новый отчёт</h2>
-    </mat-card-header>
-    <mat-card-content>
-      <app-period-selector [period]="period()" (periodChange)="onPeriodChange($event)" />
-      <mat-button-toggle-group
-        class="marketplace-filter"
-        [value]="marketplace()"
-        (change)="onMarketplaceChange($event)"
-        aria-label="Маркетплейс"
-      >
-        <mat-button-toggle value="">Все</mat-button-toggle>
-        <mat-button-toggle value="wb">WB</mat-button-toggle>
-        <mat-button-toggle value="ozon">Ozon</mat-button-toggle>
-      </mat-button-toggle-group>
-      <label class="filter-field">
-        <span>Тип отчёта</span>
-        <select class="report-type-select" [value]="reportType()" (change)="onTypeChange($event)">
-          @for (option of typeOptions; track option.value) {
-            <option [value]="option.value" [selected]="option.value === reportType()">
-              {{ option.label }}
-            </option>
+  <div class="report-form-anchor" #reportForm>
+    <mat-card appearance="outlined" class="report-form">
+      <mat-card-header>
+        <h2 mat-card-title>Новый отчёт</h2>
+      </mat-card-header>
+      <mat-card-content>
+        <app-period-selector [period]="period()" (periodChange)="onPeriodChange($event)" />
+        <mat-button-toggle-group
+          class="marketplace-filter"
+          [value]="marketplace()"
+          (change)="onMarketplaceChange($event)"
+          aria-label="Маркетплейс"
+        >
+          <mat-button-toggle value="">Все</mat-button-toggle>
+          <mat-button-toggle value="wb">WB</mat-button-toggle>
+          <mat-button-toggle value="ozon">Ozon</mat-button-toggle>
+        </mat-button-toggle-group>
+        <label class="filter-field">
+          <span>Тип отчёта</span>
+          <select class="report-type-select" [value]="reportType()" (change)="onTypeChange($event)">
+            @for (option of typeOptions; track option.value) {
+              <option [value]="option.value" [selected]="option.value === reportType()">
+                {{ option.label }}
+              </option>
+            }
+          </select>
+        </label>
+        @if (reportType() !== 'summary') {
+          <div class="dashboard-filter-grid">
+            @if (reportType() !== 'supplies') {
+              <label class="filter-field">
+                <span>Категория</span>
+                <select
+                  class="report-category-select"
+                  [value]="category()"
+                  (change)="onCategoryChange($event)"
+                >
+                  <option value="" [selected]="category() === ''">Все категории</option>
+                  @for (option of categoryOptions(); track option) {
+                    <option [value]="option" [selected]="option === category()">
+                      {{ option }}
+                    </option>
+                  }
+                </select>
+              </label>
+              <label class="filter-field">
+                <span>SKU</span>
+                <input
+                  type="text"
+                  list="report-sku-options"
+                  placeholder="Артикул или SKU"
+                  [value]="sku()"
+                  (input)="onSkuInput($event)"
+                />
+                <datalist id="report-sku-options">
+                  @for (option of skuOptions(); track option) {
+                    <option [value]="option"></option>
+                  }
+                </datalist>
+              </label>
+            }
+            @if (reportType() === 'stocks' || reportType() === 'supplies') {
+              <label class="filter-field">
+                <span>Склад</span>
+                <select
+                  class="report-warehouse-select"
+                  [value]="warehouse()"
+                  (change)="onWarehouseChange($event)"
+                >
+                  <option value="" [selected]="warehouse() === ''">Все склады</option>
+                  @for (option of warehouseOptions(); track option) {
+                    <option [value]="option" [selected]="option === warehouse()">
+                      {{ option }}
+                    </option>
+                  }
+                </select>
+              </label>
+            }
+            @if (reportType() === 'ads') {
+              <label class="filter-field">
+                <span>Кампания</span>
+                <select
+                  class="report-campaign-select"
+                  [value]="campaign()"
+                  (change)="onCampaignChange($event)"
+                >
+                  <option value="" [selected]="campaign() === ''">Все кампании</option>
+                  @for (
+                    option of campaignOptions();
+                    track option.marketplace + ':' + option.campaignId
+                  ) {
+                    <option
+                      [value]="option.campaignId"
+                      [selected]="option.campaignId === campaign()"
+                    >
+                      {{ marketplaceLabel(option.marketplace) }} —
+                      {{ option.campaignName ?? option.campaignId }}
+                    </option>
+                  }
+                </select>
+              </label>
+            }
+          </div>
+          @if (optionsError()) {
+            <p class="report-options-error" role="status">
+              {{ optionsError() }}
+              <button mat-stroked-button type="button" (click)="retryFilterOptions()">
+                Повторить
+              </button>
+            </p>
           }
-        </select>
-      </label>
-      @if (reportType() !== 'summary') {
-        <div class="dashboard-filter-grid">
-          @if (reportType() !== 'supplies') {
-            <label class="filter-field">
-              <span>Категория</span>
-              <select
-                class="report-category-select"
-                [value]="category()"
-                (change)="onCategoryChange($event)"
-              >
-                <option value="" [selected]="category() === ''">Все категории</option>
-                @for (option of categoryOptions(); track option) {
-                  <option [value]="option" [selected]="option === category()">{{ option }}</option>
-                }
-              </select>
-            </label>
-            <label class="filter-field">
-              <span>SKU</span>
-              <input
-                type="text"
-                list="report-sku-options"
-                placeholder="Артикул или SKU"
-                [value]="sku()"
-                (input)="onSkuInput($event)"
-              />
-              <datalist id="report-sku-options">
-                @for (option of skuOptions(); track option) {
-                  <option [value]="option"></option>
-                }
-              </datalist>
-            </label>
-          }
-          @if (reportType() === 'stocks' || reportType() === 'supplies') {
-            <label class="filter-field">
-              <span>Склад</span>
-              <select
-                class="report-warehouse-select"
-                [value]="warehouse()"
-                (change)="onWarehouseChange($event)"
-              >
-                <option value="" [selected]="warehouse() === ''">Все склады</option>
-                @for (option of warehouseOptions(); track option) {
-                  <option [value]="option" [selected]="option === warehouse()">
-                    {{ option }}
-                  </option>
-                }
-              </select>
-            </label>
-          }
-          @if (reportType() === 'ads') {
-            <label class="filter-field">
-              <span>Кампания</span>
-              <select
-                class="report-campaign-select"
-                [value]="campaign()"
-                (change)="onCampaignChange($event)"
-              >
-                <option value="" [selected]="campaign() === ''">Все кампании</option>
-                @for (
-                  option of campaignOptions();
-                  track option.marketplace + ':' + option.campaignId
-                ) {
-                  <option [value]="option.campaignId" [selected]="option.campaignId === campaign()">
-                    {{ marketplaceLabel(option.marketplace) }} —
-                    {{ option.campaignName ?? option.campaignId }}
-                  </option>
-                }
-              </select>
-            </label>
-          }
-        </div>
-        @if (optionsError()) {
-          <p class="report-options-error" role="status">
-            {{ optionsError() }}
-            <button mat-stroked-button type="button" (click)="retryFilterOptions()">
-              Повторить
-            </button>
-          </p>
         }
-      }
-      @if (formError()) {
-        <p class="report-error" role="alert">{{ formError() }}</p>
-      }
-    </mat-card-content>
-    <mat-card-actions>
-      <button
-        mat-flat-button
-        type="button"
-        [disabled]="creating() || periodError() !== null"
-        (click)="createReport()"
-      >
-        {{ creating() ? 'Создаём…' : 'Сформировать отчёт' }}
-      </button>
-    </mat-card-actions>
-  </mat-card>
+        @if (formError()) {
+          <p class="report-error" role="alert">{{ formError() }}</p>
+        }
+      </mat-card-content>
+      <mat-card-actions>
+        <button
+          mat-flat-button
+          type="button"
+          [disabled]="creating() || periodError() !== null"
+          (click)="createReport()"
+        >
+          {{ creating() ? 'Создаём…' : 'Сформировать отчёт' }}
+        </button>
+      </mat-card-actions>
+    </mat-card>
+  </div>
 
   <section class="reports-history" aria-label="История отчётов">
     <div class="reports-header">
       <h2>История</h2>
       <button mat-stroked-button type="button" (click)="load()">Обновить</button>
     </div>
+
+    <div class="reports-history-toolbar">
+      <label class="filter-field reports-history-search-field">
+        <span>Поиск по отчётам</span>
+        <input
+          type="search"
+          class="report-history-search"
+          placeholder="Тип, автор, файл…"
+          [value]="historySearch()"
+          (input)="onHistorySearchInput($event)"
+        />
+      </label>
+      <label class="filter-field">
+        <span>Статус</span>
+        <select
+          class="report-history-status"
+          [value]="historyStatus()"
+          (change)="onHistoryStatusChange($event)"
+        >
+          <option value="" [selected]="historyStatus() === ''">Все статусы</option>
+          @for (option of statusOptions; track option.value) {
+            <option [value]="option.value" [selected]="option.value === historyStatus()">
+              {{ option.label }}
+            </option>
+          }
+        </select>
+      </label>
+      <label class="filter-field">
+        <span>Тип отчёта</span>
+        <select
+          class="report-history-type"
+          [value]="historyType()"
+          (change)="onHistoryTypeChange($event)"
+        >
+          <option value="" [selected]="historyType() === ''">Все типы</option>
+          @for (option of typeOptions; track option.value) {
+            <option [value]="option.value" [selected]="option.value === historyType()">
+              {{ option.label }}
+            </option>
+          }
+        </select>
+      </label>
+    </div>
+
+    @if (hasActiveHistoryFilters()) {
+      <div class="reports-history-summary">
+        <span>Показано {{ filteredReports().length }} из {{ reports().length }}</span>
+        <button
+          mat-button
+          type="button"
+          class="report-history-reset"
+          (click)="resetHistoryFilters()"
+        >
+          Сбросить фильтры
+        </button>
+      </div>
+    }
 
     @if (error()) {
       <mat-card appearance="outlined" class="report-error-card" role="alert">
@@ -185,8 +249,22 @@
       <p class="reports-empty">Отчётов пока нет</p>
     }
 
+    @if (!loading() && !error() && reports().length > 0 && filteredReports().length === 0) {
+      <mat-card appearance="outlined" class="report-no-results">
+        <mat-card-content>
+          <p class="report-no-results-title">Ничего не найдено</p>
+          <p class="report-no-results-text">По выбранным фильтрам отчётов нет.</p>
+        </mat-card-content>
+        <mat-card-actions>
+          <button mat-stroked-button type="button" (click)="resetHistoryFilters()">
+            Сбросить фильтры
+          </button>
+        </mat-card-actions>
+      </mat-card>
+    }
+
     <div class="report-list" aria-live="polite" aria-relevant="additions text">
-      @for (report of reports(); track report.id) {
+      @for (report of filteredReports(); track report.id) {
         <mat-card appearance="outlined" class="report-card" [attr.data-status]="report.status">
           <mat-card-content>
             <div class="report-top">
@@ -203,6 +281,9 @@
               Создан: {{ report.createdAt | appMskDateTime }}
               @if (report.completedAt) {
                 · готов: {{ report.completedAt | appMskDateTime }}
+              }
+              @if (report.requestedBy) {
+                · автор: {{ report.requestedBy }}
               }
             </p>
             @if (reportFilters(report); as filters) {
@@ -230,8 +311,8 @@
               </p>
             }
           </mat-card-content>
-          @if (report.status === 'succeeded') {
-            <mat-card-actions>
+          <mat-card-actions>
+            @if (report.status === 'succeeded') {
               <button
                 mat-stroked-button
                 type="button"
@@ -241,10 +322,113 @@
               >
                 {{ downloading() === report.id ? 'Получаем ссылку…' : 'Скачать' }}
               </button>
-            </mat-card-actions>
-          }
+            }
+            <button
+              mat-stroked-button
+              type="button"
+              class="report-duplicate"
+              (click)="duplicateReport(report)"
+            >
+              Дублировать
+            </button>
+            <button mat-button type="button" class="report-details" (click)="openDetails(report)">
+              Детали
+            </button>
+          </mat-card-actions>
         </mat-card>
       }
     </div>
   </section>
+
+  <app-detail-drawer
+    [open]="detailsOpen()"
+    [title]="selectedDetailsTitle()"
+    [subtitle]="selectedDetailsSubtitle()"
+    (closed)="closeDetails()"
+  >
+    @if (selectedReport(); as report) {
+      <div class="report-details-content">
+        <dl class="report-details-list">
+          <div>
+            <dt>Идентификатор</dt>
+            <dd>{{ report.id }}</dd>
+          </div>
+          <div>
+            <dt>Тип</dt>
+            <dd>{{ typeLabel(report.type) }} ({{ report.type }})</dd>
+          </div>
+          <div>
+            <dt>Статус</dt>
+            <dd>{{ statusLabel(report.status) }} ({{ report.status }})</dd>
+          </div>
+          <div>
+            <dt>Период</dt>
+            <dd>{{ report.periodFrom | appMskDate }} – {{ report.periodTo | appMskDate }}</dd>
+          </div>
+          <div>
+            <dt>Маркетплейс</dt>
+            <dd>{{ marketplaceLabel(report.marketplace) }}</dd>
+          </div>
+          <div>
+            <dt>Автор</dt>
+            <dd>{{ report.requestedBy ?? '—' }}</dd>
+          </div>
+          <div>
+            <dt>Создан</dt>
+            <dd>{{ report.createdAt | appMskDateTime }}</dd>
+          </div>
+          @if (report.startedAt) {
+            <div>
+              <dt>Запущен</dt>
+              <dd>{{ report.startedAt | appMskDateTime }}</dd>
+            </div>
+          }
+          @if (report.completedAt) {
+            <div>
+              <dt>Готов</dt>
+              <dd>{{ report.completedAt | appMskDateTime }}</dd>
+            </div>
+          }
+          @if (report.expiresAt) {
+            <div>
+              <dt>Действует до</dt>
+              <dd>{{ report.expiresAt | appMskDateTime }}</dd>
+            </div>
+          }
+          @if (report.deliveredAt) {
+            <div>
+              <dt>Доставлен в чат</dt>
+              <dd>{{ report.deliveredAt | appMskDateTime }}</dd>
+            </div>
+          }
+          <div>
+            <dt>Файл</dt>
+            <dd>{{ report.fileName ?? '—' }}</dd>
+          </div>
+          <div>
+            <dt>Размер</dt>
+            <dd>{{ formatSize(report.sizeBytes) }}</dd>
+          </div>
+          @if (reportFilters(report); as filters) {
+            <div>
+              <dt>Фильтры</dt>
+              <dd>{{ filters }}</dd>
+            </div>
+          }
+          @if (report.error) {
+            <div>
+              <dt>Ошибка</dt>
+              <dd class="report-details-error">{{ report.error }}</dd>
+            </div>
+          }
+          @if (report.deliveryError) {
+            <div>
+              <dt>Ошибка доставки</dt>
+              <dd class="report-details-error">{{ report.deliveryError }}</dd>
+            </div>
+          }
+        </dl>
+      </div>
+    }
+  </app-detail-drawer>
 </section>

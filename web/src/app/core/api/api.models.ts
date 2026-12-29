@@ -1,4 +1,14 @@
 export type MarketplaceValue = 'wb' | 'ozon';
+
+export interface MetricDefinition {
+  code: string;
+  title: string;
+  formula: string;
+  source: string;
+  granularity: string;
+  available: boolean;
+  note: string | null;
+}
 export type SyncRunType = 'full' | 'orders_stocks';
 export type ReportStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'expired';
 export type ReportType =

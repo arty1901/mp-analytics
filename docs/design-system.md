@@ -462,3 +462,74 @@ focus-visible — `2px` кольцо `--focus-ring-color` с отступом `2
       скролл на узких экранах.
 - [ ] Новые токены добавлены в `web/design-tokens.json`, CSS перегенерирован
       `npm run tokens:generate`, тесты/линтеры/сборка зелёные.
+
+## 12. Analytics Workspace v2 (расширение)
+
+Реализация утверждённой концепции
+[analytics-workspace-design.md](design/analytics-workspace-design.md).
+Базовые компоненты и контрастные пары раздела 9 сохраняются; ниже — только
+дополнения.
+
+### Цвета и поверхности
+
+| Токен | Назначение | Светлая / тёмная |
+|---|---|---|
+| `--color-surface-elevated` | popover, dropdown, drawer, dialog | `#FFFFFF` / `#1E293B` |
+| `--color-overlay` | подложка модальных слоёв | `rgba(8,13,22,.48)` / `rgba(0,0,0,.64)` |
+| `--color-chart-compare` | линия/серия сравнения | neutral-500 / neutral-400 |
+| `--color-chart-anomaly` | маркер аномалии | `--color-danger` |
+| `--color-heatmap-low/mid/high` | последовательная шкала heatmap | blue-50/300/700 ↔ blue-900/500/200 |
+
+Геометрия уточнена: радиус контролов/кнопок/полей — 8px
+(`--primitive-radius-sm`), карточек/панелей — 12px (`--primitive-radius-lg`),
+overlay-слоёв — 16px (`--primitive-radius-xl`). Значения заданы
+component-токенами `--card-radius`, `--input-radius`, `--button-radius`.
+
+### Типографика
+
+Добавлены: `--type-display` (32/700/1.15, onboarding/access denied),
+`--type-numeric-lg` (28/700), `--type-numeric` (22/700),
+`--type-numeric-sm` (14/500), `--type-tooltip` (12/400/1.45). Числовые токены
+используют `font-variant-numeric: tabular-nums`. Шрифты — системный sans и mono
+(внешние шрифты запрещены CSP `font-src 'self' data:`).
+
+### Пространство, слои и оболочка
+
+Добавлены: `--layout-sidebar-collapsed` (64px), `--layout-topbar-height` (56px),
+`--layout-grid-gap` (16px), `--layout-table-row-height` (40px),
+`--layout-table-row-height-compact` (36px), `--layout-drawer-width` (416px),
+`--z-dropdown` (20), `--z-drawer` (30), `--z-dialog` (40), `--z-toast` (50),
+`--shell-*`, `--toolbar-*`, `--datagrid-*`, `--tabs-*`, `--drawer-*`,
+`--popover-*`, `--tooltip-*`, `--dialog-*`, `--toast-*`, `--skeleton-*`,
+`--empty-*`, `--saved-view-*`, `--command-*`, расширения `--kpi-*` и `--chart-*`.
+
+### Новые компоненты
+
+- **Data Grid (Проводник данных):** sticky header и закреплённая первая колонка,
+  hover/selected строки, resize-ручки, групповые строки, виртуальное окно,
+  пагинация; токены `--datagrid-*`.
+- **Tabs:** underline и segmented-варианты, высота 44px, индикатор 2px accent;
+  токены `--tabs-*`.
+- **Drawer / Dialog / Popover / Tooltip:** overlay, focus trap, Esc, возврат
+  фокуса; поверхности `--color-surface-elevated`, тени `xs/sm/md`.
+- **Command Palette:** глобальный поиск (`Ctrl/⌘K`), `role="dialog"` +
+  combobox/listbox, группы результатов; токены `--command-*`.
+- **Saved View Card / Toast / Skeleton / Empty:** единые состояния для
+  сохранённых представлений, уведомлений и загрузки.
+
+### Реализованные экраны и предпочтения
+
+- **Оболочка:** сворачиваемая навигация 240/64px, topbar 56px, хлебные
+  крошки, палитра команд (`Ctrl/⌘K`), уведомления, мобильная нижняя
+  навигация и лист «Ещё».
+- **Обзор / Аналитика / Проводник данных / Отчёты / Сохранённые
+  представления / Настройки** собраны на токенах раздела и существующих
+  API; состояния loading/empty/error/disabled используют
+  `--skeleton-*`, `--empty-*`, `--alert-*`.
+- **Предпочтения:** `PreferencesService` хранит тему, плотность, боковую
+  панель и форматы чисел/дат в `localStorage`
+  (`mp-analytics.preferences.v1`), выставляет `data-theme`/`data-density`
+  и синхронизирует тему Telegram; форматтеры реактивны.
+- **Проверка:** unit-тесты, lint/format, production-сборка и визуальный
+  аудит на 1440/1280/1024/768/375px в светлой и тёмной темах (см. ADR
+  0019).

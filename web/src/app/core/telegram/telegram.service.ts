@@ -22,6 +22,7 @@ const THEME_PARAM_VARIABLES: Record<string, string> = {
 export class TelegramService {
   private readonly webApp: TelegramWebApp | undefined = window.Telegram?.WebApp;
   private backHandler: (() => void) | null = null;
+  private colorSchemeOverride: TelegramColorScheme | null = null;
   private readonly handleThemeChanged = (): void => {
     this.applyTheme();
   };
@@ -68,6 +69,27 @@ export class TelegramService {
     return true;
   }
 
+  setColorSchemeOverride(scheme: TelegramColorScheme | null): void {
+    this.colorSchemeOverride = scheme;
+    const root = document.documentElement;
+    if (scheme) {
+      this.colorScheme.set(scheme);
+      root.dataset['theme'] = scheme;
+      root.style.colorScheme = scheme;
+      return;
+    }
+
+    const base = this.initialColorScheme();
+    this.colorScheme.set(base);
+    if (this.isMiniApp()) {
+      root.dataset['theme'] = base;
+      root.style.colorScheme = base;
+    } else {
+      delete root.dataset['theme'];
+      root.style.removeProperty('color-scheme');
+    }
+  }
+
   private initialColorScheme(): TelegramColorScheme {
     if (this.isMiniApp()) {
       return this.webApp?.colorScheme === 'dark' ? 'dark' : 'light';
@@ -84,7 +106,9 @@ export class TelegramService {
     const media = window.matchMedia('(prefers-color-scheme: dark)');
     this.colorScheme.set(media.matches ? 'dark' : 'light');
     media.addEventListener('change', (event) => {
-      this.colorScheme.set(event.matches ? 'dark' : 'light');
+      if (!this.colorSchemeOverride) {
+        this.colorScheme.set(event.matches ? 'dark' : 'light');
+      }
     });
   }
 
@@ -94,7 +118,7 @@ export class TelegramService {
       return;
     }
 
-    const scheme = this.initialColorScheme();
+    const scheme = this.colorSchemeOverride ?? this.initialColorScheme();
     this.colorScheme.set(scheme);
     const root = document.documentElement;
     root.dataset['theme'] = scheme;

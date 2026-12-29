@@ -1,10 +1,15 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { of } from 'rxjs';
 import { vi } from 'vitest';
 import type { SyncStatusResponse } from '../../core/api/api.models';
 import { TokenStore } from '../../core/auth/token-store';
+import {
+  PREFERENCES_STORAGE_KEY,
+  PreferencesService,
+} from '../../core/preferences/preferences.service';
 import { formatSyncDuration, SettingsPage } from './settings-page';
 
 function syncStatus(overrides: Partial<SyncStatusResponse> = {}): SyncStatusResponse {
@@ -62,6 +67,9 @@ describe('SettingsPage', () => {
   let http: HttpTestingController;
 
   beforeEach(() => {
+    localStorage.removeItem(PREFERENCES_STORAGE_KEY);
+    delete document.documentElement.dataset['theme'];
+    delete document.documentElement.dataset['density'];
     TestBed.configureTestingModule({
       imports: [SettingsPage],
       providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
@@ -645,5 +653,144 @@ describe('SettingsPage', () => {
       (request) =>
         request.url === '/api/v1/sync/status' && request.params.get('marketplace') === 'wb',
     );
+  });
+
+  it('renders section navigation and labeled sections', () => {
+    const fixture = TestBed.createComponent(SettingsPage);
+    fixture.detectChanges();
+    flushInitial();
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+
+    const nav = element.querySelector<HTMLElement>('#settings-nav');
+    expect(nav?.getAttribute('aria-label')).toBe('Разделы настроек');
+    const links = Array.from(nav?.querySelectorAll<HTMLAnchorElement>('a.settings-nav-link') ?? []);
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      '/settings?section=appearance',
+      '/settings?section=formats',
+      '/settings?section=workspace',
+      '/settings?section=connections',
+      '/settings?section=sync',
+      '/settings?section=alerts',
+    ]);
+    expect(element.querySelector('#settings-appearance')).not.toBeNull();
+    expect(element.querySelector('#settings-formats')).not.toBeNull();
+    expect(element.querySelector('#settings-workspace')).not.toBeNull();
+    expect(element.querySelector('#settings-connections')).not.toBeNull();
+    expect(element.querySelector('#settings-sync')).not.toBeNull();
+    expect(element.querySelector('#settings-alerts')).not.toBeNull();
+  });
+
+  it('updates and persists appearance preferences from the appearance section', () => {
+    const fixture = TestBed.createComponent(SettingsPage);
+    fixture.detectChanges();
+    flushInitial();
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+
+    const theme = element.querySelector<HTMLSelectElement>('#pref-theme')!;
+    theme.value = 'dark';
+    theme.dispatchEvent(new Event('change'));
+    const density = element.querySelector<HTMLSelectElement>('#pref-density')!;
+    density.value = 'compact';
+    density.dispatchEvent(new Event('change'));
+    const sidebar = element.querySelector<HTMLInputElement>('#pref-sidebar-collapsed')!;
+    sidebar.checked = true;
+    sidebar.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+
+    const preferences = TestBed.inject(PreferencesService);
+    expect(preferences.theme()).toBe('dark');
+    expect(preferences.density()).toBe('compact');
+    expect(preferences.sidebarCollapsed()).toBe(true);
+    expect(document.documentElement.dataset['theme']).toBe('dark');
+    expect(document.documentElement.dataset['density']).toBe('compact');
+    expect(JSON.parse(localStorage.getItem(PREFERENCES_STORAGE_KEY) ?? '{}')).toMatchObject({
+      theme: 'dark',
+      density: 'compact',
+      sidebarCollapsed: true,
+    });
+  });
+
+  it('updates format preferences and reacts in the preview', () => {
+    const fixture = TestBed.createComponent(SettingsPage);
+    fixture.detectChanges();
+    flushInitial();
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+
+    const numberPreview = element.querySelector<HTMLElement>('.format-preview-number')!;
+    const datePreview = element.querySelector<HTMLElement>('.format-preview-date')!;
+    expect(numberPreview.textContent).toContain('1');
+    expect(numberPreview.textContent).toContain('234');
+    expect(datePreview.textContent).toBe('05.03.2026');
+
+    const numberFormat = element.querySelector<HTMLSelectElement>('#pref-number-format')!;
+    numberFormat.value = 'en';
+    numberFormat.dispatchEvent(new Event('change'));
+    const dateFormat = element.querySelector<HTMLSelectElement>('#pref-date-format')!;
+    dateFormat.value = 'yyyy-MM-dd';
+    dateFormat.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+
+    const preferences = TestBed.inject(PreferencesService);
+    expect(preferences.numberFormat()).toBe('en');
+    expect(preferences.dateFormat()).toBe('yyyy-MM-dd');
+    expect(numberPreview.textContent).toContain('1,234');
+    expect(datePreview.textContent).toBe('2026-03-05');
+    expect(JSON.parse(localStorage.getItem(PREFERENCES_STORAGE_KEY) ?? '{}')).toMatchObject({
+      numberFormat: 'en',
+      dateFormat: 'yyyy-MM-dd',
+    });
+  });
+
+  it('hydrates the active section from the query param and shows workspace info', () => {
+    TestBed.resetTestingModule();
+    const queryParamMap = convertToParamMap({ section: 'workspace' });
+    TestBed.configureTestingModule({
+      imports: [SettingsPage],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        {
+          provide: ActivatedRoute,
+          useValue: { snapshot: { queryParamMap }, queryParamMap: of(queryParamMap) },
+        },
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+    TestBed.inject(TokenStore).setSession({
+      accessToken: 'token',
+      expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+      user: { id: 'u1', username: 'dev', telegramUserId: 42 },
+    });
+
+    const fixture = TestBed.createComponent(SettingsPage);
+    fixture.detectChanges();
+    flushInitial({
+      wb: { configured: true, isActive: true, updatedAt: '2026-12-27T10:00:00Z' },
+    });
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+
+    const activeLink = element.querySelector<HTMLAnchorElement>(
+      'a.settings-nav-link.settings-nav-link-active',
+    );
+    expect(activeLink?.getAttribute('href')).toBe('/settings?section=workspace');
+    expect(activeLink?.getAttribute('aria-current')).toBe('page');
+
+    const workspace = element.querySelector<HTMLElement>('#settings-workspace')!;
+    const text = workspace.textContent ?? '';
+    expect(text).toContain('MP Analytics');
+    expect(text).toContain('dev');
+    expect(text).toContain('МСК (UTC+3)');
+    expect(text).toContain('₽');
+    expect(text).toContain('Wildberries');
+    expect(text).toContain('Подключён');
+    expect(text).toContain('Ozon');
+    expect(text).toContain('Не настроен');
+    expect(workspace.querySelector('a[href="/settings?section=connections"]')).not.toBeNull();
+    expect(workspace.querySelector('a[href="/settings?section=sync"]')).not.toBeNull();
   });
 });
