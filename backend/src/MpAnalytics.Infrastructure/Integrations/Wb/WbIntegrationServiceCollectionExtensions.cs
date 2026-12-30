@@ -28,7 +28,11 @@ public static class WbIntegrationServiceCollectionExtensions
                     && IsAbsoluteHttpUrl(options.PricesBaseUrl, isProduction)
                     && IsAbsoluteHttpUrl(options.StatisticsBaseUrl, isProduction)
                     && IsAbsoluteHttpUrl(options.CommonBaseUrl, isProduction)
-                    && IsAbsoluteHttpUrl(options.AdvertBaseUrl, isProduction),
+                    && IsAbsoluteHttpUrl(options.AdvertBaseUrl, isProduction)
+                    && IsAbsoluteHttpUrl(options.AnalyticsBaseUrl, isProduction)
+                    && IsAbsoluteHttpUrl(options.FeedbacksBaseUrl, isProduction)
+                    && IsAbsoluteHttpUrl(options.FinanceBaseUrl, isProduction)
+                    && IsAbsoluteHttpUrl(options.SuppliesBaseUrl, isProduction),
                 "Integrations:Wb base URLs must be absolute http(s) URLs (https in Production).")
             .Validate(
                 options => options.RequestTimeout > TimeSpan.Zero,

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using MpAnalytics.Core.Analytics;
 using MpAnalytics.Core.Metrics;
 using MpAnalytics.Core.Wb;
 
@@ -92,8 +93,9 @@ internal static class WbJsonParser
         }
 
         var items = new List<WbPrice>();
-        if (TryGetProperty(goodsContainer, "goods", out var goods)
-            && goods.ValueKind == JsonValueKind.Array)
+        var hasGoods = TryGetProperty(goodsContainer, "listGoods", out var goods)
+            || TryGetProperty(goodsContainer, "goods", out goods);
+        if (hasGoods && goods.ValueKind == JsonValueKind.Array)
         {
             foreach (var good in goods.EnumerateArray())
             {
@@ -148,6 +150,342 @@ internal static class WbJsonParser
         }
 
         return items;
+    }
+
+    public static IReadOnlyList<WbStock> ParseStocksReport(string body)
+    {
+        using var document = ParseDocument(body);
+        var root = document.RootElement;
+        var items = new List<WbStock>();
+        if (!TryGetProperty(root, "data", out var data)
+            || !TryGetProperty(data, "items", out var elements)
+            || elements.ValueKind != JsonValueKind.Array)
+        {
+            return items;
+        }
+
+        foreach (var item in elements.EnumerateArray())
+        {
+            items.Add(new WbStock(
+                ReadLong(item, "nmId", "nmID"),
+                VendorCode: null,
+                Barcode: null,
+                ReadString(item, "warehouseName") ?? "Неизвестный склад",
+                checked((int)ReadLong(item, "quantity"))));
+        }
+
+        return items;
+    }
+
+    public static IReadOnlyList<long> ParseSalesFunnelProductIds(string body)
+    {
+        using var document = ParseDocument(body);
+        var root = document.RootElement;
+        var ids = new List<long>();
+        if (!TryGetProperty(root, "data", out var data)
+            || !TryGetProperty(data, "products", out var products)
+            || products.ValueKind != JsonValueKind.Array)
+        {
+            return ids;
+        }
+
+        foreach (var entry in products.EnumerateArray())
+        {
+            if (TryGetProperty(entry, "product", out var product)
+                && product.ValueKind == JsonValueKind.Object)
+            {
+                var id = ReadLong(product, "nmId", "nmID");
+                if (id > 0 && !ids.Contains(id))
+                {
+                    ids.Add(id);
+                }
+            }
+        }
+
+        return ids;
+    }
+
+    public static IReadOnlyList<FunnelStatRecord> ParseSalesFunnelHistory(string body)
+    {
+        using var document = ParseDocument(body);
+        var items = new List<FunnelStatRecord>();
+        foreach (var entry in EnumerateRootArray(document.RootElement))
+        {
+            if (!TryGetProperty(entry, "product", out var product)
+                || product.ValueKind != JsonValueKind.Object)
+            {
+                continue;
+            }
+
+            var nmId = ReadLong(product, "nmId", "nmID");
+            if (nmId <= 0)
+            {
+                continue;
+            }
+
+            var vendorCode = ReadString(product, "vendorCode");
+            var category = ReadString(product, "subjectName");
+            if (!TryGetProperty(entry, "history", out var history)
+                || history.ValueKind != JsonValueKind.Array)
+            {
+                continue;
+            }
+
+            foreach (var day in history.EnumerateArray())
+            {
+                var date = ReadDateOnly(day, "date");
+                if (date is null)
+                {
+                    continue;
+                }
+
+                items.Add(new FunnelStatRecord(
+                    date.Value,
+                    nmId.ToString(CultureInfo.InvariantCulture),
+                    vendorCode,
+                    category,
+                    checked((int)ReadLong(day, "openCount")),
+                    checked((int)ReadLong(day, "cartCount")),
+                    checked((int)ReadLong(day, "orderCount")),
+                    checked((int)ReadLong(day, "buyoutCount"))));
+            }
+        }
+
+        return items;
+    }
+
+    public static IReadOnlyList<ReviewRecord> ParseFeedbacks(string body)
+    {
+        using var document = ParseDocument(body);
+        var root = document.RootElement;
+        var items = new List<ReviewRecord>();
+        if (!TryGetProperty(root, "data", out var data)
+            || !TryGetProperty(data, "feedbacks", out var feedbacks)
+            || feedbacks.ValueKind != JsonValueKind.Array)
+        {
+            return items;
+        }
+
+        foreach (var feedback in feedbacks.EnumerateArray())
+        {
+            var externalId = ReadString(feedback, "id");
+            var rating = ReadLong(feedback, "productValuation");
+            var createdAt = ReadDate(feedback, "createdDate");
+            if (string.IsNullOrWhiteSpace(externalId) || createdAt is null || rating <= 0)
+            {
+                continue;
+            }
+
+            var product = TryGetProperty(feedback, "productDetails", out var details)
+                && details.ValueKind == JsonValueKind.Object
+                ? details
+                : default;
+            DateTimeOffset? answeredAt = null;
+            if (TryGetProperty(feedback, "answer", out var answer)
+                && answer.ValueKind == JsonValueKind.Object)
+            {
+                answeredAt = ReadDate(answer, "createDate") ?? createdAt;
+            }
+
+            items.Add(new ReviewRecord(
+                externalId,
+                product.ValueKind == JsonValueKind.Object
+                    ? ReadText(product, "nmId", "nmID") ?? "-"
+                    : "-",
+                product.ValueKind == JsonValueKind.Object
+                    ? ReadString(product, "supplierArticle")
+                    : null,
+                product.ValueKind == JsonValueKind.Object
+                    ? ReadString(product, "productName")
+                    : null,
+                rating > int.MaxValue ? int.MaxValue : (int)rating,
+                ReadString(feedback, "text"),
+                createdAt.Value,
+                answeredAt));
+        }
+
+        return items;
+    }
+
+    public static IReadOnlyList<QuestionRecord> ParseQuestions(string body)
+    {
+        using var document = ParseDocument(body);
+        var root = document.RootElement;
+        var items = new List<QuestionRecord>();
+        if (!TryGetProperty(root, "data", out var data)
+            || !TryGetProperty(data, "questions", out var questions)
+            || questions.ValueKind != JsonValueKind.Array)
+        {
+            return items;
+        }
+
+        foreach (var question in questions.EnumerateArray())
+        {
+            var externalId = ReadString(question, "id");
+            var createdAt = ReadDate(question, "createdDate");
+            if (string.IsNullOrWhiteSpace(externalId) || createdAt is null)
+            {
+                continue;
+            }
+
+            var product = TryGetProperty(question, "productDetails", out var details)
+                && details.ValueKind == JsonValueKind.Object
+                ? details
+                : default;
+            DateTimeOffset? answeredAt = null;
+            if (TryGetProperty(question, "answer", out var answer)
+                && answer.ValueKind == JsonValueKind.Object)
+            {
+                answeredAt = ReadDate(answer, "createDate") ?? createdAt;
+            }
+
+            items.Add(new QuestionRecord(
+                externalId,
+                product.ValueKind == JsonValueKind.Object
+                    ? ReadText(product, "nmId", "nmID") ?? "-"
+                    : "-",
+                product.ValueKind == JsonValueKind.Object
+                    ? ReadString(product, "supplierArticle")
+                    : null,
+                product.ValueKind == JsonValueKind.Object
+                    ? ReadString(product, "productName")
+                    : null,
+                ReadString(question, "text"),
+                createdAt.Value,
+                answeredAt));
+        }
+
+        return items;
+    }
+
+    public static IReadOnlyList<SearchQueryRecord> ParseSearchTexts(
+        string body,
+        DateOnly observedDate)
+    {
+        using var document = ParseDocument(body);
+        var root = document.RootElement;
+        var items = new List<SearchQueryRecord>();
+        if (!TryGetProperty(root, "data", out var data)
+            || !TryGetProperty(data, "items", out var elements)
+            || elements.ValueKind != JsonValueKind.Array)
+        {
+            return items;
+        }
+
+        foreach (var element in elements.EnumerateArray())
+        {
+            var query = ReadString(element, "text", "query");
+            if (string.IsNullOrWhiteSpace(query))
+            {
+                continue;
+            }
+
+            items.Add(new SearchQueryRecord(
+                observedDate,
+                query,
+                ReadText(element, "nmId", "nmID"),
+                ReadString(element, "vendorCode"),
+                ReadString(element, "subjectName"),
+                ReadNestedInt(element, "avgPosition"),
+                ReadNestedInt(element, "frequency"),
+                ReadNestedInt(element, "openCard"),
+                ReadNestedInt(element, "orders"),
+                Revenue: 0m));
+        }
+
+        return items;
+    }
+
+    public static WbFinanceOperationsPage ParseFinanceOperationsPage(string body)
+    {
+        if (string.IsNullOrWhiteSpace(body))
+        {
+            return new WbFinanceOperationsPage([], null);
+        }
+
+        using var document = ParseDocument(body);
+        var items = new List<FinanceOperationRecord>();
+        long? lastRrdId = null;
+        foreach (var row in EnumerateRootArray(document.RootElement))
+        {
+            var reportId = ReadText(row, "reportId");
+            var rrdId = ReadText(row, "rrdId");
+            var operationDate = ReadDate(row, "saleDt")
+                ?? ReadDate(row, "rrDate")
+                ?? ReadDate(row, "orderDt");
+            if (string.IsNullOrWhiteSpace(reportId)
+                || string.IsNullOrWhiteSpace(rrdId)
+                || operationDate is null)
+            {
+                continue;
+            }
+
+            if (long.TryParse(rrdId, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedRrdId))
+            {
+                lastRrdId = parsedRrdId;
+            }
+
+            var amount = ReadDecimal(row, "forPay");
+            if (amount == 0m)
+            {
+                amount = ReadDecimal(row, "retailAmount");
+            }
+
+            var operationName = ReadString(row, "docTypeName") ?? ReadString(row, "sellerOperName");
+            items.Add(new FinanceOperationRecord(
+                $"{reportId}:{rrdId}",
+                operationDate.Value,
+                NormalizeFinanceType(ReadString(row, "sellerOperName"), operationName),
+                ReadText(row, "orderId", "srid"),
+                ReadText(row, "nmId", "nmID"),
+                ReadString(row, "vendorCode"),
+                amount,
+                operationName));
+        }
+
+        return new WbFinanceOperationsPage(items, lastRrdId);
+    }
+
+    public static IReadOnlyList<WbSupplyListItem> ParseSupplyList(string body)
+    {
+        using var document = ParseDocument(body);
+        var items = new List<WbSupplyListItem>();
+        foreach (var element in EnumerateRootArray(document.RootElement))
+        {
+            var supplyId = ReadLong(element, "supplyID", "supplyId");
+            var preorderId = ReadLong(element, "preorderID", "preorderId");
+            var id = supplyId > 0 ? supplyId : preorderId;
+            var createdAt = ReadDate(element, "createDate");
+            if (id <= 0 || createdAt is null)
+            {
+                continue;
+            }
+
+            items.Add(new WbSupplyListItem(
+                id.ToString(CultureInfo.InvariantCulture),
+                supplyId <= 0,
+                ReadLong(element, "statusID", "statusId") is var statusId
+                    ? (int)statusId
+                    : 0,
+                createdAt.Value,
+                ReadDate(element, "supplyDate"),
+                ReadDate(element, "factDate")));
+        }
+
+        return items;
+    }
+
+    public static WbSupplyDetail ParseSupplyDetail(string body)
+    {
+        using var document = ParseDocument(body);
+        var root = document.RootElement;
+        return new WbSupplyDetail(
+            ReadString(root, "warehouseName"),
+            (int)ReadLong(root, "statusID", "statusId"),
+            ReadDate(root, "supplyDate"),
+            ReadDate(root, "factDate"),
+            checked((int)ReadLong(root, "quantity")),
+            checked((int)ReadLong(root, "acceptedQuantity")));
     }
 
     public static IReadOnlyList<WbOrder> ParseOrders(string body)
@@ -215,14 +553,14 @@ internal static class WbJsonParser
         return items;
     }
 
-    public static IReadOnlyList<long> ParseAdCampaignIds(string body)
+    public static IReadOnlyList<long> ParseAdCampaignIds(string body, DateTimeOffset completedSince)
     {
         using var document = ParseDocument(body);
         var root = document.RootElement;
         var ids = new List<long>();
         if (root.ValueKind == JsonValueKind.Array)
         {
-            AddCampaignIds(root, ids);
+            AddCampaignIds(root, ids, groupStatus: null, completedSince);
         }
         else if (root.ValueKind == JsonValueKind.Object)
         {
@@ -231,20 +569,21 @@ internal static class WbJsonParser
             {
                 foreach (var group in adverts.EnumerateArray())
                 {
+                    var status = ReadOptionalStatus(group);
                     if (TryGetProperty(group, "advert_list", out var advertList)
                         && advertList.ValueKind == JsonValueKind.Array)
                     {
-                        AddCampaignIds(advertList, ids);
+                        AddCampaignIds(advertList, ids, status, completedSince);
                     }
                     else
                     {
-                        AddCampaignId(group, ids);
+                        AddCampaignId(group, ids, status, completedSince);
                     }
                 }
             }
             else
             {
-                AddCampaignId(root, ids);
+                AddCampaignId(root, ids, ReadOptionalStatus(root), completedSince);
             }
         }
 
@@ -265,11 +604,21 @@ internal static class WbJsonParser
         {
             campaignElements = root.EnumerateArray();
         }
+        else if (root.ValueKind == JsonValueKind.Null || root.ValueKind == JsonValueKind.Undefined)
+        {
+            return [];
+        }
         else if (root.ValueKind == JsonValueKind.Object
             && TryGetProperty(root, "result", out var result)
             && result.ValueKind == JsonValueKind.Array)
         {
             campaignElements = result.EnumerateArray();
+        }
+        else if (root.ValueKind == JsonValueKind.Object
+            && TryGetProperty(root, "data", out var data)
+            && data.ValueKind == JsonValueKind.Array)
+        {
+            campaignElements = data.EnumerateArray();
         }
         else if (root.ValueKind == JsonValueKind.Object)
         {
@@ -333,15 +682,24 @@ internal static class WbJsonParser
         return items;
     }
 
-    private static void AddCampaignIds(JsonElement array, List<long> ids)
+    private static void AddCampaignIds(
+        JsonElement array,
+        List<long> ids,
+        int? groupStatus,
+        DateTimeOffset completedSince)
     {
         foreach (var element in array.EnumerateArray())
         {
-            AddCampaignId(element, ids);
+            var status = groupStatus ?? ReadOptionalStatus(element);
+            AddCampaignId(element, ids, status, completedSince);
         }
     }
 
-    private static void AddCampaignId(JsonElement element, List<long> ids)
+    private static void AddCampaignId(
+        JsonElement element,
+        List<long> ids,
+        int? status,
+        DateTimeOffset completedSince)
     {
         if (element.ValueKind != JsonValueKind.Object)
         {
@@ -354,10 +712,32 @@ internal static class WbJsonParser
             id = ReadLong(element, "campaignId", "id");
         }
 
-        if (id > 0 && !ids.Contains(id))
+        if (id <= 0 || ids.Contains(id))
         {
-            ids.Add(id);
+            return;
         }
+
+        if (status is int campaignStatus && campaignStatus is not (7 or 9 or 11))
+        {
+            return;
+        }
+
+        if (status == 7)
+        {
+            var changeTime = ReadDate(element, "changeTime");
+            if (changeTime is { } completedAt && completedAt < completedSince)
+            {
+                return;
+            }
+        }
+
+        ids.Add(id);
+    }
+
+    private static int? ReadOptionalStatus(JsonElement element)
+    {
+        var status = ReadLong(element, "status");
+        return status == 0 ? null : (int)status;
     }
 
     private static List<JsonElement> CollectAdRows(JsonElement day)
@@ -382,7 +762,7 @@ internal static class WbJsonParser
             return;
         }
 
-        foreach (var propertyName in new[] { "nm", "items", "products", "skus" })
+        foreach (var propertyName in new[] { "nm", "nms", "items", "products", "skus" })
         {
             if (!TryGetProperty(container, propertyName, out var nested)
                 || nested.ValueKind != JsonValueKind.Array)
@@ -415,6 +795,13 @@ internal static class WbJsonParser
             nmId = ReadLong(metrics, "productId", "itemId");
         }
 
+        var spend = ReadDecimal(metrics, "spend", "expense");
+        if (spend == 0m)
+        {
+            spend = ReadDecimal(metrics, "sum", "cost");
+        }
+
+        var revenue = ReadDecimal(metrics, "sum_price", "revenue");
         return new WbAdStat(
             date,
             campaignId,
@@ -422,8 +809,8 @@ internal static class WbJsonParser
             nmId > 0 ? nmId.ToString(CultureInfo.InvariantCulture) : null,
             ToCount(ReadLong(metrics, "views", "impressions")),
             ToCount(ReadLong(metrics, "clicks")),
-            Math.Max(0m, ReadDecimal(metrics, "spend", "expense")),
-            Math.Max(0m, ReadDecimal(metrics, "sum", "revenue")),
+            Math.Max(0m, spend),
+            Math.Max(0m, revenue),
             ToCount(ReadLong(metrics, "orders")));
     }
 
@@ -468,6 +855,75 @@ internal static class WbJsonParser
             out var parsed)
             ? MoscowTime.ToDate(parsed)
             : null;
+    }
+
+    private static int ReadNestedInt(JsonElement element, string containerName)
+    {
+        if (!TryGetProperty(element, containerName, out var container))
+        {
+            return 0;
+        }
+
+        if (container.ValueKind == JsonValueKind.Object)
+        {
+            var value = ReadLong(container, "current");
+            return value <= 0 ? 0 : value >= int.MaxValue ? int.MaxValue : (int)value;
+        }
+
+        var direct = ReadText(element, containerName);
+        return int.TryParse(direct, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
+            ? parsed
+            : 0;
+    }
+
+    private static string NormalizeFinanceType(string? operationName, string? documentType)
+    {
+        var text = $"{operationName} {documentType}".ToLowerInvariant();
+        if (text.Contains("штраф", StringComparison.Ordinal))
+        {
+            return FinanceOperationTypes.Penalty;
+        }
+
+        if (text.Contains("хранен", StringComparison.Ordinal))
+        {
+            return FinanceOperationTypes.Storage;
+        }
+
+        if (text.Contains("логист", StringComparison.Ordinal)
+            || text.Contains("доставк", StringComparison.Ordinal))
+        {
+            return FinanceOperationTypes.Logistics;
+        }
+
+        if (text.Contains("эквайр", StringComparison.Ordinal))
+        {
+            return FinanceOperationTypes.Acquiring;
+        }
+
+        if (text.Contains("удерж", StringComparison.Ordinal))
+        {
+            return FinanceOperationTypes.Deduction;
+        }
+
+        if (text.Contains("выплат", StringComparison.Ordinal)
+            || text.Contains("перечислен", StringComparison.Ordinal))
+        {
+            return FinanceOperationTypes.Payout;
+        }
+
+        if (text.Contains("комисс", StringComparison.Ordinal)
+            || text.Contains("вознагражд", StringComparison.Ordinal))
+        {
+            return FinanceOperationTypes.Commission;
+        }
+
+        if (text.Contains("продаж", StringComparison.Ordinal)
+            || text.Contains("реализац", StringComparison.Ordinal))
+        {
+            return FinanceOperationTypes.Sale;
+        }
+
+        return FinanceOperationTypes.Normalize(operationName ?? documentType);
     }
 
     private static JsonDocument ParseDocument(string body)
@@ -677,3 +1133,23 @@ internal static class WbJsonParser
             : null;
     }
 }
+
+internal sealed record WbFinanceOperationsPage(
+    IReadOnlyList<FinanceOperationRecord> Items,
+    long? LastRrdId);
+
+internal sealed record WbSupplyListItem(
+    string ExternalId,
+    bool IsPreorder,
+    int StatusId,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? SupplyDate,
+    DateTimeOffset? FactDate);
+
+internal sealed record WbSupplyDetail(
+    string? WarehouseName,
+    int StatusId,
+    DateTimeOffset? SupplyDate,
+    DateTimeOffset? FactDate,
+    int Quantity,
+    int AcceptedQuantity);

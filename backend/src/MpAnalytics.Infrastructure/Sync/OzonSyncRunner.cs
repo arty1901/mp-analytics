@@ -262,7 +262,7 @@ internal sealed class OzonSyncRunner(
         var salesSynced = 0;
         foreach (var type in PostingTypes)
         {
-            var offset = 0;
+            string? cursor = null;
             while (true)
             {
                 var page = await ozonClient.GetPostingsAsync(
@@ -270,7 +270,7 @@ internal sealed class OzonSyncRunner(
                     type,
                     ordersFrom,
                     now,
-                    offset,
+                    cursor,
                     ozonOptions.Value.PostingsPageSize,
                     cancellationToken);
                 var endpoint = type == OzonPostingType.Fbo
@@ -278,7 +278,7 @@ internal sealed class OzonSyncRunner(
                     : "ozon.postings.fbs";
                 var requestKey = string.Create(
                     CultureInfo.InvariantCulture,
-                    $"offset:{offset}:from:{ordersFrom.UtcDateTime:yyyy-MM-ddTHH:mm:ss}");
+                    $"cursor:{cursor ?? "start"}:from:{ordersFrom.UtcDateTime:yyyy-MM-ddTHH:mm:ss}");
                 StoreRawPayload(run, account, endpoint, requestKey, page.RawJson);
 
                 var orders = page.Items
@@ -307,12 +307,12 @@ internal sealed class OzonSyncRunner(
                     progress.Set(progress.Counts with { Sales = salesSynced });
                 }
 
-                if (!page.HasMore || page.Items.Count == 0)
+                if (page.NextCursor is null || page.Items.Count == 0)
                 {
                     break;
                 }
 
-                offset += page.Items.Count;
+                cursor = page.NextCursor;
             }
         }
     }

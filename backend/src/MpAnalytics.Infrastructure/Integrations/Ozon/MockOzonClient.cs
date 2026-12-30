@@ -249,13 +249,15 @@ public sealed class MockOzonClient(TimeProvider timeProvider) : IOzonClient, IOz
         OzonPostingType type,
         DateTimeOffset dateFrom,
         DateTimeOffset dateTo,
-        int offset,
+        string? cursor,
         int limit,
         CancellationToken cancellationToken)
     {
-        if (offset < 0)
+        var offset = 0;
+        if (!string.IsNullOrEmpty(cursor)
+            && (!int.TryParse(cursor, NumberStyles.None, CultureInfo.InvariantCulture, out offset) || offset < 0))
         {
-            throw new ArgumentOutOfRangeException(nameof(offset), offset, "Offset must not be negative.");
+            throw new ArgumentException("Cursor must be empty or a non-negative offset.", nameof(cursor));
         }
 
         if (limit <= 0)
@@ -277,9 +279,12 @@ public sealed class MockOzonClient(TimeProvider timeProvider) : IOzonClient, IOz
             .Take(limit)
             .ToArray();
         var hasMore = offset + page.Length < filtered.Length;
+        var nextCursor = hasMore
+            ? (offset + page.Length).ToString(CultureInfo.InvariantCulture)
+            : null;
         var rawJson = SerializePostings(type, page, hasMore);
 
-        return Task.FromResult(new OzonPostingsPage(page, hasMore, rawJson));
+        return Task.FromResult(new OzonPostingsPage(page, hasMore, nextCursor, rawJson));
     }
 
     public Task<OzonAdStatsPage> GetAdStatsAsync(

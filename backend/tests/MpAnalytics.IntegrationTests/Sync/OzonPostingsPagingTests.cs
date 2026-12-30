@@ -147,16 +147,16 @@ public sealed class OzonPostingsPagingTests(ApiFactory factory)
             OzonPostingType type,
             DateTimeOffset dateFrom,
             DateTimeOffset dateTo,
-            int offset,
+            string? cursor,
             int limit,
             CancellationToken cancellationToken)
         {
-            if (type != OzonPostingType.Fbo || offset > 1)
+            if (type != OzonPostingType.Fbo || (cursor is not null && cursor != "1"))
             {
-                return new OzonPostingsPage([], HasMore: false, "{}");
+                return new OzonPostingsPage([], HasMore: false, NextCursor: null, "{}");
             }
 
-            if (offset == 0)
+            if (cursor is null)
             {
                 var posting = new OzonPosting(
                     postingNumber,
@@ -173,7 +173,7 @@ public sealed class OzonPostingsPagingTests(ApiFactory factory)
                             Quantity: 1,
                             Price: 100m),
                     ]);
-                return new OzonPostingsPage([posting], HasMore: true, "{}");
+                return new OzonPostingsPage([posting], HasMore: true, NextCursor: "1", "{}");
             }
 
             await using var scope = scopeFactory.CreateAsyncScope();
@@ -190,7 +190,7 @@ public sealed class OzonPostingsPagingTests(ApiFactory factory)
                 throw new OzonApiException(500, "Postings page was not persisted before the next page request.");
             }
 
-            return new OzonPostingsPage([], HasMore: false, "{}");
+            return new OzonPostingsPage([], HasMore: false, NextCursor: null, "{}");
         }
 
         public Task<OzonDataPage<FunnelStatRecord>> GetFunnelAsync(

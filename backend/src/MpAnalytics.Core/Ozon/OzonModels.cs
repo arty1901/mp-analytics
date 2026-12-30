@@ -51,6 +51,7 @@ public sealed record OzonProductStock(
 public sealed record OzonPostingsPage(
     IReadOnlyList<OzonPosting> Items,
     bool HasMore,
+    string? NextCursor,
     string RawJson);
 
 public sealed record OzonPosting(

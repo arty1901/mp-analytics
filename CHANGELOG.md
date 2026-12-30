@@ -6,6 +6,17 @@
 
 ### Changed
 
+- Live-интеграции WB и Ozon приведены к актуальным API и лимитам (ADR 0021):
+  WB переведён на stocks-report, feedbacks/questions, sales-funnel
+  products/history (история за последние 7 дней), search-texts, detailed
+  sales reports с `limit=100000`, supplies list/details и fullstats с
+  фильтрацией статусов кампаний; Ozon — на cursor-пагинацию отправлений,
+  `/v2/review/list`, `/v1/question/list`, `/v1/search-queries/top`,
+  `/v1/analytics/data`, accrual-финансы, supply-order list/get и индексы
+  цен конкурентов. Лимиты методов приведены к документации провайдеров с
+  5% запасом (WB funnel/search 3/мин, finance 1/мин, supplies 30/мин;
+  Ozon funnel 1/мин, supplies 30/мин); ошибки API содержат путь и
+  санитизированную сводку ответа, учитывается `X-Ratelimit-Retry`.
 - Multi-user workspaces (ADR 0020): доменные эндпоинты `/api/v1/*` требуют
   заголовок `X-Workspace-Id` (управляющие маршруты `/api/v1/workspaces/{id}`
   авторизуются по id в пути); данные, фоновые задачи, бот, ИИ-кэш, алерты,

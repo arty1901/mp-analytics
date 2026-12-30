@@ -18,6 +18,14 @@ public sealed class WbOptions
 
     public string AdvertBaseUrl { get; set; } = "https://advert-api.wildberries.ru";
 
+    public string AnalyticsBaseUrl { get; set; } = "https://seller-analytics-api.wildberries.ru";
+
+    public string FeedbacksBaseUrl { get; set; } = "https://feedbacks-api.wildberries.ru";
+
+    public string FinanceBaseUrl { get; set; } = "https://finance-api.wildberries.ru";
+
+    public string SuppliesBaseUrl { get; set; } = "https://supplies-api.wildberries.ru";
+
     public TimeSpan RequestTimeout { get; set; } = TimeSpan.FromSeconds(30);
 
     public int MaxRetries { get; set; } = 3;
@@ -38,19 +46,19 @@ public sealed class WbOptions
 
     public int SalesPerMinute { get; set; } = 1;
 
-    public int AdsPerMinute { get; set; } = 60;
+    public int AdsPerMinute { get; set; } = 3;
 
-    public int FunnelPerMinute { get; set; } = 60;
+    public int FunnelPerMinute { get; set; } = 3;
 
     public int ReviewsPerMinute { get; set; } = 60;
 
     public int QuestionsPerMinute { get; set; } = 60;
 
-    public int SearchPerMinute { get; set; } = 60;
+    public int SearchPerMinute { get; set; } = 3;
 
-    public int FinancePerMinute { get; set; } = 60;
+    public int FinancePerMinute { get; set; } = 1;
 
-    public int SuppliesPerMinute { get; set; } = 60;
+    public int SuppliesPerMinute { get; set; } = 30;
 
     public bool IsMock => string.Equals(Mode, MockMode, StringComparison.OrdinalIgnoreCase);
 }
