@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-FROM node:24.15.0-alpine AS build
+FROM node:26.15.1-alpine AS build
 WORKDIR /app
 ENV NG_CLI_ANALYTICS=false
 
