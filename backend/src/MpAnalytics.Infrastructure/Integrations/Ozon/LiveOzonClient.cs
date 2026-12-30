@@ -68,11 +68,12 @@ public sealed class LiveOzonClient(
         int limit,
         CancellationToken cancellationToken)
     {
+        var pageLimit = Math.Clamp(limit, 1, 1000);
         var requestBody = new JsonObject
         {
             ["filter"] = new JsonObject { ["visibility"] = "ALL" },
             ["last_id"] = lastId ?? string.Empty,
-            ["limit"] = limit,
+            ["limit"] = pageLimit,
         }.ToJsonString();
         var body = await SendAsync(
             HttpMethod.Post,
@@ -81,7 +82,7 @@ public sealed class LiveOzonClient(
             requestBody,
             OzonRateLimitedMethod.Products,
             cancellationToken);
-        return OzonJsonParser.ParseProducts(body, limit);
+        return OzonJsonParser.ParseProducts(body, pageLimit);
     }
 
     public async Task<OzonProductInfoPage> GetProductInfoAsync(
@@ -95,7 +96,7 @@ public sealed class LiveOzonClient(
         }
 
         var ids = new JsonArray();
-        foreach (var productId in productIds)
+        foreach (var productId in productIds.Take(1000))
         {
             ids.Add(productId.ToString(CultureInfo.InvariantCulture));
         }
@@ -120,11 +121,12 @@ public sealed class LiveOzonClient(
         int limit,
         CancellationToken cancellationToken)
     {
+        var pageLimit = Math.Clamp(limit, 1, 1000);
         var requestBody = new JsonObject
         {
             ["filter"] = new JsonObject { ["visibility"] = "ALL" },
             ["cursor"] = cursor ?? string.Empty,
-            ["limit"] = limit,
+            ["limit"] = pageLimit,
         }.ToJsonString();
         var body = await SendAsync(
             HttpMethod.Post,
@@ -142,11 +144,12 @@ public sealed class LiveOzonClient(
         int limit,
         CancellationToken cancellationToken)
     {
+        var pageLimit = Math.Clamp(limit, 1, 1000);
         var requestBody = new JsonObject
         {
             ["filter"] = new JsonObject { ["visibility"] = "ALL" },
             ["cursor"] = cursor ?? string.Empty,
-            ["limit"] = limit,
+            ["limit"] = pageLimit,
         }.ToJsonString();
         var body = await SendAsync(
             HttpMethod.Post,
@@ -269,11 +272,13 @@ public sealed class LiveOzonClient(
         CancellationToken cancellationToken)
     {
         const int pageSize = 1000;
+        const int maxPages = 100;
         var items = new List<FunnelStatRecord>();
         var pages = new List<string>();
-        var offset = 0;
-        while (offset < pageSize * 100)
+        var warnings = new List<string>();
+        for (var pageNumber = 0; pageNumber < maxPages; pageNumber++)
         {
+            var offset = pageNumber * pageSize;
             var body = await SendAnalyticsAsync(
                 credentials,
                 "/v1/analytics/data",
@@ -300,10 +305,17 @@ public sealed class LiveOzonClient(
                 break;
             }
 
-            offset += pageSize;
+            if (pageNumber == maxPages - 1)
+            {
+                warnings.Add(
+                    $"Достигнут предел выгрузки аналитики ({maxPages} страниц по {pageSize} строк); данные могут быть неполными.");
+            }
         }
 
-        return new OzonDataPage<FunnelStatRecord>(items, CombinePages(pages));
+        return new OzonDataPage<FunnelStatRecord>(
+            items,
+            CombinePages(pages),
+            warnings.Count > 0 ? warnings : null);
     }
 
     public async Task<OzonDataPage<ReviewRecord>> GetReviewsAsync(
@@ -402,6 +414,7 @@ public sealed class LiveOzonClient(
         const int maxOffset = 1000;
         var items = new List<SearchQueryRecord>();
         var pages = new List<string>();
+        var warnings = new List<string>();
         for (var offset = 0; offset <= maxOffset; offset += pageSize)
         {
             var body = await SendAnalyticsAsync(
@@ -421,9 +434,18 @@ public sealed class LiveOzonClient(
             {
                 break;
             }
+
+            if (offset == maxOffset)
+            {
+                warnings.Add(
+                    "Достигнут предел offset 1000 в /v1/search-queries/top; данные могут быть неполными.");
+            }
         }
 
-        return new OzonDataPage<SearchQueryRecord>(items, CombinePages(pages));
+        return new OzonDataPage<SearchQueryRecord>(
+            items,
+            CombinePages(pages),
+            warnings.Count > 0 ? warnings : null);
     }
 
     public async Task<OzonDataPage<FinanceOperationRecord>> GetFinanceOperationsAsync(

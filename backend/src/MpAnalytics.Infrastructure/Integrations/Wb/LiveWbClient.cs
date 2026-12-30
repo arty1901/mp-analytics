@@ -45,7 +45,8 @@ public sealed class LiveWbClient(
         int limit,
         CancellationToken cancellationToken)
     {
-        var cursorNode = new JsonObject { ["limit"] = limit };
+        var pageLimit = Math.Clamp(limit, 1, 100);
+        var cursorNode = new JsonObject { ["limit"] = pageLimit };
         if (cursor is not null)
         {
             cursorNode["updatedAt"] = cursor.UpdatedAt;
@@ -68,7 +69,7 @@ public sealed class LiveWbClient(
             requestBody,
             WbRateLimitedMethod.Cards,
             cancellationToken);
-        return WbJsonParser.ParseCards(body, limit);
+        return WbJsonParser.ParseCards(body, pageLimit);
     }
 
     public async Task<WbPricesPage> GetPricesAsync(
@@ -77,9 +78,10 @@ public sealed class LiveWbClient(
         int limit,
         CancellationToken cancellationToken)
     {
+        var pageLimit = Math.Clamp(limit, 1, 1000);
         var query = string.Create(
             CultureInfo.InvariantCulture,
-            $"limit={limit}&offset={offset}");
+            $"limit={pageLimit}&offset={offset}");
         var body = await SendAsync(
             HttpMethod.Get,
             BuildUri(Options.PricesBaseUrl, "/api/v2/list/goods/filter", query),
@@ -87,7 +89,7 @@ public sealed class LiveWbClient(
             jsonBody: null,
             WbRateLimitedMethod.Prices,
             cancellationToken);
-        return WbJsonParser.ParsePrices(body, offset, limit);
+        return WbJsonParser.ParsePrices(body, offset, pageLimit);
     }
 
     public async Task<WbDataPage<WbStock>> GetStocksAsync(
@@ -124,36 +126,90 @@ public sealed class LiveWbClient(
         return new WbDataPage<WbStock>(items, CombinePages(pages));
     }
 
-    public async Task<WbDataPage<WbOrder>> GetOrdersAsync(
+    public Task<WbDataPage<WbOrder>> GetOrdersAsync(
         string token,
         DateTimeOffset dateFrom,
         CancellationToken cancellationToken)
-    {
-        var query = $"dateFrom={Uri.EscapeDataString(FormatDateFrom(dateFrom))}&flag=0";
-        var body = await SendAsync(
-            HttpMethod.Get,
-            BuildUri(Options.StatisticsBaseUrl, "/api/v1/supplier/orders", query),
+        => GetIncrementalSupplierReportAsync(
             token,
-            jsonBody: null,
+            dateFrom,
+            "/api/v1/supplier/orders",
             WbRateLimitedMethod.Orders,
+            WbJsonParser.ParseOrders,
+            order => order.LastChangeAt,
             cancellationToken);
-        return new WbDataPage<WbOrder>(WbJsonParser.ParseOrders(body), body);
-    }
 
-    public async Task<WbDataPage<WbSale>> GetSalesAsync(
+    public Task<WbDataPage<WbSale>> GetSalesAsync(
         string token,
         DateTimeOffset dateFrom,
         CancellationToken cancellationToken)
-    {
-        var query = $"dateFrom={Uri.EscapeDataString(FormatDateFrom(dateFrom))}&flag=0";
-        var body = await SendAsync(
-            HttpMethod.Get,
-            BuildUri(Options.StatisticsBaseUrl, "/api/v1/supplier/sales", query),
+        => GetIncrementalSupplierReportAsync(
             token,
-            jsonBody: null,
+            dateFrom,
+            "/api/v1/supplier/sales",
             WbRateLimitedMethod.Sales,
+            WbJsonParser.ParseSales,
+            sale => sale.LastChangeAt,
             cancellationToken);
-        return new WbDataPage<WbSale>(WbJsonParser.ParseSales(body), body);
+
+    private async Task<WbDataPage<T>> GetIncrementalSupplierReportAsync<T>(
+        string token,
+        DateTimeOffset dateFrom,
+        string path,
+        WbRateLimitedMethod rateLimitedMethod,
+        Func<string, IReadOnlyList<T>> parse,
+        Func<T, DateTimeOffset> getLastChangeAt,
+        CancellationToken cancellationToken)
+    {
+        const int maxRowsPerResponse = 80_000;
+        const int maxPages = 1000;
+        var items = new List<T>();
+        var pages = new List<string>();
+        var warnings = new List<string>();
+        var cursorFrom = dateFrom;
+        for (var pageNumber = 0; pageNumber < maxPages; pageNumber++)
+        {
+            var query = $"dateFrom={Uri.EscapeDataString(FormatDateFrom(cursorFrom))}&flag=0";
+            var body = await SendAsync(
+                HttpMethod.Get,
+                BuildUri(Options.StatisticsBaseUrl, path, query),
+                token,
+                jsonBody: null,
+                rateLimitedMethod,
+                cancellationToken);
+            pages.Add(body);
+            var pageItems = parse(body);
+            if (pageItems.Count == 0)
+            {
+                break;
+            }
+
+            items.AddRange(pageItems);
+            if (pageItems.Count < maxRowsPerResponse)
+            {
+                break;
+            }
+
+            var lastChangeAt = getLastChangeAt(pageItems[^1]);
+            if (lastChangeAt <= cursorFrom)
+            {
+                warnings.Add(
+                    $"WB вернул {maxRowsPerResponse} строк, но дата последней строки не продвинулась; данные могут быть неполными.");
+                break;
+            }
+
+            cursorFrom = lastChangeAt;
+            if (pageNumber == maxPages - 1)
+            {
+                warnings.Add(
+                    $"Достигнут предел выгрузки ({maxPages} страниц); данные могут быть неполными.");
+            }
+        }
+
+        return new WbDataPage<T>(
+            items,
+            CombinePages(pages),
+            warnings.Count > 0 ? warnings : null);
     }
 
     public async Task<WbDataPage<WbAdStat>> GetAdStatsAsync(
@@ -262,34 +318,56 @@ public sealed class LiveWbClient(
         DateTimeOffset fromDate,
         CancellationToken cancellationToken)
     {
+        const int pageSize = 5000;
+        const int maxPages = 100;
         var items = new List<ReviewRecord>();
         var pages = new List<string>();
+        var warnings = new List<string>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var fromUnix = fromDate.ToUnixTimeSeconds();
         var toUnix = timeProvider.GetUtcNow().ToUnixTimeSeconds();
         foreach (var isAnswered in new[] { false, true })
         {
-            var query = string.Create(
-                CultureInfo.InvariantCulture,
-                $"isAnswered={(isAnswered ? "true" : "false")}&take=5000&skip=0&order=dateDesc&dateFrom={fromUnix}&dateTo={toUnix}");
-            var body = await SendAsync(
-                HttpMethod.Get,
-                BuildUri(Options.FeedbacksBaseUrl, "/api/v1/feedbacks", query),
-                token,
-                jsonBody: null,
-                WbRateLimitedMethod.Reviews,
-                cancellationToken);
-            pages.Add(body);
-            foreach (var item in WbJsonParser.ParseFeedbacks(body))
+            for (var pageNumber = 0; pageNumber < maxPages; pageNumber++)
             {
-                if (seen.Add(item.ExternalId))
+                var skip = pageNumber * pageSize;
+                var query = string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"isAnswered={(isAnswered ? "true" : "false")}&take={pageSize}&skip={skip}&order=dateDesc&dateFrom={fromUnix}&dateTo={toUnix}");
+                var body = await SendAsync(
+                    HttpMethod.Get,
+                    BuildUri(Options.FeedbacksBaseUrl, "/api/v1/feedbacks", query),
+                    token,
+                    jsonBody: null,
+                    WbRateLimitedMethod.Reviews,
+                    cancellationToken);
+                pages.Add(body);
+                var pageItems = WbJsonParser.ParseFeedbacks(body);
+                foreach (var item in pageItems)
                 {
-                    items.Add(item);
+                    if (seen.Add(item.ExternalId))
+                    {
+                        items.Add(item);
+                    }
+                }
+
+                if (pageItems.Count < pageSize)
+                {
+                    break;
+                }
+
+                if (pageNumber == maxPages - 1)
+                {
+                    warnings.Add(
+                        $"Достигнут предел выгрузки отзывов ({maxPages} страниц); данные могут быть неполными.");
                 }
             }
         }
 
-        return new WbDataPage<ReviewRecord>(items, CombinePages(pages));
+        return new WbDataPage<ReviewRecord>(
+            items,
+            CombinePages(pages),
+            warnings.Count > 0 ? warnings : null);
     }
 
     public async Task<WbDataPage<QuestionRecord>> GetQuestionsAsync(
@@ -297,8 +375,10 @@ public sealed class LiveWbClient(
         DateTimeOffset fromDate,
         CancellationToken cancellationToken)
     {
+        const int pageSize = 10_000;
         var items = new List<QuestionRecord>();
         var pages = new List<string>();
+        var warnings = new List<string>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var fromUnix = fromDate.ToUnixTimeSeconds();
         var toUnix = timeProvider.GetUtcNow().ToUnixTimeSeconds();
@@ -306,7 +386,7 @@ public sealed class LiveWbClient(
         {
             var query = string.Create(
                 CultureInfo.InvariantCulture,
-                $"isAnswered={(isAnswered ? "true" : "false")}&take=10000&skip=0&order=dateDesc&dateFrom={fromUnix}&dateTo={toUnix}");
+                $"isAnswered={(isAnswered ? "true" : "false")}&take={pageSize}&skip=0&order=dateDesc&dateFrom={fromUnix}&dateTo={toUnix}");
             var body = await SendAsync(
                 HttpMethod.Get,
                 BuildUri(Options.FeedbacksBaseUrl, "/api/v1/questions", query),
@@ -315,16 +395,26 @@ public sealed class LiveWbClient(
                 WbRateLimitedMethod.Questions,
                 cancellationToken);
             pages.Add(body);
-            foreach (var item in WbJsonParser.ParseQuestions(body))
+            var pageItems = WbJsonParser.ParseQuestions(body);
+            foreach (var item in pageItems)
             {
                 if (seen.Add(item.ExternalId))
                 {
                     items.Add(item);
                 }
             }
+
+            if (pageItems.Count >= pageSize)
+            {
+                warnings.Add(
+                    "Достигнут лимит 10 000 вопросов в одном ответе; данные могут быть неполными.");
+            }
         }
 
-        return new WbDataPage<QuestionRecord>(items, CombinePages(pages));
+        return new WbDataPage<QuestionRecord>(
+            items,
+            CombinePages(pages),
+            warnings.Count > 0 ? warnings : null);
     }
 
     public async Task<WbDataPage<SearchQueryRecord>> GetSearchQueriesAsync(

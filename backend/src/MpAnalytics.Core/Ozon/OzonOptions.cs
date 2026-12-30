@@ -10,7 +10,7 @@ public sealed class OzonOptions
 
     public string BaseUrl { get; set; } = "https://api-seller.ozon.ru";
 
-    public string PerformanceBaseUrl { get; set; } = "https://performance.ozon.ru";
+    public string PerformanceBaseUrl { get; set; } = "https://api-performance.ozon.ru";
 
     public TimeSpan RequestTimeout { get; set; } = TimeSpan.FromSeconds(30);
 

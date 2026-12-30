@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -411,6 +412,68 @@ public sealed class LiveWbClientTests
         Assert.Null(second.WarehouseName);
         Assert.Equal([WbRateLimitedMethod.Orders], rateLimiter.Calls);
         Assert.Equal(responseBody, page.RawJson);
+    }
+
+    [Fact]
+    public async Task GetOrdersAsync_EightyThousandRows_ContinuesFromLastChangeDate()
+    {
+        var firstPage = new StringBuilder();
+        firstPage.Append('[');
+        for (var i = 0; i < 80_000; i++)
+        {
+            if (i > 0)
+            {
+                firstPage.Append(',');
+            }
+
+            firstPage.Append(
+                    "{\"date\":\"2026-12-20T10:00:00\",\"lastChangeDate\":\"2026-12-20T10:05:00\",\"srid\":\"SRID-")
+                .Append(i)
+                .Append("\",\"gNumber\":\"G-")
+                .Append(i)
+                .Append("\",\"nmId\":100001}");
+        }
+
+        firstPage.Append(']');
+        const string secondPage = """
+            [
+              {
+                "date": "2026-12-20T11:00:00",
+                "lastChangeDate": "2026-12-20T11:05:00",
+                "srid": "SRID-LAST",
+                "gNumber": "G-LAST",
+                "nmId": 100001
+              }
+            ]
+            """;
+        using var server = WireMockServer.Start();
+        server
+            .Given(Request.Create()
+                .WithPath("/api/v1/supplier/orders")
+                .WithParam("dateFrom", "2026-12-20T10:00:00")
+                .UsingGet())
+            .RespondWith(Response.Create().WithStatusCode(200).WithBody(firstPage.ToString()));
+        server
+            .Given(Request.Create()
+                .WithPath("/api/v1/supplier/orders")
+                .WithParam("dateFrom", "2026-12-20T10:05:00")
+                .UsingGet())
+            .RespondWith(Response.Create().WithStatusCode(200).WithBody(secondPage));
+        var client = CreateClient(server);
+
+        var page = await client.GetOrdersAsync(
+            Token,
+            new DateTimeOffset(2026, 12, 20, 10, 0, 0, TimeSpan.Zero),
+            CancellationToken.None);
+
+        Assert.Equal(80_001, page.Items.Count);
+        Assert.Equal("SRID-LAST", page.Items[^1].ExternalId);
+        Assert.Null(page.Warnings);
+        Assert.Equal(2, server.LogEntries.Count);
+        Assert.Contains(
+            "dateFrom=2026-12-20T10%3A05%3A00",
+            server.LogEntries[1].RequestMessage!.Url,
+            StringComparison.Ordinal);
     }
 
     [Fact]

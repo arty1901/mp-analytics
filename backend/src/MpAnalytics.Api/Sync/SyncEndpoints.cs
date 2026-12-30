@@ -41,13 +41,6 @@ public static partial class SyncEndpoints
                 extensions: new Dictionary<string, object?> { ["code"] = "workspace_required" });
         }
 
-        if (!SyncResponseMapper.TryParseType(request?.Type, out var type))
-        {
-            return Results.Problem(
-                statusCode: StatusCodes.Status400BadRequest,
-                title: "Неизвестный тип синхронизации");
-        }
-
         if (!SyncResponseMapper.TryParseMarketplace(request?.Marketplace, out var marketplace))
         {
             return Results.Problem(
@@ -56,7 +49,76 @@ public static partial class SyncEndpoints
         }
 
         var syncRunner = runners.First(runner => runner.Marketplace == marketplace);
-        var startResult = await syncRunner.StartAsync(type, SyncTrigger.Manual, cancellationToken);
+        var requestedBlocks = request?.Blocks;
+        SyncStartResult startResult;
+        if (requestedBlocks is not null)
+        {
+            if (!string.IsNullOrWhiteSpace(request?.Type)
+                && !string.Equals(request.Type.Trim(), "selected", StringComparison.OrdinalIgnoreCase))
+            {
+                return Results.Problem(
+                    statusCode: StatusCodes.Status400BadRequest,
+                    title: "Блоки можно указывать только для выборочной синхронизации",
+                    extensions: new Dictionary<string, object?> { ["code"] = "invalid_blocks" });
+            }
+
+            if (requestedBlocks.Count == 0)
+            {
+                return Results.Problem(
+                    statusCode: StatusCodes.Status400BadRequest,
+                    title: "Не выбран ни один блок синхронизации",
+                    extensions: new Dictionary<string, object?> { ["code"] = "invalid_blocks" });
+            }
+
+            if (!SyncBlockCatalog.TryNormalize(
+                    marketplace,
+                    requestedBlocks,
+                    out var normalizedBlocks,
+                    out var invalidBlocks))
+            {
+                return Results.Problem(
+                    statusCode: StatusCodes.Status400BadRequest,
+                    title: "Неизвестный блок синхронизации",
+                    extensions: new Dictionary<string, object?>
+                    {
+                        ["code"] = "invalid_blocks",
+                        ["invalidBlocks"] = invalidBlocks,
+                    });
+            }
+
+            if (normalizedBlocks.Count == 0)
+            {
+                return Results.Problem(
+                    statusCode: StatusCodes.Status400BadRequest,
+                    title: "Не выбран ни один блок синхронизации",
+                    extensions: new Dictionary<string, object?> { ["code"] = "invalid_blocks" });
+            }
+
+            startResult = await syncRunner.StartAsync(
+                normalizedBlocks,
+                SyncTrigger.Manual,
+                cancellationToken);
+        }
+        else
+        {
+            if (!SyncResponseMapper.TryParseType(request?.Type, out var type))
+            {
+                return Results.Problem(
+                    statusCode: StatusCodes.Status400BadRequest,
+                    title: "Неизвестный тип синхронизации");
+            }
+
+            if (type == SyncRunType.Selected)
+            {
+                return Results.Problem(
+                    statusCode: StatusCodes.Status400BadRequest,
+                    title: "Не выбран ни один блок синхронизации",
+                    extensions: new Dictionary<string, object?> { ["code"] = "invalid_blocks" });
+            }
+
+            startResult = await syncRunner.StartAsync(type, SyncTrigger.Manual, cancellationToken);
+        }
+
         switch (startResult.Status)
         {
             case SyncStartStatus.NotConfigured:
@@ -76,6 +138,11 @@ public static partial class SyncEndpoints
                     statusCode: StatusCodes.Status409Conflict,
                     title: "Синхронизация уже выполняется",
                     extensions: extensions);
+            case SyncStartStatus.InvalidBlocks:
+                return Results.Problem(
+                    statusCode: StatusCodes.Status400BadRequest,
+                    title: startResult.ErrorMessage ?? "Некорректный выбор блоков синхронизации",
+                    extensions: new Dictionary<string, object?> { ["code"] = "invalid_blocks" });
             default:
                 var run = startResult.Run!;
                 if (!queue.TryEnqueue(run.Id, marketplace, workspaceId))
@@ -102,7 +169,8 @@ public static partial class SyncEndpoints
                         run.Id,
                         SyncResponseMapper.ToApiValue(run.Type),
                         SyncResponseMapper.ToApiValue(run.Status),
-                        run.StartedAt));
+                        run.StartedAt,
+                        run.Blocks.Length > 0 ? run.Blocks : null));
         }
     }
 
@@ -126,7 +194,8 @@ public static partial class SyncEndpoints
                     status.Account.Id,
                     SyncResponseMapper.ToApiValue(status.Account.Marketplace),
                     status.Account.IsActive,
-                    status.Account.HasCredentials),
+                    status.Account.HasCredentials,
+                    status.Account.HasPerformanceKey),
             status.ActiveRun is null ? null : SyncResponseMapper.ToResponse(status.ActiveRun),
             status.LatestRun is null ? null : SyncResponseMapper.ToResponse(status.LatestRun),
             status.LastSuccessfulFull is null ? null : SyncResponseMapper.ToResponse(status.LastSuccessfulFull),
@@ -147,7 +216,8 @@ public static partial class SyncEndpoints
                 status.Freshness.SearchQueriesSyncedAt,
                 status.Freshness.FinanceSyncedAt,
                 status.Freshness.SuppliesSyncedAt,
-                status.Freshness.CompetitorPricesSyncedAt));
+                status.Freshness.CompetitorPricesSyncedAt),
+            (status.Blocks ?? []).Select(SyncResponseMapper.ToResponse).ToList());
 
         return Results.Ok(response);
     }

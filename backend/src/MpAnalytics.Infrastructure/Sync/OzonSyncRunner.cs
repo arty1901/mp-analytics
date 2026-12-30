@@ -33,8 +33,6 @@ internal sealed class OzonSyncRunner(
         timeProvider,
         logger), IOzonSyncRunner
 {
-    private static readonly OzonPostingType[] PostingTypes = [OzonPostingType.Fbo, OzonPostingType.Fbs];
-
     public override Marketplace Marketplace => Marketplace.Ozon;
 
     protected override string DisplayName => "Ozon";
@@ -46,50 +44,106 @@ internal sealed class OzonSyncRunner(
         SyncRun run,
         Account account,
         string credentialsJson,
-        DateTimeOffset ordersFrom,
+        IReadOnlyDictionary<string, DateTimeOffset> orderWindows,
         SyncProgress progress,
         CancellationToken cancellationToken)
     {
         var credentials = OzonCredentialsCodec.TryParse(credentialsJson)
             ?? throw new InvalidOperationException("Ozon credentials are invalid.");
         var now = Time.GetUtcNow();
-        if (run.Type == SyncRunType.Full)
+        if (ShouldRunBlock(run, "products"))
         {
             progress.Set(progress.Counts with
             {
                 Products = await SyncProductsAsync(run, account, credentials, now, cancellationToken),
             });
+        }
+
+        if (ShouldRunBlock(run, "prices"))
+        {
             progress.Set(progress.Counts with
             {
                 Prices = await SyncPricesAsync(run, account, credentials, now, cancellationToken),
             });
-            progress.Set(progress.Counts with
-            {
-                Ads = await SyncAdsAsync(run, account, credentials, now, cancellationToken),
-            });
-            await SyncAnalyticsAsync(
-                run,
-                account,
-                credentials,
-                now,
-                progress,
-                cancellationToken);
-            await BackfillStockHistoryAsync(run, account, credentials, now, cancellationToken);
         }
 
-        progress.Set(progress.Counts with
+        if (ShouldRunBlock(run, "ads"))
         {
-            Stocks = await SyncStocksAsync(run, account, credentials, now, cancellationToken),
-        });
-        await SyncPostingsAsync(
+            progress.Set(progress.Counts with
+            {
+                Ads = await SyncAdsAsync(run, account, credentials, now, progress, cancellationToken),
+            });
+        }
+
+        await SyncAnalyticsAsync(
             run,
             account,
             credentials,
-            ordersFrom,
             now,
             progress,
             cancellationToken);
+        if (run.Type == SyncRunType.Full)
+        {
+            await BackfillStockHistoryAsync(run, account, credentials, now, cancellationToken);
+        }
+
+        if (ShouldRunBlock(run, "stocks"))
+        {
+            progress.Set(progress.Counts with
+            {
+                Stocks = await SyncStocksAsync(run, account, credentials, now, cancellationToken),
+            });
+        }
+
+        if (ShouldRunBlock(run, "fbo_postings"))
+        {
+            await SyncPostingsAsync(
+                run,
+                account,
+                credentials,
+                OrderFrom(orderWindows, "fbo_postings", now),
+                now,
+                progress,
+                [OzonPostingType.Fbo],
+                cancellationToken);
+        }
+
+        if (ShouldRunBlock(run, "fbs_postings"))
+        {
+            await SyncPostingsAsync(
+                run,
+                account,
+                credentials,
+                OrderFrom(orderWindows, "fbs_postings", now),
+                now,
+                progress,
+                [OzonPostingType.Fbs],
+                cancellationToken);
+        }
     }
+
+    protected override string? FindUnavailableBlockReason(
+        IReadOnlyList<string> blocks,
+        string credentialsJson)
+    {
+        if (!blocks.Contains("ads", StringComparer.Ordinal))
+        {
+            return null;
+        }
+
+        var credentials = OzonCredentialsCodec.TryParse(credentialsJson);
+        return credentials is not null && string.IsNullOrWhiteSpace(credentials.PerformanceApiKey)
+            ? "Для блока Ozon «Кампании и статистика» нужен ключ Performance API."
+            : null;
+    }
+
+    private DateTimeOffset OrderFrom(
+        IReadOnlyDictionary<string, DateTimeOffset> orderWindows,
+        string blockKey,
+        DateTimeOffset now)
+        => orderWindows.TryGetValue(blockKey, out var from)
+            ? from
+            : SyncWindow.ComputeOrdersFrom(now, lastSuccessfulFinishedAt: null, Options);
 
     private async Task<int> SyncProductsAsync(
         SyncRun run,
@@ -100,8 +154,8 @@ internal sealed class OzonSyncRunner(
     {
         var total = 0;
         string? lastId = null;
-        var pageSize = ozonOptions.Value.ProductsPageSize;
-        var infoBatchSize = ozonOptions.Value.InfoBatchSize;
+        var pageSize = Math.Clamp(ozonOptions.Value.ProductsPageSize, 1, 1000);
+        var infoBatchSize = Math.Clamp(ozonOptions.Value.InfoBatchSize, 1, 1000);
 
         while (true)
         {
@@ -256,11 +310,10 @@ internal sealed class OzonSyncRunner(
         DateTimeOffset ordersFrom,
         DateTimeOffset now,
         SyncProgress progress,
+        IReadOnlyList<OzonPostingType> postingTypes,
         CancellationToken cancellationToken)
     {
-        var ordersSynced = 0;
-        var salesSynced = 0;
-        foreach (var type in PostingTypes)
+        foreach (var type in postingTypes)
         {
             string? cursor = null;
             while (true)
@@ -284,13 +337,16 @@ internal sealed class OzonSyncRunner(
                 var orders = page.Items
                     .SelectMany(posting => BuildOrderItems(type, posting))
                     .ToList();
-                ordersSynced += await Store.UpsertOrdersAsync(
+                var ordersSynced = await Store.UpsertOrdersAsync(
                     account,
                     Marketplace.Ozon,
                     orders,
                     now,
                     cancellationToken);
-                progress.Set(progress.Counts with { Orders = ordersSynced });
+                progress.Set(progress.Counts with
+                {
+                    Orders = progress.Counts.Orders + ordersSynced,
+                });
 
                 var sales = page.Items
                     .Where(posting => IsDelivered(posting.Status))
@@ -298,13 +354,16 @@ internal sealed class OzonSyncRunner(
                     .ToList();
                 if (sales.Count > 0)
                 {
-                    salesSynced += await Store.UpsertSalesAsync(
+                    var salesSynced = await Store.UpsertSalesAsync(
                         account,
                         Marketplace.Ozon,
                         sales,
                         now,
                         cancellationToken);
-                    progress.Set(progress.Counts with { Sales = salesSynced });
+                    progress.Set(progress.Counts with
+                    {
+                        Sales = progress.Counts.Sales + salesSynced,
+                    });
                 }
 
                 if (page.NextCursor is null || page.Items.Count == 0)
@@ -322,11 +381,16 @@ internal sealed class OzonSyncRunner(
         Account account,
         OzonCredentials credentials,
         DateTimeOffset now,
+        SyncProgress progress,
         CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(credentials.PerformanceApiKey))
         {
             LogAdsKeyMissing(run.Id);
+            AddWarning(
+                progress,
+                "ads",
+                "Блок пропущен: не указан ключ Performance API. Рекламная статистика Ozon недоступна.");
             return 0;
         }
 
@@ -356,6 +420,10 @@ internal sealed class OzonSyncRunner(
         catch (OzonApiException exception) when (exception.StatusCode is 401 or 403)
         {
             LogAdsAccessDenied(run.Id, exception.StatusCode ?? 0);
+            AddWarning(
+                progress,
+                "ads",
+                $"Блок пропущен: Ozon Performance API вернул HTTP {exception.StatusCode ?? 0}. Проверьте ключ Performance API.");
             return 0;
         }
     }
@@ -372,129 +440,164 @@ internal sealed class OzonSyncRunner(
         var fromDate = MoscowTime.ToDate(from);
         var toDate = MoscowTime.ToDate(now);
 
-        progress.Set(progress.Counts with
+        if (ShouldRunBlock(run, "funnel"))
         {
-            Funnel = await RunAnalyticsStageAsync(run, "funnel", async () =>
+            progress.Set(progress.Counts with
             {
-                var page = await ozonClient.GetFunnelAsync(
-                    credentials,
-                    fromDate,
-                    toDate,
-                    cancellationToken);
-                StoreRawPayload(run, account, "ozon.funnel", FormatDateKey(from), page.RawJson);
-                return await Store.UpsertFunnelAsync(
-                    account,
-                    Marketplace.Ozon,
-                    page.Items,
-                    now,
-                    cancellationToken);
-            }),
-        });
-        progress.Set(progress.Counts with
+                Funnel = await RunAnalyticsStageAsync(run, "funnel", progress, async () =>
+                {
+                    var page = await ozonClient.GetFunnelAsync(
+                        credentials,
+                        fromDate,
+                        toDate,
+                        cancellationToken);
+                    AddWarnings(progress, "funnel", page.Warnings);
+                    StoreRawPayload(run, account, "ozon.funnel", FormatDateKey(from), page.RawJson);
+                    return await Store.UpsertFunnelAsync(
+                        account,
+                        Marketplace.Ozon,
+                        page.Items,
+                        now,
+                        cancellationToken);
+                }),
+            });
+        }
+
+        if (ShouldRunBlock(run, "reviews"))
         {
-            Reviews = await RunAnalyticsStageAsync(run, "reviews", async () =>
+            progress.Set(progress.Counts with
             {
-                var page = await ozonClient.GetReviewsAsync(credentials, from, cancellationToken);
-                StoreRawPayload(run, account, "ozon.reviews", FormatDateKey(from), page.RawJson);
-                return await Store.UpsertReviewsAsync(
-                    account,
-                    Marketplace.Ozon,
-                    page.Items,
-                    now,
-                    cancellationToken);
-            }),
-        });
-        progress.Set(progress.Counts with
+                Reviews = await RunAnalyticsStageAsync(run, "reviews", progress, async () =>
+                {
+                    var page = await ozonClient.GetReviewsAsync(credentials, from, cancellationToken);
+                    AddWarnings(progress, "reviews", page.Warnings);
+                    StoreRawPayload(run, account, "ozon.reviews", FormatDateKey(from), page.RawJson);
+                    return await Store.UpsertReviewsAsync(
+                        account,
+                        Marketplace.Ozon,
+                        page.Items,
+                        now,
+                        cancellationToken);
+                }),
+            });
+        }
+
+        if (ShouldRunBlock(run, "questions"))
         {
-            Questions = await RunAnalyticsStageAsync(run, "questions", async () =>
+            progress.Set(progress.Counts with
             {
-                var page = await ozonClient.GetQuestionsAsync(credentials, from, cancellationToken);
-                StoreRawPayload(run, account, "ozon.questions", FormatDateKey(from), page.RawJson);
-                return await Store.UpsertQuestionsAsync(
-                    account,
-                    Marketplace.Ozon,
-                    page.Items,
-                    now,
-                    cancellationToken);
-            }),
-        });
-        progress.Set(progress.Counts with
+                Questions = await RunAnalyticsStageAsync(run, "questions", progress, async () =>
+                {
+                    var page = await ozonClient.GetQuestionsAsync(credentials, from, cancellationToken);
+                    AddWarnings(progress, "questions", page.Warnings);
+                    StoreRawPayload(run, account, "ozon.questions", FormatDateKey(from), page.RawJson);
+                    return await Store.UpsertQuestionsAsync(
+                        account,
+                        Marketplace.Ozon,
+                        page.Items,
+                        now,
+                        cancellationToken);
+                }),
+            });
+        }
+
+        if (ShouldRunBlock(run, "search"))
         {
-            SearchQueries = await RunAnalyticsStageAsync(run, "search", async () =>
+            progress.Set(progress.Counts with
             {
-                var page = await ozonClient.GetSearchQueriesAsync(
-                    credentials,
-                    fromDate,
-                    toDate,
-                    cancellationToken);
-                StoreRawPayload(run, account, "ozon.search", FormatDateKey(from), page.RawJson);
-                return await Store.UpsertSearchQueriesAsync(
-                    account,
-                    Marketplace.Ozon,
-                    page.Items,
-                    now,
-                    cancellationToken);
-            }),
-        });
-        progress.Set(progress.Counts with
+                SearchQueries = await RunAnalyticsStageAsync(run, "search", progress, async () =>
+                {
+                    var page = await ozonClient.GetSearchQueriesAsync(
+                        credentials,
+                        fromDate,
+                        toDate,
+                        cancellationToken);
+                    AddWarnings(progress, "search", page.Warnings);
+                    StoreRawPayload(run, account, "ozon.search", FormatDateKey(from), page.RawJson);
+                    return await Store.UpsertSearchQueriesAsync(
+                        account,
+                        Marketplace.Ozon,
+                        page.Items,
+                        now,
+                        cancellationToken);
+                }),
+            });
+        }
+
+        if (ShouldRunBlock(run, "finance"))
         {
-            FinanceOperations = await RunAnalyticsStageAsync(run, "finance", async () =>
+            progress.Set(progress.Counts with
             {
-                var page = await ozonClient.GetFinanceOperationsAsync(
-                    credentials,
-                    from,
-                    now,
-                    cancellationToken);
-                StoreRawPayload(run, account, "ozon.finance", FormatDateKey(from), page.RawJson);
-                return await Store.UpsertFinanceOperationsAsync(
-                    account,
-                    Marketplace.Ozon,
-                    page.Items,
-                    now,
-                    cancellationToken);
-            }),
-        });
-        progress.Set(progress.Counts with
+                FinanceOperations = await RunAnalyticsStageAsync(run, "finance", progress, async () =>
+                {
+                    var page = await ozonClient.GetFinanceOperationsAsync(
+                        credentials,
+                        from,
+                        now,
+                        cancellationToken);
+                    AddWarnings(progress, "finance", page.Warnings);
+                    StoreRawPayload(run, account, "ozon.finance", FormatDateKey(from), page.RawJson);
+                    return await Store.UpsertFinanceOperationsAsync(
+                        account,
+                        Marketplace.Ozon,
+                        page.Items,
+                        now,
+                        cancellationToken);
+                }),
+            });
+        }
+
+        if (ShouldRunBlock(run, "supplies"))
         {
-            Supplies = await RunAnalyticsStageAsync(run, "supplies", async () =>
+            progress.Set(progress.Counts with
             {
-                var page = await ozonClient.GetSuppliesAsync(
-                    credentials,
-                    from,
-                    now,
-                    cancellationToken);
-                StoreRawPayload(run, account, "ozon.supplies", FormatDateKey(from), page.RawJson);
-                return await Store.UpsertSuppliesAsync(
-                    account,
-                    Marketplace.Ozon,
-                    page.Items,
-                    now,
-                    cancellationToken);
-            }),
-        });
-        progress.Set(progress.Counts with
+                Supplies = await RunAnalyticsStageAsync(run, "supplies", progress, async () =>
+                {
+                    var page = await ozonClient.GetSuppliesAsync(credentials, from, now, cancellationToken);
+                    AddWarnings(progress, "supplies", page.Warnings);
+                    StoreRawPayload(run, account, "ozon.supplies", FormatDateKey(from), page.RawJson);
+                    return await Store.UpsertSuppliesAsync(
+                        account,
+                        Marketplace.Ozon,
+                        page.Items,
+                        now,
+                        cancellationToken);
+                }),
+            });
+        }
+
+        if (ShouldRunBlock(run, "competitor_prices"))
         {
-            CompetitorPrices = await RunAnalyticsStageAsync(run, "competitors", async () =>
+            progress.Set(progress.Counts with
             {
-                var page = await ozonClient.GetCompetitorPricesAsync(
-                    credentials,
-                    fromDate,
-                    toDate,
-                    cancellationToken);
-                StoreRawPayload(run, account, "ozon.competitors", FormatDateKey(from), page.RawJson);
-                return await Store.UpsertCompetitorPricesAsync(
-                    account,
-                    Marketplace.Ozon,
-                    page.Items,
-                    now,
-                    cancellationToken);
-            }),
-        });
+                CompetitorPrices = await RunAnalyticsStageAsync(
+                    run,
+                    "competitor_prices",
+                    progress,
+                    async () =>
+                    {
+                        var page = await ozonClient.GetCompetitorPricesAsync(
+                            credentials,
+                            fromDate,
+                            toDate,
+                            cancellationToken);
+                        AddWarnings(progress, "competitor_prices", page.Warnings);
+                        StoreRawPayload(run, account, "ozon.competitors", FormatDateKey(from), page.RawJson);
+                        return await Store.UpsertCompetitorPricesAsync(
+                            account,
+                            Marketplace.Ozon,
+                            page.Items,
+                            now,
+                            cancellationToken);
+                    }),
+            });
+        }
     }
 
     private async Task<int> RunAnalyticsStageAsync(
         SyncRun run,
-        string stage,
+        string blockKey,
+        SyncProgress progress,
         Func<Task<int>> action)
     {
         try
@@ -503,7 +606,11 @@ internal sealed class OzonSyncRunner(
         }
         catch (OzonApiException exception) when (exception.StatusCode is 401 or 403 or 404)
         {
-            LogAnalyticsSkipped(run.Id, stage, exception.StatusCode ?? 0);
+            LogAnalyticsSkipped(run.Id, blockKey, exception.StatusCode ?? 0);
+            AddWarning(
+                progress,
+                blockKey,
+                $"Блок пропущен: Ozon вернул HTTP {exception.StatusCode ?? 0}. Проверьте доступ и подписку для метода.");
             return 0;
         }
     }

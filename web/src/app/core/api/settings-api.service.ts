@@ -47,4 +47,11 @@ export class SettingsApi {
   startSync(type: SyncRunType, marketplace: MarketplaceValue): Observable<SyncStartResponse> {
     return this.http.post<SyncStartResponse>('/api/v1/sync', { type, marketplace });
   }
+
+  startSelectedSync(
+    blocks: string[],
+    marketplace: MarketplaceValue,
+  ): Observable<SyncStartResponse> {
+    return this.http.post<SyncStartResponse>('/api/v1/sync', { blocks, marketplace });
+  }
 }

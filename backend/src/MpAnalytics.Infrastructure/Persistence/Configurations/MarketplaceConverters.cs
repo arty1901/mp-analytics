@@ -49,6 +49,7 @@ internal static class SyncRunConverters
         {
             SyncRunType.Full => "full",
             SyncRunType.OrdersStocks => "orders_stocks",
+            SyncRunType.Selected => "selected",
             _ => throw new InvalidOperationException($"Unknown sync run type '{type}'."),
         };
 
@@ -57,6 +58,7 @@ internal static class SyncRunConverters
         {
             "full" => SyncRunType.Full,
             "orders_stocks" => SyncRunType.OrdersStocks,
+            "selected" => SyncRunType.Selected,
             _ => throw new InvalidOperationException($"Unknown sync run type '{value}'."),
         };
 

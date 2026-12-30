@@ -21,6 +21,7 @@ import type {
   MarketplaceValue,
   OzonCredentialsStatus,
   SaveAlertRuleRequest,
+  SyncBlock,
   SyncRunType,
   SyncStatusResponse,
   WbTokenStatus,
@@ -218,6 +219,10 @@ export class SettingsPage {
   protected readonly sync = signal<Record<MarketplaceValue, SyncState>>({
     wb: { status: null, loading: false, error: null, starting: null },
     ozon: { status: null, loading: false, error: null, starting: null },
+  });
+  protected readonly selectedBlocks = signal<Record<MarketplaceValue, string[]>>({
+    wb: [],
+    ozon: [],
   });
   protected readonly syncCards = computed(() => {
     const state = this.sync();
@@ -921,6 +926,79 @@ export class SettingsPage {
       });
   }
 
+  protected startSelectedSync(marketplace: MarketplaceValue): void {
+    const state = this.sync()[marketplace];
+    if (
+      state.starting !== null ||
+      !this.canStartSync(state) ||
+      !this.canEditWorkspace() ||
+      this.selectedBlocks()[marketplace].length === 0
+    ) {
+      return;
+    }
+
+    const blocks = this.selectedBlocks()[marketplace];
+    this.patchSync(marketplace, { starting: 'selected', error: null });
+    this.api
+      .startSelectedSync(blocks, marketplace)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.patchSync(marketplace, { starting: null });
+          this.loadSync(marketplace);
+        },
+        error: (failure: unknown) => {
+          const title = problemTitle(failure);
+          this.patchSync(marketplace, { starting: null, error: title });
+          if (failure instanceof HttpErrorResponse && failure.status === 409) {
+            this.loadSync(marketplace, true);
+          }
+        },
+      });
+  }
+
+  protected selectedBlockCount(marketplace: MarketplaceValue): number {
+    return this.selectedBlocks()[marketplace].length;
+  }
+
+  protected isBlockSelected(marketplace: MarketplaceValue, key: string): boolean {
+    return this.selectedBlocks()[marketplace].includes(key);
+  }
+
+  protected toggleBlock(marketplace: MarketplaceValue, key: string, event: Event): void {
+    const checked = (event.target as HTMLInputElement).checked;
+    this.selectedBlocks.update((state) => {
+      const current = state[marketplace];
+      const next = checked
+        ? [...current.filter((candidate) => candidate !== key), key]
+        : current.filter((candidate) => candidate !== key);
+      return { ...state, [marketplace]: next };
+    });
+  }
+
+  protected canStartSelectedSync(state: SyncState, marketplace: MarketplaceValue): boolean {
+    return (
+      this.canStartSync(state) &&
+      this.canEditWorkspace() &&
+      this.selectedBlocks()[marketplace].length > 0
+    );
+  }
+
+  protected syncBlockGroups(
+    status: SyncStatusResponse,
+  ): { section: string; blocks: SyncBlock[] }[] {
+    const groups = new Map<string, SyncBlock[]>();
+    for (const block of status.blocks ?? []) {
+      const existing = groups.get(block.section);
+      if (existing) {
+        existing.push(block);
+      } else {
+        groups.set(block.section, [block]);
+      }
+    }
+    return Array.from(groups, ([section, blocks]) => ({ section, blocks }));
+  }
+
   protected canStartSync(state: SyncState): boolean {
     const account = state.status?.account;
     return (
@@ -942,8 +1020,23 @@ export class SettingsPage {
     return isActive ? 'Подключён' : 'Настроен, но неактивен';
   }
 
-  protected runTypeLabel(type: SyncRunType): string {
-    return type === 'full' ? 'полная' : 'заказы и остатки';
+  protected runTypeLabel(
+    type: SyncRunType,
+    blocks: string[] | null | undefined,
+    marketplace: MarketplaceValue,
+  ): string {
+    if (type === 'full') {
+      return 'полная';
+    }
+    if (type === 'orders_stocks') {
+      return 'заказы и остатки';
+    }
+    const catalog = this.sync()[marketplace].status?.blocks ?? [];
+    const titles = (blocks ?? []).map((key) => {
+      const block = catalog.find((candidate) => candidate.key === key);
+      return block ? `«${block.title}»` : key;
+    });
+    return titles.length > 0 ? `выборочная: ${titles.join(', ')}` : 'выборочная';
   }
 
   protected runStatusLabel(status: 'running' | 'succeeded' | 'failed'): string {

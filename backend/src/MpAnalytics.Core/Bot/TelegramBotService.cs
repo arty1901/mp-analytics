@@ -560,7 +560,7 @@ public sealed class TelegramBotService(
         {
             builder.Append(label)
                 .Append(": выполняется ")
-                .Append(active.Type == SyncRunType.OrdersStocks ? "синхронизация заказов и остатков" : "полная синхронизация")
+                .Append(SyncRunLabel(marketplace, active))
                 .Append(" с ")
                 .Append(FormatShortTimestamp(active.StartedAt));
         }
@@ -577,6 +577,10 @@ public sealed class TelegramBotService(
                     SyncRunStatus.Failed => "ошибка",
                     _ => latest.Status.ToString(),
                 });
+            if (latest.Type == SyncRunType.Selected)
+            {
+                builder.Append(" (").Append(SyncRunLabel(marketplace, latest)).Append(')');
+            }
         }
         else
         {
@@ -603,7 +607,30 @@ public sealed class TelegramBotService(
                 .Append(FormatShortFreshness(competitorPricesAt))
                 .Append('.');
         }
+
+        var runWithIssues = status.ActiveRun ?? status.LatestRun;
+        if (runWithIssues is { Issues.Count: > 0 })
+        {
+            builder.Append(" Предупреждения: ")
+                .Append(TruncateForBot(
+                    string.Join("; ", runWithIssues.Issues.Select(issue => issue.Message)),
+                    300))
+                .Append('.');
+        }
     }
+
+    private static string SyncRunLabel(Marketplace marketplace, SyncRun run)
+        => run.Type switch
+        {
+            SyncRunType.Full => "полная синхронизация",
+            SyncRunType.OrdersStocks => "синхронизация заказов и остатков",
+            SyncRunType.Selected => "выборочная синхронизация: " + string.Join(
+                ", ",
+                run.Blocks.Select(key => SyncBlockCatalog.TryGet(marketplace, key, out var block)
+                    ? $"«{block.Title}»"
+                    : key)),
+            _ => "синхронизация",
+        };
 
     private static string MarketplaceLabel(Marketplace marketplace)
         => marketplace == Marketplace.Wb ? "WB" : "Ozon";

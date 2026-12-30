@@ -9,6 +9,13 @@ public interface ISyncRunRepository
         DateTimeOffset now,
         CancellationToken cancellationToken);
 
+    Task<SyncRun?> TryStartSelectedAsync(
+        Guid accountId,
+        IReadOnlyList<string> blocks,
+        SyncTrigger trigger,
+        DateTimeOffset now,
+        CancellationToken cancellationToken);
+
     Task<SyncRun?> GetAsync(Guid runId, CancellationToken cancellationToken);
 
     Task<SyncRun?> GetActiveAsync(Guid accountId, CancellationToken cancellationToken);
@@ -25,6 +32,11 @@ public interface ISyncRunRepository
 
     Task<DateTimeOffset?> GetLastSuccessfulFinishedAtAsync(
         Guid accountId,
+        CancellationToken cancellationToken);
+
+    Task<DateTimeOffset?> GetLastSuccessfulFinishedAtAsync(
+        Guid accountId,
+        IReadOnlyCollection<string> blockKeys,
         CancellationToken cancellationToken);
 
     Task<int> FailAbandonedAsync(DateTimeOffset now, CancellationToken cancellationToken);

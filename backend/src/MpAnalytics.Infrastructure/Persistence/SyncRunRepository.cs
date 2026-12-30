@@ -32,6 +32,32 @@ public sealed class SyncRunRepository(AppDbContext dbContext) : ISyncRunReposito
         }
     }
 
+    public async Task<SyncRun?> TryStartSelectedAsync(
+        Guid accountId,
+        IReadOnlyList<string> blocks,
+        SyncTrigger trigger,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        var run = SyncRun.StartSelected(accountId, blocks, trigger, now);
+        dbContext.SyncRuns.Add(run);
+
+        try
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+            return run;
+        }
+        catch (DbUpdateException exception)
+            when (exception.InnerException is PostgresException
+            {
+                SqlState: PostgresErrorCodes.UniqueViolation,
+            })
+        {
+            dbContext.Entry(run).State = EntityState.Detached;
+            return null;
+        }
+    }
+
     public Task<SyncRun?> GetAsync(Guid runId, CancellationToken cancellationToken)
         => dbContext.SyncRuns.FirstOrDefaultAsync(run => run.Id == runId, cancellationToken);
 
@@ -79,6 +105,30 @@ public sealed class SyncRunRepository(AppDbContext dbContext) : ISyncRunReposito
             .AsNoTracking()
             .Where(run => run.AccountId == accountId && run.Status == SyncRunStatus.Succeeded)
             .MaxAsync(run => run.FinishedAt, cancellationToken);
+
+    public Task<DateTimeOffset?> GetLastSuccessfulFinishedAtAsync(
+        Guid accountId,
+        IReadOnlyCollection<string> blockKeys,
+        CancellationToken cancellationToken)
+    {
+        var keys = blockKeys
+            .Where(key => !string.IsNullOrWhiteSpace(key))
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        if (keys.Length == 0)
+        {
+            return Task.FromResult<DateTimeOffset?>(null);
+        }
+
+        return dbContext.SyncRuns
+            .AsNoTracking()
+            .Where(run => run.AccountId == accountId && run.Status == SyncRunStatus.Succeeded)
+            .Where(run => run.Type == SyncRunType.Full
+                || run.Type == SyncRunType.OrdersStocks
+                || (run.Type == SyncRunType.Selected
+                    && run.Blocks.Any(block => keys.Contains(block))))
+            .MaxAsync(run => (DateTimeOffset?)run.FinishedAt, cancellationToken);
+    }
 
     public async Task<int> FailAbandonedAsync(
         DateTimeOffset now,

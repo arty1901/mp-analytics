@@ -9,7 +9,7 @@ export interface MetricDefinition {
   available: boolean;
   note: string | null;
 }
-export type SyncRunType = 'full' | 'orders_stocks';
+export type SyncRunType = 'full' | 'orders_stocks' | 'selected';
 export type ReportStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'expired';
 export type ReportType =
   | 'summary'
@@ -931,6 +931,36 @@ export interface SyncCounts {
   competitorPrices: number;
 }
 
+export interface SyncIssue {
+  blockKey: string;
+  blockTitle: string;
+  severity: string;
+  message: string;
+}
+
+export interface SyncRequirement {
+  kind: string;
+  title: string;
+  description: string;
+}
+
+export interface SyncRestriction {
+  kind: string;
+  title: string;
+  description: string;
+}
+
+export interface SyncBlock {
+  key: string;
+  section: string;
+  title: string;
+  available: boolean;
+  unavailableReason: string | null;
+  requirements: SyncRequirement[];
+  restrictions: SyncRestriction[];
+  freshnessAt: string | null;
+}
+
 export interface SyncRun {
   id: string;
   type: SyncRunType;
@@ -941,6 +971,8 @@ export interface SyncRun {
   durationMs: number | null;
   error: string | null;
   counts: SyncCounts;
+  blocks?: string[] | null;
+  issues?: SyncIssue[] | null;
 }
 
 export interface SyncAccount {
@@ -948,6 +980,7 @@ export interface SyncAccount {
   marketplace: string;
   isActive: boolean;
   hasCredentials: boolean;
+  hasPerformanceKey?: boolean;
 }
 
 export interface SyncFreshness {
@@ -974,6 +1007,7 @@ export interface SyncStatusResponse {
   lastSuccessfulOrdersStocks: SyncRun | null;
   recentRuns: SyncRun[];
   freshness: SyncFreshness;
+  blocks?: SyncBlock[] | null;
 }
 
 export interface SyncStartResponse {
@@ -981,6 +1015,7 @@ export interface SyncStartResponse {
   type: SyncRunType;
   status: string;
   startedAt: string;
+  blocks?: string[] | null;
 }
 
 export type AiColumnFormat = 'text' | 'money' | 'count' | 'percent' | 'number' | 'date';

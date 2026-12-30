@@ -97,4 +97,81 @@ public sealed class SyncRunTests
         Assert.Equal(SyncCounts.Zero, run.Counts);
         Assert.Throws<InvalidOperationException>(() => run.FailAbandoned(Now.AddMinutes(31)));
     }
+
+    [Fact]
+    public void StartSelected_CreatesSelectedRunWithBlocksAndNoIssues()
+    {
+        var run = SyncRun.StartSelected(
+            AccountId,
+            ["prices", "cards"],
+            SyncTrigger.Manual,
+            Now);
+
+        Assert.Equal(SyncRunType.Selected, run.Type);
+        Assert.Equal(["prices", "cards"], run.Blocks);
+        Assert.Empty(run.Issues);
+        Assert.Equal(SyncRunStatus.Running, run.Status);
+    }
+
+    [Fact]
+    public void StartSelected_WithoutBlocks_Throws()
+    {
+        Assert.Throws<ArgumentException>(() => SyncRun.StartSelected(
+            AccountId,
+            [],
+            SyncTrigger.Manual,
+            Now));
+    }
+
+    [Fact]
+    public void Start_WithSelectedType_UsesSelectedFactory()
+    {
+        Assert.Throws<ArgumentException>(() => SyncRun.Start(
+            AccountId,
+            SyncRunType.Selected,
+            SyncTrigger.Manual,
+            Now));
+    }
+
+    [Fact]
+    public void Start_NonSelectedTypeWithBlocks_Throws()
+    {
+        Assert.Throws<ArgumentException>(() => SyncRun.Start(
+            AccountId,
+            SyncRunType.Full,
+            SyncTrigger.Manual,
+            Now,
+            ["cards"]));
+    }
+
+    [Fact]
+    public void AddIssue_DeduplicatesAndSurvivesCompletion()
+    {
+        var run = SyncRun.StartSelected(AccountId, ["orders"], SyncTrigger.Manual, Now);
+        var issue = new SyncIssue(
+            "orders",
+            "Заказы",
+            "warning",
+            "Не более 80 000 строк за один ответ.");
+
+        run.AddIssue(issue);
+        run.AddIssue(issue);
+        run.Complete(SyncCounts.Zero, Now.AddMinutes(1));
+
+        var stored = Assert.Single(run.Issues);
+        Assert.Equal(issue, stored);
+    }
+
+    [Fact]
+    public void AddIssue_AfterCompletion_Throws()
+    {
+        var run = SyncRun.Start(AccountId, SyncRunType.Full, SyncTrigger.Manual, Now);
+        run.Complete(SyncCounts.Zero, Now.AddMinutes(1));
+
+        Assert.Throws<InvalidOperationException>(() => run.AddIssue(new SyncIssue(
+            "cards",
+            "Карточки товаров",
+            "warning",
+            "test")));
+    }
 }

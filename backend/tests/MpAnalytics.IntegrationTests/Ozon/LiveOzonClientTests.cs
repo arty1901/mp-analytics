@@ -943,6 +943,31 @@ public sealed class LiveOzonClientTests
     }
 
     [Fact]
+    public async Task GetSearchQueriesAsync_OffsetCapReached_AddsIncompleteDataWarning()
+    {
+        var items = string.Join(
+            ',',
+            Enumerable.Range(0, 50).Select(index =>
+                $$"""{"query":"запрос-{{index}}","items_views":10,"client_count":10,"avg_price":100}"""));
+        var responseBody = $$"""{"search_queries":[{{items}}],"offset":"1","total":"10000"}""";
+        using var server = WireMockServer.Start();
+        server
+            .Given(Request.Create().WithPath("/v1/search-queries/top").UsingPost())
+            .RespondWith(Response.Create().WithStatusCode(200).WithBody(responseBody));
+        var client = CreateClient(server);
+
+        var page = await client.GetSearchQueriesAsync(
+            Credentials,
+            new DateOnly(2026, 12, 20),
+            new DateOnly(2026, 12, 21),
+            CancellationToken.None);
+
+        Assert.Equal(21, server.LogEntries.Count);
+        Assert.Contains(page.Warnings ?? [], warning =>
+            warning.Contains("offset 1000", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
     public async Task GetFinanceOperationsAsync_UsesAccrualByDayAndParsesAccruals()
     {
         const string typesBody = """

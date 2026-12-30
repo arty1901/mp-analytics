@@ -1,12 +1,16 @@
 namespace MpAnalytics.Contracts.Sync;
 
-public sealed record SyncRequest(string? Type, string? Marketplace = null);
+public sealed record SyncRequest(
+    string? Type,
+    string? Marketplace = null,
+    IReadOnlyList<string>? Blocks = null);
 
 public sealed record SyncStartResponse(
     Guid RunId,
     string Type,
     string Status,
-    DateTimeOffset StartedAt);
+    DateTimeOffset StartedAt,
+    IReadOnlyList<string>? Blocks = null);
 
 public sealed record SyncCountsResponse(
     int Products,
@@ -23,6 +27,12 @@ public sealed record SyncCountsResponse(
     int Supplies = 0,
     int CompetitorPrices = 0);
 
+public sealed record SyncIssueResponse(
+    string BlockKey,
+    string BlockTitle,
+    string Severity,
+    string Message);
+
 public sealed record SyncRunResponse(
     Guid Id,
     string Type,
@@ -32,13 +42,36 @@ public sealed record SyncRunResponse(
     DateTimeOffset? FinishedAt,
     long? DurationMs,
     string? Error,
-    SyncCountsResponse Counts);
+    SyncCountsResponse Counts,
+    IReadOnlyList<string>? Blocks = null,
+    IReadOnlyList<SyncIssueResponse>? Issues = null);
+
+public sealed record SyncRequirementResponse(
+    string Kind,
+    string Title,
+    string Description);
+
+public sealed record SyncRestrictionResponse(
+    string Kind,
+    string Title,
+    string Description);
+
+public sealed record SyncBlockResponse(
+    string Key,
+    string Section,
+    string Title,
+    bool Available,
+    string? UnavailableReason,
+    IReadOnlyList<SyncRequirementResponse> Requirements,
+    IReadOnlyList<SyncRestrictionResponse> Restrictions,
+    DateTimeOffset? FreshnessAt);
 
 public sealed record SyncAccountResponse(
     Guid Id,
     string Marketplace,
     bool IsActive,
-    bool HasCredentials);
+    bool HasCredentials,
+    bool HasPerformanceKey = false);
 
 public sealed record SyncFreshnessResponse(
     DateTimeOffset? ProductsUpdatedAt,
@@ -62,4 +95,5 @@ public sealed record SyncStatusResponse(
     SyncRunResponse? LastSuccessfulFull,
     SyncRunResponse? LastSuccessfulOrdersStocks,
     IReadOnlyList<SyncRunResponse> RecentRuns,
-    SyncFreshnessResponse Freshness);
+    SyncFreshnessResponse Freshness,
+    IReadOnlyList<SyncBlockResponse>? Blocks = null);

@@ -44,50 +44,95 @@ internal sealed class WbSyncRunner(
         SyncRun run,
         Account account,
         string credentialsJson,
-        DateTimeOffset ordersFrom,
+        IReadOnlyDictionary<string, DateTimeOffset> orderWindows,
         SyncProgress progress,
         CancellationToken cancellationToken)
     {
         var token = WbCredentialsCodec.TryParseToken(credentialsJson)
             ?? throw new InvalidOperationException("WB credentials are invalid.");
         var now = Time.GetUtcNow();
-        if (run.Type == SyncRunType.Full)
+        if (ShouldRunBlock(run, "cards"))
         {
             progress.Set(progress.Counts with
             {
                 Products = await SyncCardsAsync(run, account, token, now, cancellationToken),
             });
+        }
+
+        if (ShouldRunBlock(run, "prices"))
+        {
             progress.Set(progress.Counts with
             {
                 Prices = await SyncPricesAsync(run, account, token, now, cancellationToken),
             });
+        }
+
+        if (ShouldRunBlock(run, "ads"))
+        {
             progress.Set(progress.Counts with
             {
-                Ads = await SyncAdsAsync(run, account, token, now, cancellationToken),
+                Ads = await SyncAdsAsync(run, account, token, now, progress, cancellationToken),
             });
-            await SyncAnalyticsAsync(
-                run,
-                account,
-                token,
-                now,
-                progress,
-                cancellationToken);
+        }
+
+        await SyncAnalyticsAsync(
+            run,
+            account,
+            token,
+            now,
+            progress,
+            cancellationToken);
+        if (run.Type == SyncRunType.Full)
+        {
             await BackfillStockHistoryAsync(run, account, token, now, cancellationToken);
         }
 
-        progress.Set(progress.Counts with
+        if (ShouldRunBlock(run, "stocks"))
         {
-            Stocks = await SyncStocksAsync(run, account, token, now, cancellationToken),
-        });
-        progress.Set(progress.Counts with
+            progress.Set(progress.Counts with
+            {
+                Stocks = await SyncStocksAsync(run, account, token, now, cancellationToken),
+            });
+        }
+
+        if (ShouldRunBlock(run, "orders"))
         {
-            Orders = await SyncOrdersAsync(run, account, token, ordersFrom, now, cancellationToken),
-        });
-        progress.Set(progress.Counts with
+            progress.Set(progress.Counts with
+            {
+                Orders = await SyncOrdersAsync(
+                    run,
+                    account,
+                    token,
+                    OrderFrom(orderWindows, "orders", now),
+                    now,
+                    progress,
+                    cancellationToken),
+            });
+        }
+
+        if (ShouldRunBlock(run, "sales"))
         {
-            Sales = await SyncSalesAsync(run, account, token, ordersFrom, now, cancellationToken),
-        });
+            progress.Set(progress.Counts with
+            {
+                Sales = await SyncSalesAsync(
+                    run,
+                    account,
+                    token,
+                    OrderFrom(orderWindows, "sales", now),
+                    now,
+                    progress,
+                    cancellationToken),
+            });
+        }
     }
+
+    private DateTimeOffset OrderFrom(
+        IReadOnlyDictionary<string, DateTimeOffset> orderWindows,
+        string blockKey,
+        DateTimeOffset now)
+        => orderWindows.TryGetValue(blockKey, out var from)
+            ? from
+            : SyncWindow.ComputeOrdersFrom(now, lastSuccessfulFinishedAt: null, Options);
 
     private async Task<int> SyncCardsAsync(
         SyncRun run,
@@ -207,9 +252,11 @@ internal sealed class WbSyncRunner(
         string token,
         DateTimeOffset ordersFrom,
         DateTimeOffset now,
+        SyncProgress progress,
         CancellationToken cancellationToken)
     {
         var page = await wbClient.GetOrdersAsync(token, ordersFrom, cancellationToken);
+        AddWarnings(progress, "orders", page.Warnings);
         StoreRawPayload(run, account, "wb.orders", FormatDateKey(ordersFrom), page.RawJson);
         return await Store.UpsertOrdersAsync(
             account,
@@ -245,9 +292,11 @@ internal sealed class WbSyncRunner(
         string token,
         DateTimeOffset ordersFrom,
         DateTimeOffset now,
+        SyncProgress progress,
         CancellationToken cancellationToken)
     {
         var page = await wbClient.GetSalesAsync(token, ordersFrom, cancellationToken);
+        AddWarnings(progress, "sales", page.Warnings);
         StoreRawPayload(run, account, "wb.sales", FormatDateKey(ordersFrom), page.RawJson);
         return await Store.UpsertSalesAsync(
             account,
@@ -283,12 +332,14 @@ internal sealed class WbSyncRunner(
         Account account,
         string token,
         DateTimeOffset now,
+        SyncProgress progress,
         CancellationToken cancellationToken)
     {
         var from = run.StartedAt - TimeSpan.FromDays(Options.InitialBackfillDays);
         try
         {
             var page = await wbClient.GetAdStatsAsync(token, from, now, cancellationToken);
+            AddWarnings(progress, "ads", page.Warnings);
             StoreRawPayload(run, account, "wb.ads", FormatDateKey(from), page.RawJson);
             return await Store.UpsertAdStatsAsync(
                 account,
@@ -311,6 +362,10 @@ internal sealed class WbSyncRunner(
         catch (WbApiException exception) when (exception.StatusCode is 401 or 403)
         {
             LogAdsAccessDenied(run.Id, exception.StatusCode ?? 0);
+            AddWarning(
+                progress,
+                "ads",
+                $"Блок пропущен: WB вернул HTTP {exception.StatusCode ?? 0}. Проверьте категорию токена «Продвижение».");
             return 0;
         }
     }
@@ -329,105 +384,124 @@ internal sealed class WbSyncRunner(
 
         progress.Set(progress.Counts with
         {
-            Funnel = await RunAnalyticsStageAsync(run, "funnel", async () =>
-            {
-                var page = await wbClient.GetFunnelAsync(
-                    token,
-                    fromDate,
-                    toDate,
-                    cancellationToken);
-                StoreRawPayload(run, account, "wb.funnel", FormatDateKey(from), page.RawJson);
-                return await Store.UpsertFunnelAsync(
-                    account,
-                    Marketplace.Wb,
-                    page.Items,
-                    now,
-                    cancellationToken);
-            }),
+            Funnel = ShouldRunBlock(run, "funnel")
+                ? await RunAnalyticsStageAsync(run, "funnel", progress, async () =>
+                {
+                    var page = await wbClient.GetFunnelAsync(
+                        token,
+                        fromDate,
+                        toDate,
+                        cancellationToken);
+                    AddWarnings(progress, "funnel", page.Warnings);
+                    StoreRawPayload(run, account, "wb.funnel", FormatDateKey(from), page.RawJson);
+                    return await Store.UpsertFunnelAsync(
+                        account,
+                        Marketplace.Wb,
+                        page.Items,
+                        now,
+                        cancellationToken);
+                })
+                : progress.Counts.Funnel,
         });
         progress.Set(progress.Counts with
         {
-            Reviews = await RunAnalyticsStageAsync(run, "reviews", async () =>
-            {
-                var page = await wbClient.GetReviewsAsync(token, from, cancellationToken);
-                StoreRawPayload(run, account, "wb.reviews", FormatDateKey(from), page.RawJson);
-                return await Store.UpsertReviewsAsync(
-                    account,
-                    Marketplace.Wb,
-                    page.Items,
-                    now,
-                    cancellationToken);
-            }),
+            Reviews = ShouldRunBlock(run, "reviews")
+                ? await RunAnalyticsStageAsync(run, "reviews", progress, async () =>
+                {
+                    var page = await wbClient.GetReviewsAsync(token, from, cancellationToken);
+                    AddWarnings(progress, "reviews", page.Warnings);
+                    StoreRawPayload(run, account, "wb.reviews", FormatDateKey(from), page.RawJson);
+                    return await Store.UpsertReviewsAsync(
+                        account,
+                        Marketplace.Wb,
+                        page.Items,
+                        now,
+                        cancellationToken);
+                })
+                : progress.Counts.Reviews,
         });
         progress.Set(progress.Counts with
         {
-            Questions = await RunAnalyticsStageAsync(run, "questions", async () =>
-            {
-                var page = await wbClient.GetQuestionsAsync(token, from, cancellationToken);
-                StoreRawPayload(run, account, "wb.questions", FormatDateKey(from), page.RawJson);
-                return await Store.UpsertQuestionsAsync(
-                    account,
-                    Marketplace.Wb,
-                    page.Items,
-                    now,
-                    cancellationToken);
-            }),
+            Questions = ShouldRunBlock(run, "questions")
+                ? await RunAnalyticsStageAsync(run, "questions", progress, async () =>
+                {
+                    var page = await wbClient.GetQuestionsAsync(token, from, cancellationToken);
+                    AddWarnings(progress, "questions", page.Warnings);
+                    StoreRawPayload(run, account, "wb.questions", FormatDateKey(from), page.RawJson);
+                    return await Store.UpsertQuestionsAsync(
+                        account,
+                        Marketplace.Wb,
+                        page.Items,
+                        now,
+                        cancellationToken);
+                })
+                : progress.Counts.Questions,
         });
         progress.Set(progress.Counts with
         {
-            SearchQueries = await RunAnalyticsStageAsync(run, "search", async () =>
-            {
-                var page = await wbClient.GetSearchQueriesAsync(
-                    token,
-                    fromDate,
-                    toDate,
-                    cancellationToken);
-                StoreRawPayload(run, account, "wb.search", FormatDateKey(from), page.RawJson);
-                return await Store.UpsertSearchQueriesAsync(
-                    account,
-                    Marketplace.Wb,
-                    page.Items,
-                    now,
-                    cancellationToken);
-            }),
+            SearchQueries = ShouldRunBlock(run, "search")
+                ? await RunAnalyticsStageAsync(run, "search", progress, async () =>
+                {
+                    var page = await wbClient.GetSearchQueriesAsync(
+                        token,
+                        fromDate,
+                        toDate,
+                        cancellationToken);
+                    AddWarnings(progress, "search", page.Warnings);
+                    StoreRawPayload(run, account, "wb.search", FormatDateKey(from), page.RawJson);
+                    return await Store.UpsertSearchQueriesAsync(
+                        account,
+                        Marketplace.Wb,
+                        page.Items,
+                        now,
+                        cancellationToken);
+                })
+                : progress.Counts.SearchQueries,
         });
         progress.Set(progress.Counts with
         {
-            FinanceOperations = await RunAnalyticsStageAsync(run, "finance", async () =>
-            {
-                var page = await wbClient.GetFinanceOperationsAsync(
-                    token,
-                    from,
-                    now,
-                    cancellationToken);
-                StoreRawPayload(run, account, "wb.finance", FormatDateKey(from), page.RawJson);
-                return await Store.UpsertFinanceOperationsAsync(
-                    account,
-                    Marketplace.Wb,
-                    page.Items,
-                    now,
-                    cancellationToken);
-            }),
+            FinanceOperations = ShouldRunBlock(run, "finance")
+                ? await RunAnalyticsStageAsync(run, "finance", progress, async () =>
+                {
+                    var page = await wbClient.GetFinanceOperationsAsync(
+                        token,
+                        from,
+                        now,
+                        cancellationToken);
+                    AddWarnings(progress, "finance", page.Warnings);
+                    StoreRawPayload(run, account, "wb.finance", FormatDateKey(from), page.RawJson);
+                    return await Store.UpsertFinanceOperationsAsync(
+                        account,
+                        Marketplace.Wb,
+                        page.Items,
+                        now,
+                        cancellationToken);
+                })
+                : progress.Counts.FinanceOperations,
         });
         progress.Set(progress.Counts with
         {
-            Supplies = await RunAnalyticsStageAsync(run, "supplies", async () =>
-            {
-                var page = await wbClient.GetSuppliesAsync(token, from, now, cancellationToken);
-                StoreRawPayload(run, account, "wb.supplies", FormatDateKey(from), page.RawJson);
-                return await Store.UpsertSuppliesAsync(
-                    account,
-                    Marketplace.Wb,
-                    page.Items,
-                    now,
-                    cancellationToken);
-            }),
+            Supplies = ShouldRunBlock(run, "supplies")
+                ? await RunAnalyticsStageAsync(run, "supplies", progress, async () =>
+                {
+                    var page = await wbClient.GetSuppliesAsync(token, from, now, cancellationToken);
+                    AddWarnings(progress, "supplies", page.Warnings);
+                    StoreRawPayload(run, account, "wb.supplies", FormatDateKey(from), page.RawJson);
+                    return await Store.UpsertSuppliesAsync(
+                        account,
+                        Marketplace.Wb,
+                        page.Items,
+                        now,
+                        cancellationToken);
+                })
+                : progress.Counts.Supplies,
         });
     }
 
     private async Task<int> RunAnalyticsStageAsync(
         SyncRun run,
-        string stage,
+        string blockKey,
+        SyncProgress progress,
         Func<Task<int>> action)
     {
         try
@@ -436,7 +510,11 @@ internal sealed class WbSyncRunner(
         }
         catch (WbApiException exception) when (exception.StatusCode is 401 or 403 or 404)
         {
-            LogAnalyticsSkipped(run.Id, stage, exception.StatusCode ?? 0);
+            LogAnalyticsSkipped(run.Id, blockKey, exception.StatusCode ?? 0);
+            AddWarning(
+                progress,
+                blockKey,
+                $"Блок пропущен: WB вернул HTTP {exception.StatusCode ?? 0}. Проверьте категорию токена и доступ к методу.");
             return 0;
         }
     }
