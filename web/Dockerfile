@@ -12,7 +12,7 @@ COPY web/ ./
 ARG ANGULAR_CONFIGURATION=production
 RUN npm run build -- --configuration ${ANGULAR_CONFIGURATION}
 
-FROM nginx:1.29-alpine AS runtime
+FROM nginx:1.31-alpine AS runtime
 COPY web/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/dist/mp-analytics-web/browser /usr/share/nginx/html
 EXPOSE 8080
