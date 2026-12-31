@@ -4,8 +4,41 @@
 
 ## [Unreleased]
 
+### Added
+
+- Выборочная синхронизация блоков WB и Ozon (ADR 0022): `POST /api/v1/sync`
+  принимает `blocks`, запуск `selected` сохраняет `blocks` и предупреждения
+  в `sync_runs` (миграция `AddSelectiveSync`), каждый блок можно обновить
+  отдельно, не сдвигая окно заказов/продаж; Ozon ads недоступен без
+  Performance API-ключа.
+- Каталог блоков и ограничений API для WB/Ozon в `SyncBlockCatalog` и
+  документ [docs/marketplace-api.md](docs/marketplace-api.md) с полным
+  индексом методов Ozon Seller API, Ozon Performance API и Wildberries API,
+  моделями доступа и ограничениями используемых блоков.
+- В настройках синхронизации — выбор блоков, отображение требований,
+  лимитов, периода, свежести, недоступности и предупреждений запуска;
+  Telegram-статус показывает выбранные блоки и предупреждения.
+
 ### Changed
 
+- Учёт ограничений методов в live-клиентах: WB заказы/продажи продолжают
+  выгрузку по `lastChangeDate` после 80 000 строк, отзывы пагинируются,
+  вопросы и Ozon-аналитика/поиск предупреждают о достижении лимитов;
+  размеры страниц и батчей ограничиваются документированными максимумами.
+  `PerformanceBaseUrl` Ozon по умолчанию исправлен на
+  `https://api-performance.ozon.ru`.
+
+- Live-интеграции WB и Ozon приведены к актуальным API и лимитам (ADR 0021):
+  WB переведён на stocks-report, feedbacks/questions, sales-funnel
+  products/history (история за последние 7 дней), search-texts, detailed
+  sales reports с `limit=100000`, supplies list/details и fullstats с
+  фильтрацией статусов кампаний; Ozon — на cursor-пагинацию отправлений,
+  `/v2/review/list`, `/v1/question/list`, `/v1/search-queries/top`,
+  `/v1/analytics/data`, accrual-финансы, supply-order list/get и индексы
+  цен конкурентов. Лимиты методов приведены к документации провайдеров с
+  5% запасом (WB funnel/search 3/мин, finance 1/мин, supplies 30/мин;
+  Ozon funnel 1/мин, supplies 30/мин); ошибки API содержат путь и
+  санитизированную сводку ответа, учитывается `X-Ratelimit-Retry`.
 - Multi-user workspaces (ADR 0020): доменные эндпоинты `/api/v1/*` требуют
   заголовок `X-Workspace-Id` (управляющие маршруты `/api/v1/workspaces/{id}`
   авторизуются по id в пути); данные, фоновые задачи, бот, ИИ-кэш, алерты,

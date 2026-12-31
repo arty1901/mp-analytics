@@ -451,10 +451,10 @@ public sealed class DashboardSyncTests(ApiFactory factory)
             OzonPostingType type,
             DateTimeOffset dateFrom,
             DateTimeOffset dateTo,
-            int offset,
+            string? cursor,
             int limit,
             CancellationToken cancellationToken)
-            => inner.GetPostingsAsync(credentials, type, dateFrom, dateTo, offset, limit, cancellationToken);
+            => inner.GetPostingsAsync(credentials, type, dateFrom, dateTo, cursor, limit, cancellationToken);
 
         public Task<OzonAdStatsPage> GetAdStatsAsync(
             OzonCredentials credentials,

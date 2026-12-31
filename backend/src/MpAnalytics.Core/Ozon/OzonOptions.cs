@@ -10,7 +10,7 @@ public sealed class OzonOptions
 
     public string BaseUrl { get; set; } = "https://api-seller.ozon.ru";
 
-    public string PerformanceBaseUrl { get; set; } = "https://performance.ozon.ru";
+    public string PerformanceBaseUrl { get; set; } = "https://api-performance.ozon.ru";
 
     public TimeSpan RequestTimeout { get; set; } = TimeSpan.FromSeconds(30);
 
@@ -26,7 +26,7 @@ public sealed class OzonOptions
 
     public int StocksPageSize { get; set; } = 1000;
 
-    public int PostingsPageSize { get; set; } = 1000;
+    public int PostingsPageSize { get; set; } = 100;
 
     public int ProductsPerMinute { get; set; } = 60;
 
@@ -40,7 +40,7 @@ public sealed class OzonOptions
 
     public int AdsPerMinute { get; set; } = 60;
 
-    public int FunnelPerMinute { get; set; } = 60;
+    public int FunnelPerMinute { get; set; } = 1;
 
     public int ReviewsPerMinute { get; set; } = 60;
 
@@ -50,7 +50,7 @@ public sealed class OzonOptions
 
     public int FinancePerMinute { get; set; } = 60;
 
-    public int SuppliesPerMinute { get; set; } = 60;
+    public int SuppliesPerMinute { get; set; } = 30;
 
     public int CompetitorsPerMinute { get; set; } = 60;
 

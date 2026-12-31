@@ -341,11 +341,13 @@ public sealed class LiveOzonClientTests
     }
 
     [Fact]
-    public async Task GetPostingsAsync_Fbo_ParsesArrayResultAndSendsFilter()
+    public async Task GetPostingsAsync_Fbo_UsesCursorAndTopLevelPostingsResponse()
     {
         const string responseBody = """
             {
-              "result": [
+              "cursor": "next-cursor",
+              "has_next": true,
+              "postings": [
                 {
                   "posting_number": "P-1",
                   "status": "delivered",
@@ -359,7 +361,7 @@ public sealed class LiveOzonClientTests
                       "sku": 170300001,
                       "name": "Футболка",
                       "quantity": 2,
-                      "price": "1161.00"
+                      "price": { "amount": "1161.00", "currency": "RUB" }
                     }
                   ]
                 }
@@ -384,13 +386,13 @@ public sealed class LiveOzonClientTests
             OzonPostingType.Fbo,
             since,
             to,
-            offset: 0,
+            cursor: "cursor-1",
             limit: 100,
             CancellationToken.None);
 
-        Assert.Single(page.Items);
-        Assert.False(page.HasMore);
-        var posting = page.Items[0];
+        Assert.True(page.HasMore);
+        Assert.Equal("next-cursor", page.NextCursor);
+        var posting = Assert.Single(page.Items);
         Assert.Equal("P-1", posting.PostingNumber);
         Assert.Equal("delivered", posting.Status);
         Assert.Equal(new DateTimeOffset(2026, 12, 20, 10, 0, 0, TimeSpan.Zero), posting.InProcessAt);
@@ -403,9 +405,11 @@ public sealed class LiveOzonClientTests
 
         using var requestBody = JsonDocument.Parse(server.LogEntries.Single().RequestMessage!.Body ?? string.Empty);
         var root = requestBody.RootElement;
-        Assert.Equal("ASC", root.GetProperty("dir").GetString());
+        Assert.Equal("cursor-1", root.GetProperty("cursor").GetString());
+        Assert.Equal("ASC", root.GetProperty("sort_dir").GetString());
         Assert.Equal(100, root.GetProperty("limit").GetInt32());
-        Assert.Equal(0, root.GetProperty("offset").GetInt32());
+        Assert.False(root.TryGetProperty("dir", out _));
+        Assert.False(root.TryGetProperty("offset", out _));
         Assert.Equal("2026-11-27T12:00:00Z", root.GetProperty("filter").GetProperty("since").GetString());
         Assert.Equal("2026-12-27T12:00:00Z", root.GetProperty("filter").GetProperty("to").GetString());
         Assert.False(root.GetProperty("with").GetProperty("analytics_data").GetBoolean());
@@ -413,14 +417,14 @@ public sealed class LiveOzonClientTests
     }
 
     [Fact]
-    public async Task GetPostingsAsync_Fbo_FullPageMeansHasMore()
+    public async Task GetPostingsAsync_Fbo_ListWithoutHasNext_ReturnsNullCursorAndClampsLimit()
     {
         using var server = WireMockServer.Start();
         server
             .Given(Request.Create().WithPath("/v3/posting/fbo/list").UsingPost())
             .RespondWith(Response.Create()
                 .WithStatusCode(200)
-                .WithBody("""{"result":[{"posting_number":"P-1","status":"delivered","in_process_at":"2026-12-20T10:00:00Z","products":[]}]}"""));
+                .WithBody("""{"cursor":"","has_next":false,"postings":[{"posting_number":"P-1","status":"delivered","in_process_at":"2026-12-20T10:00:00Z","products":[]}]}"""));
         var client = CreateClient(server);
 
         var page = await client.GetPostingsAsync(
@@ -428,37 +432,40 @@ public sealed class LiveOzonClientTests
             OzonPostingType.Fbo,
             DateTimeOffset.UtcNow.AddDays(-1),
             DateTimeOffset.UtcNow,
-            offset: 0,
-            limit: 1,
+            cursor: null,
+            limit: 1000,
             CancellationToken.None);
 
         Assert.Single(page.Items);
-        Assert.True(page.HasMore);
+        Assert.False(page.HasMore);
+        Assert.Null(page.NextCursor);
+        using var requestBody = JsonDocument.Parse(server.LogEntries.Single().RequestMessage!.Body ?? string.Empty);
+        Assert.Equal(100, requestBody.RootElement.GetProperty("limit").GetInt32());
+        Assert.Equal(string.Empty, requestBody.RootElement.GetProperty("cursor").GetString());
     }
 
     [Fact]
-    public async Task GetPostingsAsync_Fbs_ParsesPostingsObjectAndHasNext()
+    public async Task GetPostingsAsync_Fbs_ParsesTopLevelResponseAndUsesV4Request()
     {
         const string responseBody = """
             {
-              "result": {
-                "postings": [
-                  {
-                    "posting_number": "P-2",
-                    "status": "cancelled",
-                    "in_process_at": "2026-12-20T10:00:00Z",
-                    "products": [
-                      {
-                        "product_id": 300002,
-                        "offer_id": "ART-2",
-                        "quantity": 1,
-                        "price": "500"
-                      }
-                    ]
-                  }
-                ],
-                "has_next": true
-              }
+              "cursor": "next-fbs",
+              "has_next": true,
+              "postings": [
+                {
+                  "posting_number": "P-2",
+                  "status": "cancelled",
+                  "in_process_at": "2026-12-20T10:00:00Z",
+                  "products": [
+                    {
+                      "offer_id": "ART-2",
+                      "sku": 170300002,
+                      "quantity": 1,
+                      "price": { "amount": "500", "currency": "RUB" }
+                    }
+                  ]
+                }
+              ]
             }
             """;
         using var server = WireMockServer.Start();
@@ -472,28 +479,26 @@ public sealed class LiveOzonClientTests
             OzonPostingType.Fbs,
             DateTimeOffset.UtcNow.AddDays(-1),
             DateTimeOffset.UtcNow,
-            offset: 5,
-            limit: 1,
+            cursor: "fbs-cursor",
+            limit: 50,
             CancellationToken.None);
 
-        Assert.Single(page.Items);
+        Assert.Equal("next-fbs", page.NextCursor);
         Assert.True(page.HasMore);
-        var posting = page.Items[0];
+        var posting = Assert.Single(page.Items);
         Assert.Equal("P-2", posting.PostingNumber);
         Assert.Equal("cancelled", posting.Status);
-        Assert.Null(posting.ShipmentDate);
-        Assert.Null(posting.DeliveringDate);
         var item = Assert.Single(posting.Items);
-        Assert.Equal(300002, item.ProductId);
+        Assert.Equal(170300002, item.ProductId);
         Assert.Equal("ART-2", item.OfferId);
-        Assert.Null(item.Sku);
-        Assert.Null(item.Name);
+        Assert.Equal(170300002, item.Sku);
         Assert.Equal(1, item.Quantity);
         Assert.Equal(500m, item.Price);
 
         using var requestBody = JsonDocument.Parse(server.LogEntries.Single().RequestMessage!.Body ?? string.Empty);
-        Assert.Equal(5, requestBody.RootElement.GetProperty("offset").GetInt32());
-        Assert.Equal(1, requestBody.RootElement.GetProperty("limit").GetInt32());
+        Assert.Equal("fbs-cursor", requestBody.RootElement.GetProperty("cursor").GetString());
+        Assert.Equal(50, requestBody.RootElement.GetProperty("limit").GetInt32());
+        Assert.Equal("ASC", requestBody.RootElement.GetProperty("sort_dir").GetString());
     }
 
     [Fact]
@@ -695,28 +700,29 @@ public sealed class LiveOzonClientTests
     }
 
     [Fact]
-    public async Task GetFunnelAsync_PostsDateRangeParsesAndUsesRateLimiter()
+    public async Task GetFunnelAsync_UsesAnalyticsDataEndpointAndParsesDimensions()
     {
         const string responseBody = """
             {
-              "items": [
-                {
-                  "date": "2026-12-20",
-                  "product_id": 300001,
-                  "offer_id": "OZ-1",
-                  "category_name": "Футболки",
-                  "views": 80,
-                  "add_to_cart": 16,
-                  "orders": 8,
-                  "buyouts": 6
-                }
-              ]
+              "result": {
+                "data": [
+                  {
+                    "dimensions": [
+                      { "id": "300001", "name": "Футболка" },
+                      { "id": "2026-12-20", "name": "" }
+                    ],
+                    "metrics": [80, 16, 8, 6]
+                  }
+                ],
+                "totals": [80, 16, 8, 6]
+              },
+              "timestamp": "2026-12-21 00:00:00"
             }
             """;
         using var server = WireMockServer.Start();
         server
             .Given(Request.Create()
-                .WithPath("/v1/analytics/funnel")
+                .WithPath("/v1/analytics/data")
                 .WithHeader("Client-Id", ClientId)
                 .WithHeader("Api-Key", ApiKey)
                 .UsingPost())
@@ -733,7 +739,6 @@ public sealed class LiveOzonClientTests
         var item = Assert.Single(page.Items);
         Assert.Equal(new DateOnly(2026, 12, 20), item.Date);
         Assert.Equal("300001", item.ProductExternalId);
-        Assert.Equal("OZ-1", item.VendorCode);
         Assert.Equal(80, item.Views);
         Assert.Equal(16, item.AddToCart);
         Assert.Equal(8, item.Orders);
@@ -741,24 +746,410 @@ public sealed class LiveOzonClientTests
         Assert.Equal([OzonRateLimitedMethod.Funnel], rateLimiter.Calls);
         using var body = JsonDocument.Parse(
             server.LogEntries.Single().RequestMessage!.Body ?? string.Empty);
-        Assert.Equal("2026-12-20", body.RootElement.GetProperty("date_from").GetString());
-        Assert.Equal("2026-12-21", body.RootElement.GetProperty("date_to").GetString());
+        var root = body.RootElement;
+        Assert.Equal("2026-12-20", root.GetProperty("date_from").GetString());
+        Assert.Equal("2026-12-21", root.GetProperty("date_to").GetString());
+        Assert.Equal(
+            ["sku", "day"],
+            root.GetProperty("dimension").EnumerateArray().Select(value => value.GetString()));
+        Assert.Equal(
+            ["hits_view", "hits_tocart", "ordered_units", "delivered_units"],
+            root.GetProperty("metrics").EnumerateArray().Select(value => value.GetString()));
+        Assert.Equal(1000, root.GetProperty("limit").GetInt64());
+        Assert.Equal(0, root.GetProperty("offset").GetInt64());
     }
 
     [Fact]
-    public async Task GetCompetitorPricesAsync_ParsesCompetitorsAndUsesRateLimiter()
+    public async Task GetReviewsAsync_UsesV2EndpointWithPublishedFilterAndParsesReviews()
     {
         const string responseBody = """
             {
-              "rows": [
+              "reviews": [
                 {
-                  "observed_date": "2026-12-20",
-                  "product_external_id": "300001",
+                  "id": "rev-1",
+                  "sku": 148591503,
+                  "text": "Не лучший товар",
+                  "published_at": "2026-12-20T10:00:00Z",
+                  "rating": 2
+                }
+              ],
+              "has_next": false,
+              "last_id": ""
+            }
+            """;
+        using var server = WireMockServer.Start();
+        server
+            .Given(Request.Create()
+                .WithPath("/v2/review/list")
+                .WithHeader("Client-Id", ClientId)
+                .WithHeader("Api-Key", ApiKey)
+                .UsingPost())
+            .RespondWith(Response.Create().WithStatusCode(200).WithBody(responseBody));
+        var rateLimiter = new RecordingRateLimiter();
+        var client = CreateClient(server, rateLimiter: rateLimiter);
+        var fromDate = new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero);
+
+        var page = await client.GetReviewsAsync(Credentials, fromDate, CancellationToken.None);
+
+        var item = Assert.Single(page.Items);
+        Assert.Equal("rev-1", item.ExternalId);
+        Assert.Equal("148591503", item.ProductExternalId);
+        Assert.Null(item.VendorCode);
+        Assert.Null(item.ProductTitle);
+        Assert.Equal(2, item.Rating);
+        Assert.Equal("Не лучший товар", item.Text);
+        Assert.Equal(new DateTimeOffset(2026, 12, 20, 10, 0, 0, TimeSpan.Zero), item.CreatedAt);
+        Assert.Null(item.RespondedAt);
+        Assert.Equal(responseBody, page.RawJson);
+        Assert.Equal([OzonRateLimitedMethod.Reviews], rateLimiter.Calls);
+
+        using var body = JsonDocument.Parse(server.LogEntries.Single().RequestMessage!.Body ?? string.Empty);
+        var root = body.RootElement;
+        Assert.Equal(100, root.GetProperty("limit").GetInt32());
+        Assert.Equal(string.Empty, root.GetProperty("last_id").GetString());
+        Assert.Equal("ASC", root.GetProperty("sort_dir").GetString());
+        Assert.Equal(
+            "2026-12-01T00:00:00Z",
+            root.GetProperty("filters").GetProperty("published_from").GetString());
+        Assert.False(root.TryGetProperty("date_from", out _));
+    }
+
+    [Fact]
+    public async Task GetReviewsAsync_PaginatesWithLastIdUntilHasNextIsFalse()
+    {
+        var handler = new SequenceHandler(
+            _ => new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"reviews":[{"id":"r-1","sku":1,"text":"a","published_at":"2026-12-20T10:00:00Z","rating":5}],"has_next":true,"last_id":"r-1"}"""),
+            },
+            _ => new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"reviews":[{"id":"r-2","sku":2,"text":"b","published_at":"2026-12-21T10:00:00Z","rating":4}],"has_next":false,"last_id":""}"""),
+            });
+        var client = CreateClient(handler);
+
+        var page = await client.GetReviewsAsync(
+            Credentials,
+            new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero),
+            CancellationToken.None);
+
+        Assert.Equal(2, page.Items.Count);
+        Assert.Equal(["r-1", "r-2"], page.Items.Select(item => item.ExternalId));
+        Assert.Equal(2, handler.RequestCount);
+        using var secondRequest = JsonDocument.Parse(handler.RequestBodies[1]);
+        Assert.Equal("r-1", secondRequest.RootElement.GetProperty("last_id").GetString());
+    }
+
+    [Fact]
+    public async Task GetQuestionsAsync_UsesV1EndpointFilterAndParsesQuestions()
+    {
+        const string responseBody = """
+            {
+              "questions": [
+                {
+                  "id": "q-1",
+                  "sku": 646399170,
+                  "text": "Подойдёт ли размер?",
+                  "published_at": "2026-12-20T10:00:00Z",
+                  "answers_count": 1
+                }
+              ],
+              "has_next": false,
+              "last_id": ""
+            }
+            """;
+        using var server = WireMockServer.Start();
+        server
+            .Given(Request.Create()
+                .WithPath("/v1/question/list")
+                .WithHeader("Client-Id", ClientId)
+                .WithHeader("Api-Key", ApiKey)
+                .UsingPost())
+            .RespondWith(Response.Create().WithStatusCode(200).WithBody(responseBody));
+        var rateLimiter = new RecordingRateLimiter();
+        var client = CreateClient(server, rateLimiter: rateLimiter);
+
+        var page = await client.GetQuestionsAsync(
+            Credentials,
+            new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero),
+            CancellationToken.None);
+
+        var item = Assert.Single(page.Items);
+        Assert.Equal("q-1", item.ExternalId);
+        Assert.Equal("646399170", item.ProductExternalId);
+        Assert.Equal("Подойдёт ли размер?", item.Text);
+        Assert.Equal(new DateTimeOffset(2026, 12, 20, 10, 0, 0, TimeSpan.Zero), item.CreatedAt);
+        Assert.Null(item.AnsweredAt);
+        Assert.Equal(responseBody, page.RawJson);
+        Assert.Equal([OzonRateLimitedMethod.Questions], rateLimiter.Calls);
+
+        using var body = JsonDocument.Parse(server.LogEntries.Single().RequestMessage!.Body ?? string.Empty);
+        var root = body.RootElement;
+        Assert.Equal(100, root.GetProperty("limit").GetInt32());
+        Assert.Equal("ASC", root.GetProperty("sort_dir").GetString());
+        Assert.Equal(
+            "2026-12-01T00:00:00Z",
+            root.GetProperty("filter").GetProperty("date_from").GetString());
+        Assert.Equal("ALL", root.GetProperty("filter").GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public async Task GetSearchQueriesAsync_UsesTopEndpointAndParsesSearchQueries()
+    {
+        const string responseBody = """
+            {
+              "search_queries": [
+                {
+                  "query": "куртка женская",
+                  "items_views": 140,
+                  "client_count": 165,
+                  "avg_price": 3786.6
+                }
+              ],
+              "offset": "1",
+              "total": "1"
+            }
+            """;
+        using var server = WireMockServer.Start();
+        server
+            .Given(Request.Create()
+                .WithPath("/v1/search-queries/top")
+                .WithHeader("Client-Id", ClientId)
+                .WithHeader("Api-Key", ApiKey)
+                .UsingPost())
+            .RespondWith(Response.Create().WithStatusCode(200).WithBody(responseBody));
+        var rateLimiter = new RecordingRateLimiter();
+        var client = CreateClient(server, rateLimiter: rateLimiter);
+
+        var page = await client.GetSearchQueriesAsync(
+            Credentials,
+            new DateOnly(2026, 12, 20),
+            new DateOnly(2026, 12, 21),
+            CancellationToken.None);
+
+        var item = Assert.Single(page.Items);
+        Assert.Equal(new DateOnly(2026, 12, 21), item.Date);
+        Assert.Equal("куртка женская", item.Query);
+        Assert.Null(item.ProductExternalId);
+        Assert.Equal(140, item.Impressions);
+        Assert.Equal(0, item.Clicks);
+        Assert.Equal(0, item.Orders);
+        Assert.Equal(0m, item.Revenue);
+        Assert.Equal([OzonRateLimitedMethod.Search], rateLimiter.Calls);
+
+        using var body = JsonDocument.Parse(server.LogEntries.Single().RequestMessage!.Body ?? string.Empty);
+        Assert.Equal("50", body.RootElement.GetProperty("limit").GetString());
+        Assert.Equal("0", body.RootElement.GetProperty("offset").GetString());
+    }
+
+    [Fact]
+    public async Task GetSearchQueriesAsync_OffsetCapReached_AddsIncompleteDataWarning()
+    {
+        var items = string.Join(
+            ',',
+            Enumerable.Range(0, 50).Select(index =>
+                $$"""{"query":"запрос-{{index}}","items_views":10,"client_count":10,"avg_price":100}"""));
+        var responseBody = $$"""{"search_queries":[{{items}}],"offset":"1","total":"10000"}""";
+        using var server = WireMockServer.Start();
+        server
+            .Given(Request.Create().WithPath("/v1/search-queries/top").UsingPost())
+            .RespondWith(Response.Create().WithStatusCode(200).WithBody(responseBody));
+        var client = CreateClient(server);
+
+        var page = await client.GetSearchQueriesAsync(
+            Credentials,
+            new DateOnly(2026, 12, 20),
+            new DateOnly(2026, 12, 21),
+            CancellationToken.None);
+
+        Assert.Equal(21, server.LogEntries.Count);
+        Assert.Contains(page.Warnings ?? [], warning =>
+            warning.Contains("offset 1000", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task GetFinanceOperationsAsync_UsesAccrualByDayAndParsesAccruals()
+    {
+        const string typesBody = """
+            {
+              "accrual_types": [
+                { "id": 10, "name": "Комиссия", "description": "Комиссия за продажу" }
+              ]
+            }
+            """;
+        const string accrualBody = """
+            {
+              "accruals": [
+                {
+                  "accrual_id": 98765,
+                  "date": "2026-12-20",
+                  "unit_number": "P-1",
+                  "accrued_category": "POSTING",
+                  "total_amount": { "amount": "45.20", "currency": "RUB" },
+                  "posting": {
+                    "delivery_schema": "FBO",
+                    "products": [{ "sku": 300001, "quantity": 1 }]
+                  }
+                }
+              ],
+              "last_id": ""
+            }
+            """;
+        using var server = WireMockServer.Start();
+        server
+            .Given(Request.Create().WithPath("/v1/finance/accrual/types").UsingPost())
+            .RespondWith(Response.Create().WithStatusCode(200).WithBody(typesBody));
+        server
+            .Given(Request.Create().WithPath("/v1/finance/accrual/by-day").UsingPost())
+            .RespondWith(Response.Create().WithStatusCode(200).WithBody(accrualBody));
+        var rateLimiter = new RecordingRateLimiter();
+        var client = CreateClient(server, rateLimiter: rateLimiter);
+        var day = new DateTimeOffset(2026, 12, 20, 10, 0, 0, TimeSpan.Zero);
+
+        var page = await client.GetFinanceOperationsAsync(
+            Credentials,
+            day,
+            day,
+            CancellationToken.None);
+
+        var item = Assert.Single(page.Items);
+        Assert.Equal("98765", item.ExternalId);
+        Assert.Equal(FinanceOperationTypes.Sale, item.OperationType);
+        Assert.Equal("P-1", item.OrderNumber);
+        Assert.Equal("300001", item.ProductExternalId);
+        Assert.Equal(45.2m, item.Amount);
+        Assert.Equal([OzonRateLimitedMethod.Finance, OzonRateLimitedMethod.Finance], rateLimiter.Calls);
+
+        var byDay = server.LogEntries.Single(entry => entry.RequestMessage!.Path == "/v1/finance/accrual/by-day");
+        using var body = JsonDocument.Parse(byDay.RequestMessage!.Body ?? string.Empty);
+        Assert.Equal("2026-12-20", body.RootElement.GetProperty("date").GetString());
+        Assert.Equal(string.Empty, body.RootElement.GetProperty("last_id").GetString());
+    }
+
+    [Fact]
+    public async Task GetFinanceOperationsAsync_MapsItemFeeTypeFromDictionary()
+    {
+        const string typesBody = """
+            {
+              "accrual_types": [
+                { "id": 7, "name": "Хранение", "description": "Услуга размещения товаров на складе" }
+              ]
+            }
+            """;
+        const string accrualBody = """
+            {
+              "accruals": [
+                {
+                  "accrual_id": 555,
+                  "date": "2026-12-20",
+                  "unit_number": "SVC-1",
+                  "accrued_category": "ITEM",
+                  "total_amount": { "amount": "-12.50", "currency": "RUB" },
+                  "item_fees": {
+                    "fees": [
+                      {
+                        "sku": 300002,
+                        "quantity": 1,
+                        "fees": [{ "type_id": 7, "accrued": { "amount": "-12.50", "currency": "RUB" } }]
+                      }
+                    ]
+                  }
+                }
+              ],
+              "last_id": ""
+            }
+            """;
+        using var server = WireMockServer.Start();
+        server
+            .Given(Request.Create().WithPath("/v1/finance/accrual/types").UsingPost())
+            .RespondWith(Response.Create().WithStatusCode(200).WithBody(typesBody));
+        server
+            .Given(Request.Create().WithPath("/v1/finance/accrual/by-day").UsingPost())
+            .RespondWith(Response.Create().WithStatusCode(200).WithBody(accrualBody));
+        var client = CreateClient(server);
+        var day = new DateTimeOffset(2026, 12, 20, 0, 0, 0, TimeSpan.Zero);
+
+        var page = await client.GetFinanceOperationsAsync(Credentials, day, day, CancellationToken.None);
+
+        var item = Assert.Single(page.Items);
+        Assert.Equal(FinanceOperationTypes.Storage, item.OperationType);
+        Assert.Equal("SVC-1", item.OrderNumber);
+        Assert.Equal("300002", item.ProductExternalId);
+        Assert.Equal(-12.5m, item.Amount);
+        Assert.Equal("Хранение", item.Description);
+    }
+
+    [Fact]
+    public async Task GetSuppliesAsync_UsesSupplyOrderListAndGet()
+    {
+        using var server = WireMockServer.Start();
+        server
+            .Given(Request.Create().WithPath("/v3/supply-order/list").UsingPost())
+            .RespondWith(Response.Create()
+                .WithStatusCode(200)
+                .WithBody("""{"order_ids":["101"],"last_id":""}"""));
+        server
+            .Given(Request.Create().WithPath("/v3/supply-order/get").UsingPost())
+            .RespondWith(Response.Create()
+                .WithStatusCode(200)
+                .WithBody("""
+                    {
+                      "orders": [
+                        {
+                          "order_id": 101,
+                          "order_number": "SUP-1",
+                          "created_date": "2026-12-20T10:00:00Z",
+                          "state": "READY_TO_SUPPLY",
+                          "state_updated_date": "2026-12-20T11:00:00Z",
+                          "dropoff_warehouse": { "warehouse_id": 1, "address": "", "name": "Центральный склад" },
+                          "timeslot": { "timeslot": { "from": "2026-12-21T09:00:00Z", "to": "2026-12-21T10:00:00Z" } },
+                          "supplies": []
+                        }
+                      ]
+                    }
+                    """));
+        var rateLimiter = new RecordingRateLimiter();
+        var client = CreateClient(server, rateLimiter: rateLimiter);
+
+        var page = await client.GetSuppliesAsync(
+            Credentials,
+            new DateTimeOffset(2026, 12, 20, 0, 0, 0, TimeSpan.Zero),
+            new DateTimeOffset(2026, 12, 21, 0, 0, 0, TimeSpan.Zero),
+            CancellationToken.None);
+
+        var item = Assert.Single(page.Items);
+        Assert.Equal("101", item.ExternalId);
+        Assert.Equal("SUP-1", item.Number);
+        Assert.Equal(SupplyStatuses.Planned, item.Status);
+        Assert.Equal("Центральный склад", item.WarehouseName);
+        Assert.Equal(new DateTimeOffset(2026, 12, 21, 9, 0, 0, TimeSpan.Zero), item.PlannedAt);
+        Assert.Equal([OzonRateLimitedMethod.Supplies, OzonRateLimitedMethod.Supplies], rateLimiter.Calls);
+
+        var listRequest = server.LogEntries.Single(entry => entry.RequestMessage!.Path == "/v3/supply-order/list");
+        using var listBody = JsonDocument.Parse(listRequest.RequestMessage!.Body ?? string.Empty);
+        Assert.Equal("ORDER_CREATION", listBody.RootElement.GetProperty("sort_by").GetString());
+        Assert.Equal("DESC", listBody.RootElement.GetProperty("sort_dir").GetString());
+        Assert.Equal(100, listBody.RootElement.GetProperty("limit").GetInt32());
+        Assert.Equal(JsonValueKind.Array, listBody.RootElement.GetProperty("filter").GetProperty("states").ValueKind);
+    }
+
+    [Fact]
+    public async Task GetCompetitorPricesAsync_UsesPriceIndexesFromPricesEndpoint()
+    {
+        const string responseBody = """
+            {
+              "cursor": "",
+              "items": [
+                {
+                  "product_id": 300001,
                   "offer_id": "OZ-1",
-                  "category": "Футболки",
-                  "competitor_name": "Конкурент A",
-                  "own_price": 1000,
-                  "competitor_price": "899.90"
+                  "price": { "price": "1161.00", "old_price": "1290.00", "currency_code": "RUB" },
+                  "price_indexes": {
+                    "competitor_index_data": {
+                      "min_price": 899.9,
+                      "min_price_currency": "RUB"
+                    }
+                  }
                 }
               ]
             }
@@ -766,7 +1157,9 @@ public sealed class LiveOzonClientTests
         using var server = WireMockServer.Start();
         server
             .Given(Request.Create()
-                .WithPath("/v1/pricing/competitors")
+                .WithPath("/v5/product/info/prices")
+                .WithHeader("Client-Id", ClientId)
+                .WithHeader("Api-Key", ApiKey)
                 .UsingPost())
             .RespondWith(Response.Create().WithStatusCode(200).WithBody(responseBody));
         var rateLimiter = new RecordingRateLimiter();
@@ -779,50 +1172,39 @@ public sealed class LiveOzonClientTests
             CancellationToken.None);
 
         var item = Assert.Single(page.Items);
-        Assert.Equal(new DateOnly(2026, 12, 20), item.ObservedDate);
+        Assert.Equal(new DateOnly(2026, 12, 21), item.ObservedDate);
         Assert.Equal("300001", item.ProductExternalId);
         Assert.Equal("OZ-1", item.VendorCode);
-        Assert.Equal("Конкурент A", item.CompetitorName);
-        Assert.Equal(1000m, item.OwnPrice);
-        Assert.Equal(899.90m, item.CompetitorPrice);
+        Assert.Equal("Конкуренты Ozon", item.CompetitorName);
+        Assert.Equal(1161m, item.OwnPrice);
+        Assert.Equal(899.9m, item.CompetitorPrice);
         Assert.Equal([OzonRateLimitedMethod.Competitors], rateLimiter.Calls);
+
+        using var body = JsonDocument.Parse(server.LogEntries.Single().RequestMessage!.Body ?? string.Empty);
+        Assert.Equal(1000, body.RootElement.GetProperty("limit").GetInt32());
+        Assert.Equal("ALL", body.RootElement.GetProperty("filter").GetProperty("visibility").GetString());
     }
 
     [Fact]
-    public async Task GetFinanceOperationsAsync_ParsesOperationTypes()
+    public async Task ProviderError_IncludesPathAndProviderMessageWithoutCredentials()
     {
-        const string responseBody = """
-            {
-              "items": [
-                {
-                  "external_id": "fin-1",
-                  "operation_date": "2026-12-20T10:00:00Z",
-                  "operation_type": "storage",
-                  "product_external_id": "300001",
-                  "offer_id": "OZ-1",
-                  "amount": 45.20
-                }
-              ]
-            }
-            """;
         using var server = WireMockServer.Start();
         server
-            .Given(Request.Create().WithPath("/v1/finance/operations").UsingPost())
-            .RespondWith(Response.Create().WithStatusCode(200).WithBody(responseBody));
-        var rateLimiter = new RecordingRateLimiter();
-        var client = CreateClient(server, rateLimiter: rateLimiter);
+            .Given(Request.Create().WithPath("/v4/product/info/stocks").UsingPost())
+            .RespondWith(Response.Create()
+                .WithStatusCode(400)
+                .WithHeader("Content-Type", "application/json")
+                .WithBody("""{"code":3,"message":"Invalid cursor value"}"""));
+        var client = CreateClient(server);
 
-        var page = await client.GetFinanceOperationsAsync(
-            Credentials,
-            new DateTimeOffset(2026, 12, 20, 0, 0, 0, TimeSpan.Zero),
-            new DateTimeOffset(2026, 12, 21, 0, 0, 0, TimeSpan.Zero),
-            CancellationToken.None);
+        var exception = await Assert.ThrowsAsync<OzonApiException>(
+            () => client.GetStocksAsync(Credentials, cursor: null, limit: 100, CancellationToken.None));
 
-        var item = Assert.Single(page.Items);
-        Assert.Equal(FinanceOperationTypes.Storage, item.OperationType);
-        Assert.Equal(45.20m, item.Amount);
-        Assert.Equal("OZ-1", item.VendorCode);
-        Assert.Equal([OzonRateLimitedMethod.Finance], rateLimiter.Calls);
+        Assert.Equal(400, exception.StatusCode);
+        Assert.Contains("/v4/product/info/stocks", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("Invalid cursor value", exception.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(ApiKey, exception.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(ClientId, exception.Message, StringComparison.Ordinal);
     }
 
     private static LiveOzonClient CreateClient(
@@ -896,11 +1278,14 @@ public sealed class LiveOzonClientTests
 
         public List<string?> ApiKeyHeaders { get; } = [];
 
+        public List<string> RequestBodies { get; } = [];
+
         protected override Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request,
             CancellationToken cancellationToken)
         {
             RequestCount++;
+            RequestBodies.Add(request.Content?.ReadAsStringAsync(CancellationToken.None).GetAwaiter().GetResult() ?? string.Empty);
             ClientIdHeaders.Add(request.Headers.TryGetValues("Client-Id", out var clientIds)
                 ? clientIds.Single()
                 : null);

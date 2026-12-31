@@ -17,7 +17,25 @@ public sealed class OzonRateLimiterTests
         await limiter.WaitAsync(OzonRateLimitedMethod.Products, CancellationToken.None);
         await limiter.WaitAsync(OzonRateLimitedMethod.Products, CancellationToken.None);
 
-        Assert.Equal([TimeSpan.FromMinutes(1d / 1200)], timeProvider.Delays);
+        Assert.Equal([TimeSpan.FromMilliseconds(52)], timeProvider.Delays);
+    }
+
+    [Theory]
+    [InlineData(OzonRateLimitedMethod.Funnel, 63000)]
+    [InlineData(OzonRateLimitedMethod.Supplies, 2100)]
+    public async Task DefaultOptions_MatchDocumentedProviderLimitsWithMargin(
+        OzonRateLimitedMethod method,
+        int expectedDelayMilliseconds)
+    {
+        var timeProvider = new RecordingTimeProvider(new DateTimeOffset(2026, 12, 28, 0, 0, 0, TimeSpan.Zero));
+        var limiter = new OzonRateLimiter(Options.Create(new OzonOptions()), timeProvider);
+
+        await limiter.WaitAsync(method, CancellationToken.None);
+        await limiter.WaitAsync(method, CancellationToken.None);
+
+        Assert.Equal(
+            [TimeSpan.FromMilliseconds(expectedDelayMilliseconds)],
+            timeProvider.Delays);
     }
 
     [Fact]

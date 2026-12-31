@@ -12,7 +12,10 @@ public sealed record WbPricesPage(
     int? NextOffset,
     string RawJson);
 
-public sealed record WbDataPage<T>(IReadOnlyList<T> Items, string RawJson);
+public sealed record WbDataPage<T>(
+    IReadOnlyList<T> Items,
+    string RawJson,
+    IReadOnlyList<string>? Warnings = null);
 
 public sealed record WbCard(
     long NmId,

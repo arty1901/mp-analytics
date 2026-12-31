@@ -61,5 +61,11 @@ describe('SettingsApi', () => {
     expect(start.request.method).toBe('POST');
     expect(start.request.body).toEqual({ type: 'orders_stocks', marketplace: 'wb' });
     start.flush({});
+
+    api.startSelectedSync(['cards', 'prices'], 'wb').subscribe();
+    const selected = http.expectOne('/api/v1/sync');
+    expect(selected.request.method).toBe('POST');
+    expect(selected.request.body).toEqual({ blocks: ['cards', 'prices'], marketplace: 'wb' });
+    selected.flush({});
   });
 });

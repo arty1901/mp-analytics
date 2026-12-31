@@ -633,7 +633,7 @@ public sealed class OzonSyncEndpointsTests(ApiFactory factory)
             OzonPostingType type,
             DateTimeOffset dateFrom,
             DateTimeOffset dateTo,
-            int offset,
+            string? cursor,
             int limit,
             CancellationToken cancellationToken)
             => failPostings
@@ -643,7 +643,7 @@ public sealed class OzonSyncEndpointsTests(ApiFactory factory)
                     type,
                     dateFrom,
                     dateTo,
-                    offset,
+                    cursor,
                     limit,
                     cancellationToken);
 

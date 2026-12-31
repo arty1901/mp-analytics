@@ -12,9 +12,21 @@ namespace MpAnalytics.Infrastructure.Sync;
 
 internal sealed class SyncProgress
 {
+    private readonly List<SyncIssue> issues = [];
+
     public SyncCounts Counts { get; private set; } = SyncCounts.Zero;
 
+    public IReadOnlyList<SyncIssue> Issues => issues;
+
     public void Set(SyncCounts counts) => Counts = counts;
+
+    public void AddIssue(SyncIssue issue)
+    {
+        if (!issues.Contains(issue))
+        {
+            issues.Add(issue);
+        }
+    }
 }
 
 internal abstract partial class MarketplaceSyncRunner(
@@ -40,31 +52,40 @@ internal abstract partial class MarketplaceSyncRunner(
 
     protected TimeProvider Time => timeProvider;
 
-    public async Task<SyncStartResult> StartAsync(
+    public Task<SyncStartResult> StartAsync(
         SyncRunType type,
         SyncTrigger trigger,
         CancellationToken cancellationToken)
+        => StartCoreAsync(type, blocks: null, trigger, cancellationToken);
+
+    public Task<SyncStartResult> StartAsync(
+        IReadOnlyList<string> blocks,
+        SyncTrigger trigger,
+        CancellationToken cancellationToken)
     {
-        var account = await accountRepository.FindDefaultAsync(Marketplace, cancellationToken);
-        if (account is null || !account.IsActive || !account.HasCredentials)
+        if (!SyncBlockCatalog.TryNormalize(
+                Marketplace,
+                blocks,
+                out var normalized,
+                out var invalid))
         {
-            return new SyncStartResult(SyncStartStatus.NotConfigured, null, null);
+            return Task.FromResult(new SyncStartResult(
+                SyncStartStatus.InvalidBlocks,
+                null,
+                null,
+                $"Неизвестный блок синхронизации: {string.Join(", ", invalid)}."));
         }
 
-        var now = timeProvider.GetUtcNow();
-        var run = await syncRunRepository.TryStartAsync(
-            account.Id,
-            type,
-            trigger,
-            now,
-            cancellationToken);
-        if (run is null)
+        if (normalized.Count == 0)
         {
-            var activeRun = await syncRunRepository.GetActiveAsync(account.Id, cancellationToken);
-            return new SyncStartResult(SyncStartStatus.AlreadyRunning, null, activeRun);
+            return Task.FromResult(new SyncStartResult(
+                SyncStartStatus.InvalidBlocks,
+                null,
+                null,
+                "Не выбран ни один блок синхронизации."));
         }
 
-        return new SyncStartResult(SyncStartStatus.Started, run, null);
+        return StartCoreAsync(SyncRunType.Selected, normalized, trigger, cancellationToken);
     }
 
     public async Task<SyncStartResult> RunNowAsync(
@@ -79,6 +100,66 @@ internal abstract partial class MarketplaceSyncRunner(
         }
 
         return startResult;
+    }
+
+    public async Task<SyncStartResult> RunNowAsync(
+        IReadOnlyList<string> blocks,
+        SyncTrigger trigger,
+        CancellationToken cancellationToken)
+    {
+        var startResult = await StartAsync(blocks, trigger, cancellationToken);
+        if (startResult.Status == SyncStartStatus.Started && startResult.Run is not null)
+        {
+            await ExecuteAsync(startResult.Run.Id, cancellationToken);
+        }
+
+        return startResult;
+    }
+
+    private async Task<SyncStartResult> StartCoreAsync(
+        SyncRunType type,
+        IReadOnlyList<string>? blocks,
+        SyncTrigger trigger,
+        CancellationToken cancellationToken)
+    {
+        var account = await accountRepository.FindDefaultAsync(Marketplace, cancellationToken);
+        if (account is null || !account.IsActive || !account.HasCredentials)
+        {
+            return new SyncStartResult(SyncStartStatus.NotConfigured, null, null);
+        }
+
+        if (blocks is { Count: > 0 }
+            && TryDecryptCredentials(account, out var credentialsJson)
+            && FindUnavailableBlockReason(blocks, credentialsJson) is { } unavailableReason)
+        {
+            return new SyncStartResult(
+                SyncStartStatus.InvalidBlocks,
+                null,
+                null,
+                unavailableReason);
+        }
+
+        var now = timeProvider.GetUtcNow();
+        var run = blocks is { Count: > 0 }
+            ? await syncRunRepository.TryStartSelectedAsync(
+                account.Id,
+                blocks,
+                trigger,
+                now,
+                cancellationToken)
+            : await syncRunRepository.TryStartAsync(
+                account.Id,
+                type,
+                trigger,
+                now,
+                cancellationToken);
+        if (run is null)
+        {
+            var activeRun = await syncRunRepository.GetActiveAsync(account.Id, cancellationToken);
+            return new SyncStartResult(SyncStartStatus.AlreadyRunning, null, activeRun);
+        }
+
+        return new SyncStartResult(SyncStartStatus.Started, run, null);
     }
 
     public async Task ExecuteAsync(Guid runId, CancellationToken cancellationToken)
@@ -115,17 +196,18 @@ internal abstract partial class MarketplaceSyncRunner(
             }
 
             var now = timeProvider.GetUtcNow();
-            var lastSuccessfulFinishedAt = await syncRunRepository.GetLastSuccessfulFinishedAtAsync(
+            var orderWindows = await ComputeOrderWindowsAsync(
+                run,
                 account.Id,
+                now,
                 cancellationToken);
-            var ordersFrom = SyncWindow.ComputeOrdersFrom(now, lastSuccessfulFinishedAt, Options);
             LogSyncStarted(logger, DisplayName, run.Id, account.Id, run.Type, run.Trigger);
 
             await ExecuteStagesAsync(
                 run,
                 account,
                 credentialsJson,
-                ordersFrom,
+                orderWindows,
                 progress,
                 cancellationToken);
             if (run.Type == SyncRunType.Full)
@@ -141,6 +223,11 @@ internal abstract partial class MarketplaceSyncRunner(
 
             var counts = progress.Counts;
             var finishedAt = timeProvider.GetUtcNow();
+            foreach (var issue in progress.Issues)
+            {
+                run.AddIssue(issue);
+            }
+
             run.Complete(counts, finishedAt);
             await syncRunRepository.SaveAsync(run, cancellationToken);
             LogSyncSucceeded(
@@ -159,7 +246,85 @@ internal abstract partial class MarketplaceSyncRunner(
         {
             var errorMessage = DescribeError(exception, cancellationToken);
             LogSyncFailed(logger, exception, DisplayName, run?.Id ?? runId, errorMessage);
-            await HandleFailureAsync(runId, errorMessage, progress.Counts);
+            await HandleFailureAsync(runId, errorMessage, progress.Counts, progress.Issues);
+        }
+    }
+
+    private async Task<IReadOnlyDictionary<string, DateTimeOffset>> ComputeOrderWindowsAsync(
+        SyncRun run,
+        Guid accountId,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        var blocks = BlocksForRun(run);
+        var windows = new Dictionary<string, DateTimeOffset>(StringComparer.Ordinal);
+        foreach (var definition in SyncBlockCatalog.For(Marketplace))
+        {
+            if (!definition.UsesOrdersWindow || !blocks.Contains(definition.Key))
+            {
+                continue;
+            }
+
+            var lastSuccessfulFinishedAt = await syncRunRepository.GetLastSuccessfulFinishedAtAsync(
+                accountId,
+                [definition.Key],
+                cancellationToken);
+            windows[definition.Key] = SyncWindow.ComputeOrdersFrom(
+                now,
+                lastSuccessfulFinishedAt,
+                Options);
+        }
+
+        return windows;
+    }
+
+    private HashSet<string> BlocksForRun(SyncRun run)
+    {
+        var keys = run.Type switch
+        {
+            SyncRunType.Full => SyncBlockCatalog.For(Marketplace).Select(block => block.Key),
+            SyncRunType.OrdersStocks => SyncBlockCatalog.OrdersStocksBlocks(Marketplace),
+            SyncRunType.Selected => run.Blocks,
+            _ => [],
+        };
+        return keys.ToHashSet(StringComparer.Ordinal);
+    }
+
+    protected bool ShouldRunBlock(SyncRun run, string blockKey)
+    {
+        var blocks = BlocksForRun(run);
+        return blocks.Contains(blockKey);
+    }
+
+    protected virtual string? FindUnavailableBlockReason(
+        IReadOnlyList<string> blocks,
+        string credentialsJson)
+        => null;
+
+    protected void AddWarning(SyncProgress progress, string blockKey, string message)
+    {
+        var title = SyncBlockCatalog.TryGet(Marketplace, blockKey, out var definition)
+            ? definition.Title
+            : blockKey;
+        progress.AddIssue(new SyncIssue(blockKey, title, "warning", message));
+    }
+
+    protected void AddWarnings(
+        SyncProgress progress,
+        string blockKey,
+        IReadOnlyList<string>? warnings)
+    {
+        if (warnings is null)
+        {
+            return;
+        }
+
+        foreach (var warning in warnings)
+        {
+            if (!string.IsNullOrWhiteSpace(warning))
+            {
+                AddWarning(progress, blockKey, warning);
+            }
         }
     }
 
@@ -169,7 +334,7 @@ internal abstract partial class MarketplaceSyncRunner(
         SyncRun run,
         Account account,
         string credentialsJson,
-        DateTimeOffset ordersFrom,
+        IReadOnlyDictionary<string, DateTimeOffset> orderWindows,
         SyncProgress progress,
         CancellationToken cancellationToken);
 
@@ -231,7 +396,11 @@ internal abstract partial class MarketplaceSyncRunner(
         }
     }
 
-    private async Task HandleFailureAsync(Guid runId, string errorMessage, SyncCounts counts)
+    private async Task HandleFailureAsync(
+        Guid runId,
+        string errorMessage,
+        SyncCounts counts,
+        IReadOnlyList<SyncIssue> issues)
     {
         try
         {
@@ -240,6 +409,11 @@ internal abstract partial class MarketplaceSyncRunner(
             if (run is null || run.Status != SyncRunStatus.Running)
             {
                 return;
+            }
+
+            foreach (var issue in issues)
+            {
+                run.AddIssue(issue);
             }
 
             run.Fail(errorMessage, counts, timeProvider.GetUtcNow());

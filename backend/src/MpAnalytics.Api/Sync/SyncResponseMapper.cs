@@ -16,6 +16,9 @@ internal static class SyncResponseMapper
             case "orders_stocks" or "orders-stocks" or "ordersstocks":
                 type = SyncRunType.OrdersStocks;
                 return true;
+            case "selected":
+                type = SyncRunType.Selected;
+                return true;
             default:
                 type = default;
                 return false;
@@ -43,6 +46,7 @@ internal static class SyncResponseMapper
         {
             SyncRunType.Full => "full",
             SyncRunType.OrdersStocks => "orders_stocks",
+            SyncRunType.Selected => "selected",
             _ => throw new InvalidOperationException($"Unknown sync run type '{type}'."),
         };
 
@@ -96,5 +100,34 @@ internal static class SyncResponseMapper
                 run.SearchQueriesSynced,
                 run.FinanceOperationsSynced,
                 run.SuppliesSynced,
-                run.CompetitorPricesSynced));
+                run.CompetitorPricesSynced),
+            run.Blocks.Length > 0 ? run.Blocks : null,
+            run.Issues
+                .Select(issue => new SyncIssueResponse(
+                    issue.BlockKey,
+                    issue.BlockTitle,
+                    issue.Severity,
+                    issue.Message))
+                .ToList());
+
+    public static SyncBlockResponse ToResponse(SyncBlockStatus status)
+        => new(
+            status.Definition.Key,
+            status.Definition.Section,
+            status.Definition.Title,
+            status.Available,
+            status.UnavailableReason,
+            status.Definition.Requirements
+                .Select(requirement => new SyncRequirementResponse(
+                    requirement.Kind,
+                    requirement.Title,
+                    requirement.Description))
+                .ToList(),
+            status.Definition.Restrictions
+                .Select(restriction => new SyncRestrictionResponse(
+                    restriction.Kind,
+                    restriction.Title,
+                    restriction.Description))
+                .ToList(),
+            status.FreshnessAt);
 }

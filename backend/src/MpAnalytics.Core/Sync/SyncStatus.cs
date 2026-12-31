@@ -21,7 +21,14 @@ public sealed record SyncAccount(
     Guid Id,
     Marketplace Marketplace,
     bool IsActive,
-    bool HasCredentials);
+    bool HasCredentials,
+    bool HasPerformanceKey = false);
+
+public sealed record SyncBlockStatus(
+    SyncBlockDefinition Definition,
+    bool Available,
+    string? UnavailableReason,
+    DateTimeOffset? FreshnessAt);
 
 public sealed record SyncStatus(
     SyncAccount? Account,
@@ -30,4 +37,5 @@ public sealed record SyncStatus(
     SyncRun? LastSuccessfulFull,
     SyncRun? LastSuccessfulOrdersStocks,
     IReadOnlyList<SyncRun> RecentRuns,
-    DataFreshness Freshness);
+    DataFreshness Freshness,
+    IReadOnlyList<SyncBlockStatus>? Blocks = null);

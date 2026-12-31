@@ -66,6 +66,8 @@ public sealed class OzonRateLimiter(IOptions<OzonOptions> options, TimeProvider 
             _ => throw new InvalidOperationException($"Unknown Ozon rate-limited method '{method}'."),
         };
 
-        return TimeSpan.FromMinutes(1d / requestsPerMinute);
+        var interval = TimeSpan.FromMinutes(1d / requestsPerMinute);
+        // 5% headroom keeps boundary timing jitter from tripping provider 429s.
+        return interval + TimeSpan.FromTicks(interval.Ticks / 20);
     }
 }

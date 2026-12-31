@@ -14,7 +14,8 @@ public sealed class SyncRun
         Guid accountId,
         SyncRunType type,
         SyncTrigger trigger,
-        DateTimeOffset startedAt)
+        DateTimeOffset startedAt,
+        string[]? blocks = null)
     {
         Id = id;
         AccountId = accountId;
@@ -22,6 +23,7 @@ public sealed class SyncRun
         Trigger = trigger;
         Status = SyncRunStatus.Running;
         StartedAt = startedAt;
+        Blocks = blocks ?? [];
     }
 
     public Guid Id { get; private set; }
@@ -35,6 +37,10 @@ public sealed class SyncRun
     public SyncRunStatus Status { get; private set; }
 
     public DateTimeOffset StartedAt { get; private set; }
+
+    public string[] Blocks { get; private set; } = [];
+
+    public List<SyncIssue> Issues { get; private set; } = [];
 
     public DateTimeOffset? FinishedAt { get; private set; }
 
@@ -85,8 +91,62 @@ public sealed class SyncRun
         Guid accountId,
         SyncRunType type,
         SyncTrigger trigger,
+        DateTimeOffset now,
+        IReadOnlyList<string>? blocks = null)
+    {
+        if (type == SyncRunType.Selected)
+        {
+            throw new ArgumentException("Use StartSelected for selected sync runs.", nameof(type));
+        }
+
+        if (blocks is { Count: > 0 })
+        {
+            throw new ArgumentException("Blocks are only supported for selected sync runs.", nameof(blocks));
+        }
+
+        return new(Guid.CreateVersion7(), accountId, type, trigger, TruncateToMicroseconds(now));
+    }
+
+    public static SyncRun StartSelected(
+        Guid accountId,
+        IReadOnlyList<string> blocks,
+        SyncTrigger trigger,
         DateTimeOffset now)
-        => new(Guid.CreateVersion7(), accountId, type, trigger, TruncateToMicroseconds(now));
+    {
+        ArgumentNullException.ThrowIfNull(blocks);
+        var normalized = blocks
+            .Select(block => block?.Trim())
+            .Where(block => !string.IsNullOrEmpty(block))
+            .Distinct(StringComparer.Ordinal)
+            .Select(block => block!)
+            .ToArray();
+        if (normalized.Length == 0)
+        {
+            throw new ArgumentException("At least one block is required.", nameof(blocks));
+        }
+
+        return new SyncRun(
+            Guid.CreateVersion7(),
+            accountId,
+            SyncRunType.Selected,
+            trigger,
+            TruncateToMicroseconds(now),
+            normalized);
+    }
+
+    public void AddIssue(SyncIssue issue)
+    {
+        ArgumentNullException.ThrowIfNull(issue);
+        EnsureRunning();
+        var normalized = issue with
+        {
+            Message = TruncateIssueMessage(issue.Message),
+        };
+        if (!Issues.Contains(normalized))
+        {
+            Issues.Add(normalized);
+        }
+    }
 
     public void Complete(SyncCounts counts, DateTimeOffset now)
     {
@@ -140,6 +200,20 @@ public sealed class SyncRun
         return remainder == 0
             ? value
             : new DateTimeOffset(value.UtcTicks - remainder, TimeSpan.Zero);
+    }
+
+    private static string TruncateIssueMessage(string message)
+    {
+        if (string.IsNullOrWhiteSpace(message))
+        {
+            return "Ограничение синхронизации.";
+        }
+
+        var trimmed = message.Trim();
+        const int maxLength = 500;
+        return trimmed.Length <= maxLength
+            ? trimmed
+            : trimmed[..maxLength];
     }
 
     private static string Truncate(string errorMessage)

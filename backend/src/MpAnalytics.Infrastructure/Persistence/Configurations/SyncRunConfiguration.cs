@@ -1,4 +1,6 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using MpAnalytics.Core.Accounts;
 using MpAnalytics.Core.Sync;
@@ -7,6 +9,8 @@ namespace MpAnalytics.Infrastructure.Persistence.Configurations;
 
 public sealed class SyncRunConfiguration : IEntityTypeConfiguration<SyncRun>
 {
+    private static readonly JsonSerializerOptions IssuesJsonOptions = new(JsonSerializerDefaults.Web);
+
     public void Configure(EntityTypeBuilder<SyncRun> builder)
     {
         builder.ToTable("sync_runs");
@@ -24,6 +28,22 @@ public sealed class SyncRunConfiguration : IEntityTypeConfiguration<SyncRun>
                 type => SyncRunConverters.ToDb(type),
                 value => SyncRunConverters.TypeFromDb(value))
             .IsRequired();
+        builder.Property(run => run.Blocks)
+            .HasColumnName("blocks")
+            .HasColumnType("text[]")
+            .HasDefaultValueSql("'{}'::text[]")
+            .IsRequired();
+        builder.Property(run => run.Issues)
+            .HasColumnName("issues")
+            .HasColumnType("jsonb")
+            .HasDefaultValueSql("'[]'::jsonb")
+            .HasConversion(
+                issues => JsonSerializer.Serialize(issues, IssuesJsonOptions),
+                json => JsonSerializer.Deserialize<List<SyncIssue>>(json, IssuesJsonOptions) ?? new List<SyncIssue>())
+            .Metadata.SetValueComparer(new ValueComparer<List<SyncIssue>>(
+                (left, right) => left != null && right != null && left.SequenceEqual(right),
+                issues => issues.Aggregate(0, (hash, issue) => HashCode.Combine(hash, issue.GetHashCode())),
+                issues => issues.ToList()));
         builder.Property(run => run.Trigger)
             .HasColumnName("trigger")
             .HasMaxLength(16)

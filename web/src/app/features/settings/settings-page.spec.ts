@@ -660,6 +660,138 @@ describe('SettingsPage', () => {
     );
   });
 
+  it('shows block restrictions, selects blocks and starts selective sync', () => {
+    const fixture = TestBed.createComponent(SettingsPage);
+    fixture.detectChanges();
+    const cardsBlock = {
+      key: 'cards',
+      section: 'Работа с товарами',
+      title: 'Карточки товаров',
+      available: true,
+      unavailableReason: null,
+      requirements: [
+        {
+          kind: 'wb_token_scope',
+          title: 'Категория токена WB: «Контент»',
+          description: 'Нужна категория.',
+        },
+      ],
+      restrictions: [
+        { kind: 'rate_limit', title: 'Лимит запросов', description: '100 запросов/мин.' },
+      ],
+      freshnessAt: '2026-12-27T10:00:00Z',
+    };
+    const ordersBlock = {
+      key: 'orders',
+      section: 'Основные отчёты',
+      title: 'Заказы',
+      available: true,
+      unavailableReason: null,
+      requirements: [
+        {
+          kind: 'wb_token_scope',
+          title: 'Категория токена WB: «Статистика»',
+          description: 'Нужна категория.',
+        },
+      ],
+      restrictions: [
+        {
+          kind: 'page_limit',
+          title: 'Размер страницы',
+          description:
+            'Не более 80 000 строк за один ответ; клиент продолжает запросы по lastChangeDate.',
+        },
+      ],
+      freshnessAt: null,
+    };
+    const selectedRun = {
+      ...syncStatus().latestRun!,
+      id: 'run-selected',
+      type: 'selected' as const,
+      blocks: ['cards'],
+      issues: [
+        {
+          blockKey: 'cards',
+          blockTitle: 'Карточки товаров',
+          severity: 'warning',
+          message: 'Блок пропущен: WB вернул HTTP 403.',
+        },
+      ],
+    };
+    flushInitial({
+      syncWb: syncStatus({ blocks: [cardsBlock, ordersBlock], latestRun: selectedRun }),
+      syncOzon: syncStatus({
+        account: { ...syncStatus().account!, marketplace: 'ozon', hasPerformanceKey: false },
+        blocks: [
+          {
+            key: 'ads',
+            section: 'Performance API',
+            title: 'Кампании и статистика',
+            available: false,
+            unavailableReason: 'Нужен ключ Performance API.',
+            requirements: [
+              {
+                kind: 'performance_key',
+                title: 'Ключ Performance API Ozon',
+                description: 'Нужен отдельный ключ.',
+              },
+            ],
+            restrictions: [
+              {
+                kind: 'access',
+                title: 'Доступ',
+                description: 'Отдельный хост api-performance.ozon.ru.',
+              },
+            ],
+            freshnessAt: null,
+          },
+        ],
+      }),
+    });
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    const wbCard = element.querySelector<HTMLElement>('.sync-card[data-marketplace="wb"]')!;
+    const ozonCard = element.querySelector<HTMLElement>('.sync-card[data-marketplace="ozon"]')!;
+
+    expect(wbCard.textContent).toContain('Блоки данных и ограничения методов');
+    expect(wbCard.textContent).toContain('Карточки товаров');
+    expect(wbCard.textContent).toContain('Не более 80 000 строк за один ответ');
+    expect(wbCard.textContent).toContain('Категория токена WB: «Контент»');
+    expect(wbCard.textContent).toContain('выборочная: «Карточки товаров»');
+    expect(wbCard.textContent).toContain('Блок пропущен: WB вернул HTTP 403.');
+    expect(ozonCard.textContent).toContain('Нужен ключ Performance API.');
+    const adsCheckbox = ozonCard.querySelector<HTMLInputElement>(
+      '.sync-block[data-block-key="ads"] input[type="checkbox"]',
+    )!;
+    expect(adsCheckbox.disabled).toBe(true);
+    expect(ozonCard.textContent).toContain('Синхронизировать выбранные (0)');
+
+    const cardsRow = wbCard.querySelector<HTMLElement>('.sync-block[data-block-key="cards"]')!;
+    const cardsCheckbox = cardsRow.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    cardsCheckbox.checked = true;
+    cardsCheckbox.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(wbCard.textContent).toContain('Синхронизировать выбранные (1)');
+
+    const selectedButton = Array.from(wbCard.querySelectorAll<HTMLButtonElement>('button')).find(
+      (button) => button.textContent?.includes('Синхронизировать выбранные'),
+    )!;
+    selectedButton.click();
+    const start = http.expectOne('/api/v1/sync');
+    expect(start.request.method).toBe('POST');
+    expect(start.request.body).toEqual({ blocks: ['cards'], marketplace: 'wb' });
+    start.flush({
+      runId: 'run-new',
+      type: 'selected',
+      status: 'running',
+      startedAt: '2026-12-27T10:00:00Z',
+      blocks: ['cards'],
+    });
+    expectSyncStatus('wb').flush(syncStatus({ blocks: [cardsBlock, ordersBlock] }));
+    fixture.detectChanges();
+    expect(wbCard.textContent).toContain('Карточки товаров');
+  });
+
   it('renders section navigation and labeled sections', () => {
     const fixture = TestBed.createComponent(SettingsPage);
     fixture.detectChanges();

@@ -50,7 +50,7 @@ public sealed class MarketplaceSyncRunnerTests
             SyncRun run,
             Account account,
             string credentialsJson,
-            DateTimeOffset ordersFrom,
+            IReadOnlyDictionary<string, DateTimeOffset> orderWindows,
             SyncProgress progress,
             CancellationToken cancellationToken)
             => Task.CompletedTask;
@@ -61,6 +61,14 @@ public sealed class MarketplaceSyncRunnerTests
         private int getCalls;
 
         public int SaveCalls { get; private set; }
+
+        public Task<SyncRun?> TryStartSelectedAsync(
+            Guid accountId,
+            IReadOnlyList<string> blocks,
+            SyncTrigger trigger,
+            DateTimeOffset now,
+            CancellationToken cancellationToken)
+            => throw new NotSupportedException();
 
         public Task<SyncRun?> GetAsync(Guid runId, CancellationToken cancellationToken)
         {
@@ -104,6 +112,12 @@ public sealed class MarketplaceSyncRunnerTests
 
         public Task<DateTimeOffset?> GetLastSuccessfulFinishedAtAsync(
             Guid accountId,
+            CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+
+        public Task<DateTimeOffset?> GetLastSuccessfulFinishedAtAsync(
+            Guid accountId,
+            IReadOnlyCollection<string> blockKeys,
             CancellationToken cancellationToken)
             => throw new NotSupportedException();
 

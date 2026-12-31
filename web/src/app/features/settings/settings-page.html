@@ -658,12 +658,14 @@
                 </p>
                 @if (status.activeRun; as run) {
                   <p class="sync-run">
-                    Выполняется синхронизация: {{ runTypeLabel(run.type) }} · запуск
+                    Выполняется синхронизация:
+                    {{ runTypeLabel(run.type, run.blocks, card.marketplace) }} · запуск
                     {{ triggerLabel(run.trigger) }} · начата {{ run.startedAt | appMskDateTime }}
                   </p>
                 } @else if (status.latestRun; as run) {
                   <p class="sync-run">
-                    Последняя синхронизация: {{ runTypeLabel(run.type) }} ·
+                    Последняя синхронизация:
+                    {{ runTypeLabel(run.type, run.blocks, card.marketplace) }} ·
                     {{ runStatusLabel(run.status) }} · начата
                     {{ run.startedAt | appMskDateTime }}
                     @if (run.finishedAt) {
@@ -688,6 +690,13 @@
                   @if (run.error) {
                     <p class="settings-error" role="alert">{{ run.error }}</p>
                   }
+                  @if (run.issues?.length) {
+                    <ul class="sync-issues" role="status" aria-label="Предупреждения синхронизации">
+                      @for (issue of run.issues; track issue.blockKey + issue.message) {
+                        <li>{{ issue.message }}</li>
+                      }
+                    </ul>
+                  }
                 } @else {
                   <p class="settings-hint">Синхронизаций ещё не было</p>
                 }
@@ -710,6 +719,60 @@
                   {{ status.freshness.suppliesSyncedAt | appMskDateTime }} · конкуренты
                   {{ status.freshness.competitorPricesSyncedAt | appMskDateTime }}
                 </p>
+                @if (status.blocks?.length) {
+                  <details class="sync-blocks" open>
+                    <summary>Блоки данных и ограничения методов</summary>
+                    <p class="settings-hint">
+                      Отметьте блоки для выборочной синхронизации. Ограничения и требования показаны
+                      для каждого блока.
+                    </p>
+                    @for (group of syncBlockGroups(status); track group.section) {
+                      <fieldset class="sync-block-group">
+                        <legend>{{ group.section }}</legend>
+                        @for (block of group.blocks; track block.key) {
+                          <div class="sync-block" [attr.data-block-key]="block.key">
+                            <label class="sync-block-label">
+                              <input
+                                type="checkbox"
+                                [checked]="isBlockSelected(card.marketplace, block.key)"
+                                [disabled]="!block.available || !canEditWorkspace()"
+                                (change)="toggleBlock(card.marketplace, block.key, $event)"
+                              />
+                              <span class="sync-block-title">{{ block.title }}</span>
+                            </label>
+                            @if (!block.available && block.unavailableReason) {
+                              <p class="sync-block-unavailable">{{ block.unavailableReason }}</p>
+                            }
+                            @if (block.freshnessAt) {
+                              <p class="sync-block-freshness">
+                                Обновлено: {{ block.freshnessAt | appMskDateTime }}
+                              </p>
+                            }
+                            <div class="sync-block-requirements">
+                              @for (
+                                requirement of block.requirements;
+                                track requirement.kind + requirement.title
+                              ) {
+                                <span class="sync-limit-badge">{{ requirement.title }}</span>
+                              }
+                            </div>
+                            <ul class="sync-block-limits">
+                              @for (
+                                restriction of block.restrictions;
+                                track restriction.kind + restriction.title + restriction.description
+                              ) {
+                                <li>
+                                  <strong>{{ restriction.title }}:</strong>
+                                  {{ restriction.description }}
+                                </li>
+                              }
+                            </ul>
+                          </div>
+                        }
+                      </fieldset>
+                    }
+                  </details>
+                }
               } @else if (card.state.loading) {
                 <p class="settings-hint" role="status">Загружаем статус…</p>
               }
@@ -739,6 +802,20 @@
               >
                 {{ card.state.starting === 'orders_stocks' ? 'Запускаем…' : 'Заказы и остатки' }}
               </button>
+              @if (card.state.status?.blocks?.length) {
+                <button
+                  mat-stroked-button
+                  type="button"
+                  [disabled]="!canStartSelectedSync(card.state, card.marketplace)"
+                  (click)="startSelectedSync(card.marketplace)"
+                >
+                  {{
+                    card.state.starting === 'selected'
+                      ? 'Запускаем…'
+                      : 'Синхронизировать выбранные (' + selectedBlockCount(card.marketplace) + ')'
+                  }}
+                </button>
+              }
             </mat-card-actions>
           </mat-card>
         }

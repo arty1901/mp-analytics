@@ -51,6 +51,7 @@ public sealed record OzonProductStock(
 public sealed record OzonPostingsPage(
     IReadOnlyList<OzonPosting> Items,
     bool HasMore,
+    string? NextCursor,
     string RawJson);
 
 public sealed record OzonPosting(
@@ -82,6 +83,9 @@ public sealed record OzonAdStat(
 
 public sealed record OzonAdStatsPage(IReadOnlyList<OzonAdStat> Items, string RawJson);
 
-public sealed record OzonDataPage<T>(IReadOnlyList<T> Items, string RawJson);
+public sealed record OzonDataPage<T>(
+    IReadOnlyList<T> Items,
+    string RawJson,
+    IReadOnlyList<string>? Warnings = null);
 
 public sealed record OzonStockHistoryDay(DateOnly Date, IReadOnlyList<OzonProductStock> Items);

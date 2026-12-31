@@ -733,6 +733,14 @@ public sealed class AlertServiceTests
             CancellationToken cancellationToken)
             => throw new NotSupportedException();
 
+        public Task<SyncRun?> TryStartSelectedAsync(
+            Guid accountId,
+            IReadOnlyList<string> blocks,
+            SyncTrigger trigger,
+            DateTimeOffset now,
+            CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+
         public Task<SyncRun?> GetAsync(Guid runId, CancellationToken cancellationToken)
             => throw new NotSupportedException();
 
@@ -753,6 +761,12 @@ public sealed class AlertServiceTests
 
         public Task<DateTimeOffset?> GetLastSuccessfulFinishedAtAsync(
             Guid accountId,
+            CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+
+        public Task<DateTimeOffset?> GetLastSuccessfulFinishedAtAsync(
+            Guid accountId,
+            IReadOnlyCollection<string> blockKeys,
             CancellationToken cancellationToken)
             => throw new NotSupportedException();
 

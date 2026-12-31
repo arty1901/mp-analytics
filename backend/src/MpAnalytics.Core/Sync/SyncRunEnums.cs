@@ -11,6 +11,7 @@ public enum SyncRunType
 {
     Full,
     OrdersStocks,
+    Selected,
 }
 
 public enum SyncTrigger

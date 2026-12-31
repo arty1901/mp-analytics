@@ -31,7 +31,9 @@ public sealed class SyncStatusServiceTests(ApiFactory factory)
             .AddInterceptors(interceptor)
             .Options;
         await using var dbContext = new AppDbContext(options);
-        var service = new SyncStatusService(dbContext);
+        var service = new SyncStatusService(
+            dbContext,
+            factory.Services.GetRequiredService<MpAnalytics.Core.Accounts.IAccountCredentialProtector>());
 
         var status = await service.GetAsync(Marketplace.Wb, CancellationToken.None);
 

@@ -2043,6 +2043,13 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
                         .HasDefaultValue(0)
                         .HasColumnName("ads_synced");
 
+                    b.PrimitiveCollection<string[]>("Blocks")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text[]")
+                        .HasColumnName("blocks")
+                        .HasDefaultValueSql("'{}'::text[]");
+
                     b.Property<int>("CompetitorPricesSynced")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("integer")
@@ -2068,6 +2075,13 @@ namespace MpAnalytics.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasDefaultValue(0)
                         .HasColumnName("funnel_synced");
+
+                    b.Property<string>("Issues")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("issues")
+                        .HasDefaultValueSql("'[]'::jsonb");
 
                     b.Property<int>("OrdersSynced")
                         .ValueGeneratedOnAdd()

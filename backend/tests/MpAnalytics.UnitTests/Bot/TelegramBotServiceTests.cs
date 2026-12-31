@@ -487,6 +487,39 @@ public sealed class TelegramBotServiceTests
     }
 
     [Fact]
+    public async Task HandleAsync_Sync_SelectedRunShowsBlockTitlesAndWarnings()
+    {
+        var context = new BotContext();
+        var account = new SyncAccount(Guid.NewGuid(), Marketplace.Wb, IsActive: true, HasCredentials: true);
+        var run = SyncRun.StartSelected(
+            account.Id,
+            ["orders"],
+            SyncTrigger.Manual,
+            Now.AddMinutes(-10));
+        run.AddIssue(new SyncIssue(
+            "orders",
+            "Заказы",
+            "warning",
+            "WB вернул 80 000 строк, данные могут быть неполными."));
+        run.Complete(new SyncCounts(0, 0, 0, 80_000, 0), Now.AddMinutes(-9));
+        context.SyncStatus.Statuses[Marketplace.Wb] = new SyncStatus(
+            account,
+            ActiveRun: null,
+            LatestRun: run,
+            LastSuccessfulFull: null,
+            LastSuccessfulOrdersStocks: null,
+            RecentRuns: [run],
+            Freshness: new DataFreshness(null, null, null, null, null));
+
+        await context.Service.HandleAsync(Update("/sync"), CancellationToken.None);
+
+        var text = Assert.Single(context.Messenger.Messages).Text;
+        Assert.Contains("выборочная синхронизация: «Заказы»", text);
+        Assert.Contains("WB вернул 80 000 строк", text);
+        Assert.Contains("Предупреждения:", text);
+    }
+
+    [Fact]
     public async Task HandleAsync_SettingsAndCosts_ShowAccountAndCostStatus()
     {
         var context = new BotContext();

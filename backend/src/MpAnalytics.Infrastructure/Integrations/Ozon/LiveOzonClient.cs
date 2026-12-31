@@ -19,6 +19,21 @@ public sealed class LiveOzonClient(
     ILogger<LiveOzonClient> logger) : IOzonClient
 {
     private OzonOptions Options => options.Value;
+    private static readonly string[] SupplyOrderStates =
+    [
+        "DATA_FILLING",
+        "READY_TO_SUPPLY",
+        "ACCEPTED_AT_SUPPLY_WAREHOUSE",
+        "IN_TRANSIT",
+        "ACCEPTANCE_AT_STORAGE_WAREHOUSE",
+        "REPORTS_CONFIRMATION_AWAITING",
+        "REPORT_REJECTED",
+        "COMPLETED",
+        "REJECTED_AT_SUPPLY_WAREHOUSE",
+        "CANCELLED",
+        "OVERDUE",
+    ];
+
 
     public async Task<bool> ValidateCredentialsAsync(
         OzonCredentials credentials,
@@ -53,11 +68,12 @@ public sealed class LiveOzonClient(
         int limit,
         CancellationToken cancellationToken)
     {
+        var pageLimit = Math.Clamp(limit, 1, 1000);
         var requestBody = new JsonObject
         {
             ["filter"] = new JsonObject { ["visibility"] = "ALL" },
             ["last_id"] = lastId ?? string.Empty,
-            ["limit"] = limit,
+            ["limit"] = pageLimit,
         }.ToJsonString();
         var body = await SendAsync(
             HttpMethod.Post,
@@ -66,7 +82,7 @@ public sealed class LiveOzonClient(
             requestBody,
             OzonRateLimitedMethod.Products,
             cancellationToken);
-        return OzonJsonParser.ParseProducts(body, limit);
+        return OzonJsonParser.ParseProducts(body, pageLimit);
     }
 
     public async Task<OzonProductInfoPage> GetProductInfoAsync(
@@ -80,7 +96,7 @@ public sealed class LiveOzonClient(
         }
 
         var ids = new JsonArray();
-        foreach (var productId in productIds)
+        foreach (var productId in productIds.Take(1000))
         {
             ids.Add(productId.ToString(CultureInfo.InvariantCulture));
         }
@@ -105,11 +121,12 @@ public sealed class LiveOzonClient(
         int limit,
         CancellationToken cancellationToken)
     {
+        var pageLimit = Math.Clamp(limit, 1, 1000);
         var requestBody = new JsonObject
         {
             ["filter"] = new JsonObject { ["visibility"] = "ALL" },
             ["cursor"] = cursor ?? string.Empty,
-            ["limit"] = limit,
+            ["limit"] = pageLimit,
         }.ToJsonString();
         var body = await SendAsync(
             HttpMethod.Post,
@@ -127,11 +144,12 @@ public sealed class LiveOzonClient(
         int limit,
         CancellationToken cancellationToken)
     {
+        var pageLimit = Math.Clamp(limit, 1, 1000);
         var requestBody = new JsonObject
         {
             ["filter"] = new JsonObject { ["visibility"] = "ALL" },
             ["cursor"] = cursor ?? string.Empty,
-            ["limit"] = limit,
+            ["limit"] = pageLimit,
         }.ToJsonString();
         var body = await SendAsync(
             HttpMethod.Post,
@@ -148,23 +166,24 @@ public sealed class LiveOzonClient(
         OzonPostingType type,
         DateTimeOffset dateFrom,
         DateTimeOffset dateTo,
-        int offset,
+        string? cursor,
         int limit,
         CancellationToken cancellationToken)
     {
         var path = type == OzonPostingType.Fbo
             ? "/v3/posting/fbo/list"
             : "/v4/posting/fbs/list";
+        var pageLimit = Math.Clamp(limit, 1, 100);
         var requestBody = new JsonObject
         {
-            ["dir"] = "ASC",
+            ["cursor"] = cursor ?? string.Empty,
             ["filter"] = new JsonObject
             {
                 ["since"] = FormatDate(dateFrom),
                 ["to"] = FormatDate(dateTo),
             },
-            ["limit"] = limit,
-            ["offset"] = offset,
+            ["limit"] = pageLimit,
+            ["sort_dir"] = "ASC",
             ["with"] = new JsonObject
             {
                 ["analytics_data"] = false,
@@ -178,7 +197,7 @@ public sealed class LiveOzonClient(
             requestBody,
             OzonRateLimitedMethod.Postings,
             cancellationToken);
-        return OzonJsonParser.ParsePostings(body, limit);
+        return OzonJsonParser.ParsePostings(body, pageLimit);
     }
 
     public async Task<OzonAdStatsPage> GetAdStatsAsync(
@@ -252,17 +271,51 @@ public sealed class LiveOzonClient(
         DateOnly toDate,
         CancellationToken cancellationToken)
     {
-        var body = await SendAnalyticsAsync(
-            credentials,
-            "/v1/analytics/funnel",
-            new JsonObject
+        const int pageSize = 1000;
+        const int maxPages = 100;
+        var items = new List<FunnelStatRecord>();
+        var pages = new List<string>();
+        var warnings = new List<string>();
+        for (var pageNumber = 0; pageNumber < maxPages; pageNumber++)
+        {
+            var offset = pageNumber * pageSize;
+            var body = await SendAnalyticsAsync(
+                credentials,
+                "/v1/analytics/data",
+                new JsonObject
+                {
+                    ["date_from"] = fromDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                    ["date_to"] = toDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                    ["dimension"] = new JsonArray("sku", "day"),
+                    ["metrics"] = new JsonArray(
+                        "hits_view",
+                        "hits_tocart",
+                        "ordered_units",
+                        "delivered_units"),
+                    ["limit"] = pageSize,
+                    ["offset"] = offset,
+                },
+                OzonRateLimitedMethod.Funnel,
+                cancellationToken);
+            pages.Add(body);
+            var pageItems = OzonJsonParser.ParseFunnelData(body);
+            items.AddRange(pageItems);
+            if (pageItems.Count < pageSize)
             {
-                ["date_from"] = fromDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-                ["date_to"] = toDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-            },
-            OzonRateLimitedMethod.Funnel,
-            cancellationToken);
-        return new OzonDataPage<FunnelStatRecord>(AnalyticsJsonParser.ParseFunnel(body), body);
+                break;
+            }
+
+            if (pageNumber == maxPages - 1)
+            {
+                warnings.Add(
+                    $"Достигнут предел выгрузки аналитики ({maxPages} страниц по {pageSize} строк); данные могут быть неполными.");
+            }
+        }
+
+        return new OzonDataPage<FunnelStatRecord>(
+            items,
+            CombinePages(pages),
+            warnings.Count > 0 ? warnings : null);
     }
 
     public async Task<OzonDataPage<ReviewRecord>> GetReviewsAsync(
@@ -270,18 +323,41 @@ public sealed class LiveOzonClient(
         DateTimeOffset fromDate,
         CancellationToken cancellationToken)
     {
-        var body = await SendAnalyticsAsync(
-            credentials,
-            "/v1/review/list",
-            new JsonObject
+        const int pageSize = 100;
+        var items = new List<ReviewRecord>();
+        var pages = new List<string>();
+        var lastId = string.Empty;
+        for (var pageNumber = 0; pageNumber < 1000; pageNumber++)
+        {
+            var body = await SendAnalyticsAsync(
+                credentials,
+                "/v2/review/list",
+                new JsonObject
+                {
+                    ["limit"] = pageSize,
+                    ["last_id"] = lastId,
+                    ["sort_dir"] = "ASC",
+                    ["filters"] = new JsonObject
+                    {
+                        ["published_from"] = FormatDate(fromDate),
+                    },
+                },
+                OzonRateLimitedMethod.Reviews,
+                cancellationToken);
+            pages.Add(body);
+            var page = OzonJsonParser.ParseReviewsPage(body);
+            items.AddRange(page.Items);
+            if (!page.HasNext
+                || string.IsNullOrWhiteSpace(page.LastId)
+                || string.Equals(page.LastId, lastId, StringComparison.Ordinal))
             {
-                ["date_from"] = fromDate.UtcDateTime.ToString(
-                    "yyyy-MM-ddTHH:mm:ssZ",
-                    CultureInfo.InvariantCulture),
-            },
-            OzonRateLimitedMethod.Reviews,
-            cancellationToken);
-        return new OzonDataPage<ReviewRecord>(AnalyticsJsonParser.ParseReviews(body), body);
+                break;
+            }
+
+            lastId = page.LastId;
+        }
+
+        return new OzonDataPage<ReviewRecord>(items, CombinePages(pages));
     }
 
     public async Task<OzonDataPage<QuestionRecord>> GetQuestionsAsync(
@@ -289,18 +365,43 @@ public sealed class LiveOzonClient(
         DateTimeOffset fromDate,
         CancellationToken cancellationToken)
     {
-        var body = await SendAnalyticsAsync(
-            credentials,
-            "/v1/question/list",
-            new JsonObject
+        const int pageSize = 100;
+        var items = new List<QuestionRecord>();
+        var pages = new List<string>();
+        var lastId = string.Empty;
+        for (var pageNumber = 0; pageNumber < 1000; pageNumber++)
+        {
+            var body = await SendAnalyticsAsync(
+                credentials,
+                "/v1/question/list",
+                new JsonObject
+                {
+                    ["filter"] = new JsonObject
+                    {
+                        ["date_from"] = FormatDate(fromDate),
+                        ["date_to"] = FormatDate(timeProvider.GetUtcNow()),
+                        ["status"] = "ALL",
+                    },
+                    ["last_id"] = lastId,
+                    ["limit"] = pageSize,
+                    ["sort_dir"] = "ASC",
+                },
+                OzonRateLimitedMethod.Questions,
+                cancellationToken);
+            pages.Add(body);
+            var page = OzonJsonParser.ParseQuestionsPage(body);
+            items.AddRange(page.Items);
+            if (!page.HasNext
+                || string.IsNullOrWhiteSpace(page.LastId)
+                || string.Equals(page.LastId, lastId, StringComparison.Ordinal))
             {
-                ["date_from"] = fromDate.UtcDateTime.ToString(
-                    "yyyy-MM-ddTHH:mm:ssZ",
-                    CultureInfo.InvariantCulture),
-            },
-            OzonRateLimitedMethod.Questions,
-            cancellationToken);
-        return new OzonDataPage<QuestionRecord>(AnalyticsJsonParser.ParseQuestions(body), body);
+                break;
+            }
+
+            lastId = page.LastId;
+        }
+
+        return new OzonDataPage<QuestionRecord>(items, CombinePages(pages));
     }
 
     public async Task<OzonDataPage<SearchQueryRecord>> GetSearchQueriesAsync(
@@ -309,17 +410,42 @@ public sealed class LiveOzonClient(
         DateOnly toDate,
         CancellationToken cancellationToken)
     {
-        var body = await SendAnalyticsAsync(
-            credentials,
-            "/v1/analytics/search-queries",
-            new JsonObject
+        const int pageSize = 50;
+        const int maxOffset = 1000;
+        var items = new List<SearchQueryRecord>();
+        var pages = new List<string>();
+        var warnings = new List<string>();
+        for (var offset = 0; offset <= maxOffset; offset += pageSize)
+        {
+            var body = await SendAnalyticsAsync(
+                credentials,
+                "/v1/search-queries/top",
+                new JsonObject
+                {
+                    ["limit"] = pageSize.ToString(CultureInfo.InvariantCulture),
+                    ["offset"] = offset.ToString(CultureInfo.InvariantCulture),
+                },
+                OzonRateLimitedMethod.Search,
+                cancellationToken);
+            pages.Add(body);
+            var pageItems = OzonJsonParser.ParseTopSearchQueries(body, toDate);
+            items.AddRange(pageItems);
+            if (pageItems.Count < pageSize)
             {
-                ["date_from"] = fromDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-                ["date_to"] = toDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-            },
-            OzonRateLimitedMethod.Search,
-            cancellationToken);
-        return new OzonDataPage<SearchQueryRecord>(AnalyticsJsonParser.ParseSearchQueries(body), body);
+                break;
+            }
+
+            if (offset == maxOffset)
+            {
+                warnings.Add(
+                    "Достигнут предел offset 1000 в /v1/search-queries/top; данные могут быть неполными.");
+            }
+        }
+
+        return new OzonDataPage<SearchQueryRecord>(
+            items,
+            CombinePages(pages),
+            warnings.Count > 0 ? warnings : null);
     }
 
     public async Task<OzonDataPage<FinanceOperationRecord>> GetFinanceOperationsAsync(
@@ -328,19 +454,51 @@ public sealed class LiveOzonClient(
         DateTimeOffset toDate,
         CancellationToken cancellationToken)
     {
-        var body = await SendAnalyticsAsync(
+        var from = MoscowTime.ToDate(fromDate);
+        var to = MoscowTime.ToDate(toDate);
+        if (to < from)
+        {
+            return new OzonDataPage<FinanceOperationRecord>([], "{}");
+        }
+
+        var typesBody = await SendAnalyticsAsync(
             credentials,
-            "/v1/finance/operations",
-            new JsonObject
-            {
-                ["date_from"] = FormatDate(fromDate),
-                ["date_to"] = FormatDate(toDate),
-            },
+            "/v1/finance/accrual/types",
+            new JsonObject(),
             OzonRateLimitedMethod.Finance,
             cancellationToken);
-        return new OzonDataPage<FinanceOperationRecord>(
-            AnalyticsJsonParser.ParseFinanceOperations(body),
-            body);
+        var types = OzonJsonParser.ParseAccrualTypes(typesBody);
+        var items = new List<FinanceOperationRecord>();
+        var pages = new List<string> { typesBody };
+        for (var date = from; date <= to; date = date.AddDays(1))
+        {
+            var lastId = string.Empty;
+            for (var pageNumber = 0; pageNumber < 1000; pageNumber++)
+            {
+                var body = await SendAnalyticsAsync(
+                    credentials,
+                    "/v1/finance/accrual/by-day",
+                    new JsonObject
+                    {
+                        ["date"] = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                        ["last_id"] = lastId,
+                    },
+                    OzonRateLimitedMethod.Finance,
+                    cancellationToken);
+                pages.Add(body);
+                var page = OzonJsonParser.ParseFinanceAccrualPage(body, date, types);
+                items.AddRange(page.Items);
+                if (string.IsNullOrWhiteSpace(page.LastId)
+                    || string.Equals(page.LastId, lastId, StringComparison.Ordinal))
+                {
+                    break;
+                }
+
+                lastId = page.LastId;
+            }
+        }
+
+        return new OzonDataPage<FinanceOperationRecord>(items, CombinePages(pages));
     }
 
     public async Task<OzonDataPage<SupplyRecord>> GetSuppliesAsync(
@@ -349,17 +507,74 @@ public sealed class LiveOzonClient(
         DateTimeOffset toDate,
         CancellationToken cancellationToken)
     {
-        var body = await SendAnalyticsAsync(
-            credentials,
-            "/v1/supply/list",
-            new JsonObject
+        const int listPageSize = 100;
+        const int batchSize = 50;
+        var pages = new List<string>();
+        var orderIds = new List<string>();
+        var lastId = string.Empty;
+        for (var pageNumber = 0; pageNumber < 1000; pageNumber++)
+        {
+            var states = new JsonArray();
+            foreach (var state in SupplyOrderStates)
             {
-                ["date_from"] = FormatDate(fromDate),
-                ["date_to"] = FormatDate(toDate),
-            },
-            OzonRateLimitedMethod.Supplies,
-            cancellationToken);
-        return new OzonDataPage<SupplyRecord>(AnalyticsJsonParser.ParseSupplies(body), body);
+                states.Add(state);
+            }
+
+            var body = await SendAnalyticsAsync(
+                credentials,
+                "/v3/supply-order/list",
+                new JsonObject
+                {
+                    ["filter"] = new JsonObject
+                    {
+                        ["states"] = states,
+                        ["timeslot_from_range"] = new JsonObject
+                        {
+                            ["from"] = FormatDate(fromDate),
+                            ["to"] = FormatDate(toDate),
+                            ["timeslot_filter_type"] = "BY_UTC_TIME",
+                        },
+                    },
+                    ["last_id"] = lastId,
+                    ["limit"] = listPageSize,
+                    ["sort_by"] = "ORDER_CREATION",
+                    ["sort_dir"] = "DESC",
+                },
+                OzonRateLimitedMethod.Supplies,
+                cancellationToken);
+            pages.Add(body);
+            var page = OzonJsonParser.ParseSupplyOrderIdsPage(body);
+            orderIds.AddRange(page.OrderIds);
+            if (page.OrderIds.Count < listPageSize
+                || string.IsNullOrWhiteSpace(page.LastId)
+                || string.Equals(page.LastId, lastId, StringComparison.Ordinal))
+            {
+                break;
+            }
+
+            lastId = page.LastId;
+        }
+
+        var items = new List<SupplyRecord>();
+        foreach (var batch in orderIds.Distinct(StringComparer.Ordinal).Chunk(batchSize))
+        {
+            var ids = new JsonArray();
+            foreach (var id in batch)
+            {
+                ids.Add(id);
+            }
+
+            var body = await SendAnalyticsAsync(
+                credentials,
+                "/v3/supply-order/get",
+                new JsonObject { ["order_ids"] = ids },
+                OzonRateLimitedMethod.Supplies,
+                cancellationToken);
+            pages.Add(body);
+            items.AddRange(OzonJsonParser.ParseSupplyOrders(body));
+        }
+
+        return new OzonDataPage<SupplyRecord>(items, CombinePages(pages));
     }
 
     public async Task<OzonDataPage<CompetitorPriceRecord>> GetCompetitorPricesAsync(
@@ -368,19 +583,36 @@ public sealed class LiveOzonClient(
         DateOnly toDate,
         CancellationToken cancellationToken)
     {
-        var body = await SendAnalyticsAsync(
-            credentials,
-            "/v1/pricing/competitors",
-            new JsonObject
+        const int pageSize = 1000;
+        var items = new List<CompetitorPriceRecord>();
+        var pages = new List<string>();
+        string? cursor = null;
+        for (var pageNumber = 0; pageNumber < 1000; pageNumber++)
+        {
+            var body = await SendAnalyticsAsync(
+                credentials,
+                "/v5/product/info/prices",
+                new JsonObject
+                {
+                    ["filter"] = new JsonObject { ["visibility"] = "ALL" },
+                    ["cursor"] = cursor ?? string.Empty,
+                    ["limit"] = pageSize,
+                },
+                OzonRateLimitedMethod.Competitors,
+                cancellationToken);
+            pages.Add(body);
+            items.AddRange(OzonJsonParser.ParseCompetitorPrices(body, toDate));
+            var parsedPage = OzonJsonParser.ParsePrices(body);
+            if (parsedPage.NextCursor is null
+                || string.Equals(parsedPage.NextCursor, cursor, StringComparison.Ordinal))
             {
-                ["date_from"] = fromDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-                ["date_to"] = toDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-            },
-            OzonRateLimitedMethod.Competitors,
-            cancellationToken);
-        return new OzonDataPage<CompetitorPriceRecord>(
-            AnalyticsJsonParser.ParseCompetitorPrices(body),
-            body);
+                break;
+            }
+
+            cursor = parsedPage.NextCursor;
+        }
+
+        return new OzonDataPage<CompetitorPriceRecord>(items, CombinePages(pages));
     }
 
     private Task<string> SendAnalyticsAsync(
@@ -396,6 +628,27 @@ public sealed class LiveOzonClient(
             payload.ToJsonString(),
             method,
             cancellationToken);
+
+    private static string CombinePages(List<string> pages)
+    {
+        if (pages.Count == 0)
+        {
+            return "{}";
+        }
+
+        if (pages.Count == 1)
+        {
+            return pages[0];
+        }
+
+        var array = new JsonArray();
+        foreach (var page in pages)
+        {
+            array.Add(ParseRawNode(page));
+        }
+
+        return new JsonObject { ["pages"] = array }.ToJsonString();
+    }
 
     private static JsonNode? ParseRawNode(string? body)
         => string.IsNullOrWhiteSpace(body) ? null : JsonNode.Parse(body);

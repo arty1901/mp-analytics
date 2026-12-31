@@ -94,6 +94,18 @@ public sealed class QueueDispatcherTests
     {
         public Marketplace Marketplace => Marketplace.Wb;
 
+        public Task<SyncStartResult> StartAsync(
+            IReadOnlyList<string> blocks,
+            SyncTrigger trigger,
+            CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+
+        public Task<SyncStartResult> RunNowAsync(
+            IReadOnlyList<string> blocks,
+            SyncTrigger trigger,
+            CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+
         public Task ExecuteAsync(Guid runId, CancellationToken cancellationToken)
             => throw new InvalidOperationException("runner failure");
 
@@ -114,6 +126,14 @@ public sealed class QueueDispatcherTests
     {
         public TaskCompletionSource<SyncRun> Failed { get; } =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task<SyncRun?> TryStartSelectedAsync(
+            Guid accountId,
+            IReadOnlyList<string> blocks,
+            SyncTrigger trigger,
+            DateTimeOffset now,
+            CancellationToken cancellationToken)
+            => throw new NotSupportedException();
 
         public Task<SyncRun?> GetAsync(Guid runId, CancellationToken cancellationToken)
             => Task.FromResult<SyncRun?>(runId == run.Id ? run : null);
@@ -149,6 +169,12 @@ public sealed class QueueDispatcherTests
 
         public Task<DateTimeOffset?> GetLastSuccessfulFinishedAtAsync(
             Guid accountId,
+            CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+
+        public Task<DateTimeOffset?> GetLastSuccessfulFinishedAtAsync(
+            Guid accountId,
+            IReadOnlyCollection<string> blockKeys,
             CancellationToken cancellationToken)
             => throw new NotSupportedException();
 

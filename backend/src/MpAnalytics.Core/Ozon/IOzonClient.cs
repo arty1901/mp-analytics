@@ -32,7 +32,7 @@ public interface IOzonClient : IOzonCredentialsValidator
         OzonPostingType type,
         DateTimeOffset dateFrom,
         DateTimeOffset dateTo,
-        int offset,
+        string? cursor,
         int limit,
         CancellationToken cancellationToken);
 

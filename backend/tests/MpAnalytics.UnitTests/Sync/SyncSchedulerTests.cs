@@ -171,6 +171,18 @@ public sealed class SyncSchedulerTests
         public Task ExecuteAsync(Guid runId, CancellationToken cancellationToken)
             => Task.CompletedTask;
 
+        public Task<SyncStartResult> StartAsync(
+            IReadOnlyList<string> blocks,
+            SyncTrigger trigger,
+            CancellationToken cancellationToken)
+            => Task.FromResult(new SyncStartResult(SyncStartStatus.NotConfigured, null, null));
+
+        public Task<SyncStartResult> RunNowAsync(
+            IReadOnlyList<string> blocks,
+            SyncTrigger trigger,
+            CancellationToken cancellationToken)
+            => Task.FromResult(new SyncStartResult(SyncStartStatus.NotConfigured, null, null));
+
         public Task<SyncStartResult> RunNowAsync(
             SyncRunType type,
             SyncTrigger trigger,
@@ -200,6 +212,18 @@ public sealed class SyncSchedulerTests
 
         public Task ExecuteAsync(Guid runId, CancellationToken cancellationToken)
             => Task.CompletedTask;
+
+        public Task<SyncStartResult> StartAsync(
+            IReadOnlyList<string> blocks,
+            SyncTrigger trigger,
+            CancellationToken cancellationToken)
+            => Task.FromResult(new SyncStartResult(SyncStartStatus.NotConfigured, null, null));
+
+        public Task<SyncStartResult> RunNowAsync(
+            IReadOnlyList<string> blocks,
+            SyncTrigger trigger,
+            CancellationToken cancellationToken)
+            => Task.FromResult(new SyncStartResult(SyncStartStatus.NotConfigured, null, null));
 
         public Task<SyncStartResult> RunNowAsync(
             SyncRunType type,

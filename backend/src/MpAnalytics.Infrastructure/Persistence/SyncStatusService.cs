@@ -1,10 +1,13 @@
 using Microsoft.EntityFrameworkCore;
 using MpAnalytics.Core.Accounts;
+using MpAnalytics.Core.Ozon;
 using MpAnalytics.Core.Sync;
 
 namespace MpAnalytics.Infrastructure.Persistence;
 
-public sealed class SyncStatusService(AppDbContext dbContext) : ISyncStatusService
+public sealed class SyncStatusService(
+    AppDbContext dbContext,
+    IAccountCredentialProtector credentialProtector) : ISyncStatusService
 {
     private const string StatusRunsSql = """
         SELECT run.*
@@ -46,9 +49,7 @@ public sealed class SyncStatusService(AppDbContext dbContext) : ISyncStatusServi
                 && candidate.Name == Account.DefaultName)
             .Select(candidate => new
             {
-                candidate.Id,
-                candidate.Marketplace,
-                candidate.IsActive,
+                Account = candidate,
                 HasCredentials = candidate.Credential != null,
                 ProductsUpdatedAt = dbContext.Products
                     .Where(product => product.AccountId == candidate.Id)
@@ -93,6 +94,7 @@ public sealed class SyncStatusService(AppDbContext dbContext) : ISyncStatusServi
             .FirstOrDefaultAsync(cancellationToken);
         if (account is null)
         {
+            var emptyFreshness = new DataFreshness(null, null, null, null, null, null);
             return new SyncStatus(
                 Account: null,
                 ActiveRun: null,
@@ -100,11 +102,34 @@ public sealed class SyncStatusService(AppDbContext dbContext) : ISyncStatusServi
                 LastSuccessfulFull: null,
                 LastSuccessfulOrdersStocks: null,
                 RecentRuns: [],
-                Freshness: new DataFreshness(null, null, null, null, null, null));
+                Freshness: emptyFreshness,
+                Blocks: BuildBlockStatuses(marketplace, account: null, emptyFreshness));
         }
 
+        var freshness = new DataFreshness(
+            account.ProductsUpdatedAt,
+            account.PricesCapturedAt,
+            account.StocksCapturedAt,
+            account.OrdersSyncedAt,
+            account.SalesSyncedAt,
+            account.AdsSyncedAt,
+            account.FunnelSyncedAt,
+            account.ReviewsSyncedAt,
+            account.QuestionsSyncedAt,
+            account.SearchQueriesSyncedAt,
+            account.FinanceSyncedAt,
+            account.SuppliesSyncedAt,
+            account.CompetitorPricesSyncedAt);
+        var hasPerformanceKey = TryReadHasPerformanceKey(account.Account);
+        var accountStatus = new SyncAccount(
+            account.Account.Id,
+            account.Account.Marketplace,
+            account.Account.IsActive,
+            account.HasCredentials,
+            hasPerformanceKey);
+
         var runs = await dbContext.SyncRuns
-            .FromSqlRaw(StatusRunsSql, account.Id)
+            .FromSqlRaw(StatusRunsSql, account.Account.Id)
             .AsNoTracking()
             .ToListAsync(cancellationToken);
         var recentRuns = runs
@@ -114,30 +139,57 @@ public sealed class SyncStatusService(AppDbContext dbContext) : ISyncStatusServi
             .ToList();
 
         return new SyncStatus(
-            new SyncAccount(
-                account.Id,
-                account.Marketplace,
-                account.IsActive,
-                account.HasCredentials),
+            accountStatus,
             runs.FirstOrDefault(run => run.Status == SyncRunStatus.Running),
             recentRuns.Count > 0 ? recentRuns[0] : null,
             FindLatestSuccessful(runs, SyncRunType.Full),
             FindLatestSuccessful(runs, SyncRunType.OrdersStocks),
             recentRuns,
-            new DataFreshness(
-                account.ProductsUpdatedAt,
-                account.PricesCapturedAt,
-                account.StocksCapturedAt,
-                account.OrdersSyncedAt,
-                account.SalesSyncedAt,
-                account.AdsSyncedAt,
-                account.FunnelSyncedAt,
-                account.ReviewsSyncedAt,
-                account.QuestionsSyncedAt,
-                account.SearchQueriesSyncedAt,
-                account.FinanceSyncedAt,
-                account.SuppliesSyncedAt,
-                account.CompetitorPricesSyncedAt));
+            freshness,
+            BuildBlockStatuses(marketplace, accountStatus, freshness));
+    }
+
+    private bool TryReadHasPerformanceKey(Account account)
+    {
+        if (account.Marketplace != Marketplace.Ozon
+            || account.Credential is null
+            || !AccountCredentialAccess.TryUnprotect(credentialProtector, account, out var credentialsJson))
+        {
+            return false;
+        }
+
+        return OzonCredentialsCodec.TryParse(credentialsJson)?.PerformanceApiKey is not null;
+    }
+
+    private static List<SyncBlockStatus> BuildBlockStatuses(
+        Marketplace marketplace,
+        SyncAccount? account,
+        DataFreshness freshness)
+    {
+        var hasAccount = account is not null && account.HasCredentials && account.IsActive;
+        var definitions = SyncBlockCatalog.For(marketplace);
+        var result = new List<SyncBlockStatus>(definitions.Count);
+        foreach (var definition in definitions)
+        {
+            string? unavailableReason = null;
+            if (!hasAccount)
+            {
+                unavailableReason = "Аккаунт не настроен или неактивен.";
+            }
+            else if (SyncBlockCatalog.RequiresPerformanceKey(definition)
+                && account!.HasPerformanceKey is false)
+            {
+                unavailableReason = "Нужен ключ Performance API.";
+            }
+
+            result.Add(new SyncBlockStatus(
+                definition,
+                Available: unavailableReason is null,
+                unavailableReason,
+                SyncBlockCatalog.GetFreshness(freshness, marketplace, definition.Key)));
+        }
+
+        return result;
     }
 
     private static SyncRun? FindLatestSuccessful(IEnumerable<SyncRun> runs, SyncRunType type)

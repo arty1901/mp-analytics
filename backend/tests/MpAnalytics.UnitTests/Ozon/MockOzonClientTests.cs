@@ -210,7 +210,7 @@ public sealed class MockOzonClientTests
             OzonPostingType.Fbo,
             Now.AddDays(-30),
             Now,
-            offset: 0,
+            cursor: null,
             limit: 5,
             CancellationToken.None);
         var firstFbsPage = await client.GetPostingsAsync(
@@ -218,7 +218,7 @@ public sealed class MockOzonClientTests
             OzonPostingType.Fbs,
             Now.AddDays(-30),
             Now,
-            offset: 0,
+            cursor: null,
             limit: 5,
             CancellationToken.None);
 
@@ -246,7 +246,7 @@ public sealed class MockOzonClientTests
             OzonPostingType.Fbs,
             Now.AddDays(-30),
             Now,
-            offset: 10,
+            cursor: "10",
             limit: 10,
             CancellationToken.None);
         var secondPage = await second.GetPostingsAsync(
@@ -254,7 +254,7 @@ public sealed class MockOzonClientTests
             OzonPostingType.Fbs,
             Now.AddDays(-30),
             Now,
-            offset: 10,
+            cursor: "10",
             limit: 10,
             CancellationToken.None);
 
@@ -437,17 +437,17 @@ public sealed class MockOzonClientTests
         DateTimeOffset to)
     {
         var result = new List<OzonPosting>();
-        var offset = 0;
+        string? cursor = null;
         while (true)
         {
-            var page = await client.GetPostingsAsync(Credentials, type, since, to, offset, 7, CancellationToken.None);
+            var page = await client.GetPostingsAsync(Credentials, type, since, to, cursor, 7, CancellationToken.None);
             result.AddRange(page.Items);
-            if (!page.HasMore)
+            if (page.NextCursor is null || page.Items.Count == 0)
             {
                 break;
             }
 
-            offset += page.Items.Count;
+            cursor = page.NextCursor;
         }
 
         return result;

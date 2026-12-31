@@ -17,7 +17,41 @@ public sealed class WbRateLimiterTests
         await limiter.WaitAsync(WbRateLimitedMethod.Cards, CancellationToken.None);
         await limiter.WaitAsync(WbRateLimitedMethod.Cards, CancellationToken.None);
 
-        Assert.Equal([TimeSpan.FromMinutes(1d / 1200)], timeProvider.Delays);
+        Assert.Equal([TimeSpan.FromMilliseconds(52)], timeProvider.Delays);
+    }
+
+    [Fact]
+    public async Task WaitAsync_Ads_PacesWithSafetyMarginBelowProviderLimit()
+    {
+        var timeProvider = new RecordingTimeProvider(new DateTimeOffset(2026, 12, 28, 0, 0, 0, TimeSpan.Zero));
+        var limiter = new WbRateLimiter(
+            Options.Create(new WbOptions { AdsPerMinute = 3 }),
+            timeProvider);
+
+        await limiter.WaitAsync(WbRateLimitedMethod.Ads, CancellationToken.None);
+        await limiter.WaitAsync(WbRateLimitedMethod.Ads, CancellationToken.None);
+
+        Assert.Equal([TimeSpan.FromSeconds(21)], timeProvider.Delays);
+    }
+
+    [Theory]
+    [InlineData(WbRateLimitedMethod.Funnel, 21000)]
+    [InlineData(WbRateLimitedMethod.Search, 21000)]
+    [InlineData(WbRateLimitedMethod.Finance, 63000)]
+    [InlineData(WbRateLimitedMethod.Supplies, 2100)]
+    public async Task DefaultOptions_MatchDocumentedProviderLimitsWithMargin(
+        WbRateLimitedMethod method,
+        int expectedDelayMilliseconds)
+    {
+        var timeProvider = new RecordingTimeProvider(new DateTimeOffset(2026, 12, 28, 0, 0, 0, TimeSpan.Zero));
+        var limiter = new WbRateLimiter(Options.Create(new WbOptions()), timeProvider);
+
+        await limiter.WaitAsync(method, CancellationToken.None);
+        await limiter.WaitAsync(method, CancellationToken.None);
+
+        Assert.Equal(
+            [TimeSpan.FromMilliseconds(expectedDelayMilliseconds)],
+            timeProvider.Delays);
     }
 
     [Fact]

@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text.Json;
 using Microsoft.Extensions.Logging;
 
 namespace MpAnalytics.Infrastructure.Integrations.Common;
@@ -82,12 +84,72 @@ internal sealed partial class ApiRequestExecutor(
                     continue;
                 }
 
-                throw exceptionFactory(
-                    statusCode,
-                    $"{providerName} API request failed with status {statusCode}.",
-                    null);
+                var errorDetail = BuildErrorDetail(body);
+                var message = string.IsNullOrWhiteSpace(errorDetail)
+                    ? $"{providerName} API request to {path} failed with status {statusCode}."
+                    : $"{providerName} API request to {path} failed with status {statusCode}: {errorDetail}";
+                throw exceptionFactory(statusCode, message, null);
             }
         }
+    }
+
+    private static string? BuildErrorDetail(string body)
+    {
+        if (string.IsNullOrWhiteSpace(body))
+        {
+            return null;
+        }
+
+        var detail = ExtractProviderMessage(body) ?? body;
+        detail = detail.Replace('\r', ' ').Replace('\n', ' ').Trim();
+        if (detail.Length == 0)
+        {
+            return null;
+        }
+
+        const int maxLength = 400;
+        return detail.Length <= maxLength ? detail : detail[..maxLength] + "…";
+    }
+
+    private static string? ExtractProviderMessage(string body)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(body);
+            if (document.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                return null;
+            }
+
+            var message = ReadStringProperty(document.RootElement, "message")
+                ?? ReadStringProperty(document.RootElement, "errorText")
+                ?? ReadStringProperty(document.RootElement, "error");
+            var code = document.RootElement.TryGetProperty("code", out var codeElement)
+                && (codeElement.ValueKind == JsonValueKind.Number || codeElement.ValueKind == JsonValueKind.String)
+                    ? codeElement.GetRawText()
+                    : null;
+            if (string.IsNullOrWhiteSpace(message))
+            {
+                return code is null ? null : $"code {code}";
+            }
+
+            return code is null ? message : $"code {code}: {message}";
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static string? ReadStringProperty(JsonElement element, string name)
+    {
+        if (!element.TryGetProperty(name, out var value) || value.ValueKind != JsonValueKind.String)
+        {
+            return null;
+        }
+
+        var text = value.GetString();
+        return string.IsNullOrWhiteSpace(text) ? null : text.Trim();
     }
 
     private static bool IsRetryable(System.Net.HttpStatusCode statusCode)
@@ -100,20 +162,34 @@ internal sealed partial class ApiRequestExecutor(
     private TimeSpan? GetRetryAfter(HttpResponseMessage response)
     {
         var retryAfter = response.Headers.RetryAfter;
-        if (retryAfter is null)
+        if (retryAfter is not null)
         {
-            return null;
+            if (retryAfter.Delta is { } delta)
+            {
+                return delta > TimeSpan.Zero ? delta : null;
+            }
+
+            if (retryAfter.Date is { } date)
+            {
+                var delay = date - timeProvider.GetUtcNow();
+                return delay > TimeSpan.Zero ? delay : null;
+            }
         }
 
-        if (retryAfter.Delta is { } delta)
+        if (response.Headers.TryGetValues("X-Ratelimit-Retry", out var values))
         {
-            return delta > TimeSpan.Zero ? delta : null;
-        }
-
-        if (retryAfter.Date is { } date)
-        {
-            var delay = date - timeProvider.GetUtcNow();
-            return delay > TimeSpan.Zero ? delay : null;
+            foreach (var value in values)
+            {
+                if (double.TryParse(
+                        value,
+                        NumberStyles.Float,
+                        CultureInfo.InvariantCulture,
+                        out var seconds)
+                    && seconds > 0d)
+                {
+                    return TimeSpan.FromSeconds(seconds);
+                }
+            }
         }
 
         return null;
